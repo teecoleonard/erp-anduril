@@ -5,6 +5,7 @@
   "description": "Backend NestJS para ERP Anduril",
   "scripts": {
     "build": "nest build",
+    "build:clean": "Remove-Item -Recurse -Force dist -ErrorAction SilentlyContinue && nest build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
     "start:dev": "nest start --watch",
@@ -19,6 +20,7 @@
   },
   "dependencies": {
     "@nestjs/common": "^10.3.0",
+    "@nestjs/config": "^4.0.2",
     "@nestjs/core": "^10.3.0",
     "@nestjs/platform-express": "^10.3.0",
     "better-sqlite3": "^9.6.0",
