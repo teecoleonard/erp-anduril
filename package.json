@@ -9,15 +9,35 @@
     "electron"
   ],
   "scripts": {
-    "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\" \"npm run dev:electron\"",
+    "// === DESENVOLVIMENTO ===": "",
+    "dev": "concurrently -n \"BACKEND,FRONTEND,ELECTRON\" -c \"blue,green,yellow\" \"npm run dev:backend\" \"npm run dev:frontend\" \"npm run dev:electron\"",
     "dev:backend": "cd backend && npm run start:dev",
     "dev:frontend": "cd frontend && npm run dev",
     "dev:electron": "cd electron && npm run dev",
+
+    "// === BUILD ===": "",
     "build": "npm run build:backend && npm run build:frontend && npm run build:electron",
     "build:backend": "cd backend && npm run build",
     "build:frontend": "cd frontend && npm run build",
     "build:electron": "cd electron && npm run build",
-    "install:all": "npm install && cd backend && npm install && cd ../frontend && npm install && cd ../electron && npm install"
+
+    "// === INSTALAÇÃO ===": "",
+    "install:all": "npm install && cd backend && npm install && cd ../frontend && npm install && cd ../electron && npm install",
+    
+    "// === LIMPEZA ===": "",
+    "clean": "npm run clean:backend && npm run clean:frontend && npm run clean:electron",
+    "clean:backend": "cd backend && Remove-Item -Recurse -Force dist,coverage -ErrorAction SilentlyContinue",
+    "clean:frontend": "cd frontend && Remove-Item -Recurse -Force dist -ErrorAction SilentlyContinue",
+    "clean:electron": "cd electron && Remove-Item -Recurse -Force dist -ErrorAction SilentlyContinue",
+    
+    "// === TESTES ===": "",
+    "test": "npm run test:backend",
+    "test:backend": "cd backend && npm run test",
+
+    "// === LINT ===": "",
+    "lint": "npm run lint:backend && npm run lint:frontend",
+    "lint:backend": "cd backend && npm run lint",
+    "lint:frontend": "cd frontend && npm run lint"
   },
   "devDependencies": {
     "concurrently": "^8.2.2"

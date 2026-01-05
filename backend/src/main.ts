@@ -7,7 +7,7 @@ async function bootstrap() {
   
   // Habilitar CORS para comunicação com frontend
   app.enableCors({
-    origin: 'http://localhost:5173', // Vite default port
+    origin: 'http://localhost:5173',
     credentials: true,
   });
 
@@ -22,7 +22,7 @@ async function bootstrap() {
 
   const port = process.env.PORT || 3000;
   await app.listen(port);
-  console.log(`🚀 Backend rodando em http://localhost:${port}`);
+  console.log(`Backend rodando em http://localhost:${port}`);
 }
 
 bootstrap();

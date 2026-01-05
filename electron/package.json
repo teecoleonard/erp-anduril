@@ -4,7 +4,8 @@
   "private": true,
   "main": "dist/main.js",
   "scripts": {
-    "dev": "tsc && concurrently \"wait-on http://localhost:3000 && wait-on http://localhost:5173 && electron .\" \"cd ../backend && npm run start:dev\" \"cd ../frontend && npm run dev\"",
+    "dev": "tsc && electron .", 
+    "dev:wait": "tsc && wait-on http://localhost:3000 && wait-on http://localhost:5173 && electron .",
     "build": "tsc",
     "package": "electron-builder"
   },
