@@ -1,12 +1,50 @@
-import { Controller } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  ParseIntPipe,
+  HttpCode,
+  HttpStatus,
+} from '@nestjs/common';
 import { ContratosService } from './contratos.service';
+import { CreateContratoDto } from './dto/create-contrato.dto';
+import { UpdateContratoDto } from './dto/update-contrato.dto';
 
 @Controller('contratos')
 export class ContratosController {
-  constructor(
-    private readonly _contratosService: ContratosService,
-  ) {}
+  constructor(private readonly contratosService: ContratosService) {}
 
-  // Endpoints serão implementados na Fase 5
+  @Post()
+  @HttpCode(HttpStatus.CREATED)
+  create(@Body() createContratoDto: CreateContratoDto) {
+    return this.contratosService.create(createContratoDto);
+  }
+
+  @Get()
+  findAll() {
+    return this.contratosService.findAll();
+  }
+
+  @Get(':id')
+  findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.contratosService.findOne(id);
+  }
+
+  @Patch(':id')
+  update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() updateContratoDto: UpdateContratoDto,
+  ) {
+    return this.contratosService.update(id, updateContratoDto);
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  remove(@Param('id', ParseIntPipe) id: number) {
+    return this.contratosService.remove(id);
+  }
 }
-
