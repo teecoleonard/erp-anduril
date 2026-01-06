@@ -142,16 +142,63 @@ Seguir o mesmo padrão:
 - Cálculo de `codigo_barras` e `linha_digitavel` (padrão bancário)
 - Atualização de status: aberto → liquidado → cancelado
 
+### 6.2 Estrutura de Provedores Bancários
+
+**Decisão de Design**: Por enquanto, o projeto trabalhará apenas com o banco **Sicoob**, porém a arquitetura foi projetada para ser extensível e permitir a adição de outros bancos no futuro sem grandes refatorações.
+
+**Estrutura implementada**:
+- **`providers/banco-provider.interface.ts`**: Interface base que todos os provedores bancários devem implementar
+  - Define métodos: `gerarNossoNumero()`, `calcularCodigoBarras()`, `calcularLinhaDigitavel()`, `validarNossoNumero()`
+  - Propriedades: `codigoBanco`, `nomeBanco`
+
+- **`providers/sicoob.provider.ts`**: Implementação específica do Sicoob
+  - Segue padrão CNAB 240 para código de barras (44 dígitos)
+  - Geração de nosso número no formato Sicoob (17 dígitos: carteira + sequencial + DV)
+  - Cálculo de linha digitável no padrão bancário brasileiro
+  - Configurável via variáveis de ambiente: `SICOOB_CARTEIRA`, `SICOOB_CONTA_CORRENTE`
+
+- **`providers/banco-provider.factory.ts`**: Factory para gerenciar provedores bancários
+  - Enum `BancoCodigo` com códigos dos bancos (atualmente apenas `SICOOB = '756'`)
+  - Método `getProvider()` que retorna o provedor configurado via `BANCO_CODIGO` no `.env`
+  - Método `listarBancosDisponiveis()` para listar bancos suportados
+  - **Comentários adicionados** indicando onde adicionar novos bancos no futuro
+
+**Configuração via variáveis de ambiente**:
+```env
+# Código do banco padrão (756 = Sicoob)
+BANCO_CODIGO=756
+
+# Configurações específicas do Sicoob
+SICOOB_CARTEIRA=01
+SICOOB_CONTA_CORRENTE=000000000
+```
+
+**Notas para futuras expansões**:
+- A estrutura está preparada para adicionar novos bancos criando novas classes que implementam `BancoProvider`
+- No `BancoProviderFactory`, há comentários indicando onde registrar novos provedores
+- Cada banco pode ter suas próprias variáveis de ambiente específicas
+- A mesma estrutura de provedores será reutilizada na Fase 7 (CNAB) para geração de remessas
+
 ---
 
 ## Fase 7: Implementação do Módulo CNAB
 
 ### 7.1 Estrutura do Módulo CNAB
 
+**Nota importante**: Por enquanto, apenas o **Sicoob** será implementado, mas a estrutura deve seguir o mesmo padrão de provedores da Fase 6, permitindo fácil extensão para outros bancos no futuro.
+
 Estrutura do módulo CNAB:
 - **Raiz**: cnab.module.ts, cnab.controller.ts, cnab.service.ts
-- **remessa/**: remessa.service.ts, geradores/ (base-gerador.ts, banco-do-brasil.ts, bradesco.ts), validators/ (remessa.validator.ts)
-- **retorno/**: retorno.service.ts, processadores/ (base-processador.ts, retorno-240.ts), atualizadores/ (boleto-atualizador.ts)
+- **remessa/**: 
+  - remessa.service.ts
+  - geradores/ (base-gerador.ts, sicoob-gerador.ts)
+    - **Nota**: Outros geradores (banco-do-brasil.ts, bradesco.ts, etc.) podem ser adicionados no futuro seguindo o mesmo padrão
+  - validators/ (remessa.validator.ts)
+- **retorno/**: 
+  - retorno.service.ts
+  - processadores/ (base-processador.ts, sicoob-processador.ts, retorno-240.ts)
+    - **Nota**: Outros processadores podem ser adicionados no futuro
+  - atualizadores/ (boleto-atualizador.ts)
 - **models/**: header-arquivo.ts, header-lote.ts, segmento-p.ts, trailer.ts
 
 ### 7.2 Geração de Remessa
@@ -161,9 +208,12 @@ Estrutura do módulo CNAB:
 - Seguir especificação oficial do padrão CNAB 240
 
 **Passo 2**: Implementar gerador de remessa
+- Utilizar a estrutura de provedores bancários da Fase 6
+- Criar interface base `BaseGeradorRemessa` que define métodos comuns
+- Implementar `SicoobGeradorRemessa` seguindo padrão CNAB 240 do Sicoob
 - Buscar boletos do banco pelos IDs fornecidos
-- Validar boletos (status aberto, dados completos)
-- Gerar header do arquivo com informações do banco e empresa
+- Validar boletos (status aberto, dados completos, nosso_numero gerado)
+- Gerar header do arquivo com informações do banco (Sicoob) e empresa
 - Gerar header do lote
 - Gerar segmentos P (dados do boleto) para cada boleto
 - Gerar segmentos Q (dados do sacado/cliente) para cada boleto
@@ -172,21 +222,33 @@ Estrutura do módulo CNAB:
 - Salvar arquivo .txt no sistema de arquivos
 - Registrar remessa no banco de dados
 - Retornar caminho do arquivo gerado
+- **Comentários adicionados** no código indicando onde adicionar geradores de outros bancos
 
-**Passo 3**: Criar endpoint POST /cnab/remessa/gerar que recebe banco e lista de IDs de boletos
+**Passo 3**: Criar endpoint POST /cnab/remessa/gerar que recebe lista de IDs de boletos
+- Por padrão, usar o banco configurado em `BANCO_CODIGO` (Sicoob)
+- Validar que todos os boletos pertencem ao mesmo banco
+- Retornar erro se algum boleto não tiver nosso_numero gerado
 
 ### 7.3 Processamento de Retorno
 
 **Passo 1**: Implementar parser de arquivo de retorno
+- Utilizar a estrutura de provedores bancários da Fase 6
+- Criar interface base `BaseProcessadorRetorno` que define métodos comuns
+- Implementar `SicoobProcessadorRetorno` seguindo padrão CNAB 240 do Sicoob
 - Ler arquivo linha por linha
+- Identificar banco pelo header do arquivo (código 756 = Sicoob)
 - Identificar tipo de registro (header, lote, segmento, trailer)
 - Processar segmentos T (confirmação/rejeição de pagamento)
 - Atualizar status dos boletos no banco (liquidado, rejeitado, etc.)
 - Registrar data de pagamento quando confirmado
 - Salvar log detalhado do processamento
 - Retornar resumo com quantidade de boletos processados e status
+- **Comentários adicionados** no código indicando onde adicionar processadores de outros bancos
 
 **Passo 2**: Criar endpoint POST /cnab/retorno/importar que recebe arquivo via upload
+- Detectar automaticamente o banco pelo header do arquivo
+- Usar o processador apropriado baseado no banco detectado
+- Retornar erro se o banco não for suportado (por enquanto, apenas Sicoob)
 
 ---
 
