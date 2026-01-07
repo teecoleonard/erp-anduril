@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from './database/database.module';
-import { ClientesModule } from './clientes/clientes.module';
+import { CadastroContratualModule } from './clientes/cadastro-contratual.module';
 import { TerrenosModule } from './terrenos/terrenos.module';
 import { ContratosModule } from './contratos/contratos.module';
 import { BoletosModule } from './boletos/boletos.module';
@@ -14,7 +14,7 @@ import { ConfigModule } from '@nestjs/config';
       isGlobal: true,
     }),
     DatabaseModule,
-    ClientesModule,
+    CadastroContratualModule,
     TerrenosModule,
     ContratosModule,
     BoletosModule,
