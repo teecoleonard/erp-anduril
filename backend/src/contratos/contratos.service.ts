@@ -143,12 +143,12 @@ export class ContratosService {
               dataMinuta,
               saldoFinanciado,
               valorParcela,
-              createContratoDto.corretor || null,
+              createContratoDto.corretor ?? null,
               taxa,
-              valorEntrada || null,
+              valorEntrada ?? null,
               prazo,
               createContratoDto.quantidade_parcelas, // prazo_nominal inicial = quantidade_parcelas
-              createContratoDto.vencimento || null,
+              createContratoDto.vencimento ?? null,
               primeiraParcela,
               saldoFinanciado, // saldo_devedor inicial = saldo_financiado
               createContratoDto.valor_total,
@@ -279,7 +279,7 @@ export class ContratosService {
     
     if (updateContratoDto.valor_entrada !== undefined) {
       fields.push('valor_entrada = ?');
-      values.push(updateContratoDto.valor_entrada || null);
+      values.push(updateContratoDto.valor_entrada ?? null);
     }
     
     if (updateContratoDto.quantidade_parcelas !== undefined) {
@@ -294,7 +294,7 @@ export class ContratosService {
     
     if (updateContratoDto.corretor !== undefined) {
       fields.push('corretor = ?');
-      values.push(updateContratoDto.corretor || null);
+      values.push(updateContratoDto.corretor ?? null);
     }
     
     if (updateContratoDto.prazo !== undefined) {
@@ -304,12 +304,12 @@ export class ContratosService {
     
     if (updateContratoDto.vencimento !== undefined) {
       fields.push('vencimento = ?');
-      values.push(updateContratoDto.vencimento || null);
+      values.push(updateContratoDto.vencimento ?? null);
     }
     
     if (updateContratoDto.primeira_parcela !== undefined) {
       fields.push('primeira_parcela = ?');
-      values.push(updateContratoDto.primeira_parcela || null);
+      values.push(updateContratoDto.primeira_parcela ?? null);
     }
     
     if (updateContratoDto.status !== undefined) {

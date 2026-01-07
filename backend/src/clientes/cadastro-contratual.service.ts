@@ -361,7 +361,8 @@ export class CadastroContratualService {
     for (const [campo, valor] of Object.entries(camposMap)) {
       if (valor !== undefined) {
         fields.push(`${campo} = ?`);
-        values.push(valor || null);
+        // Usa ?? null para preservar valores falsy como 0, false, '' quando necessário
+        values.push(valor ?? null);
       }
     }
 
@@ -432,13 +433,13 @@ export class CadastroContratualService {
       cadastroContratualId,
       cadastro.nome_completo,
       cadastro.cpf_cnpj,
-      cadastro.endereco_completo || null,
-      cadastro.bairro || null,
-      cadastro.cidade || null,
-      cadastro.uf || null,
-      cadastro.cep || null,
-      cadastro.email || null,
-      cadastro.telefone || null,
+      cadastro.endereco_completo ?? null,
+      cadastro.bairro ?? null,
+      cadastro.cidade ?? null,
+      cadastro.uf ?? null,
+      cadastro.cep ?? null,
+      cadastro.email ?? null,
+      cadastro.telefone ?? null,
     );
   }
 
@@ -465,13 +466,13 @@ export class CadastroContratualService {
       ).run(
         cadastro.nome_completo,
         cadastro.cpf_cnpj,
-        cadastro.endereco_completo || null,
-        cadastro.bairro || null,
-        cadastro.cidade || null,
-        cadastro.uf || null,
-        cadastro.cep || null,
-        cadastro.email || null,
-        cadastro.telefone || null,
+        cadastro.endereco_completo ?? null,
+        cadastro.bairro ?? null,
+        cadastro.cidade ?? null,
+        cadastro.uf ?? null,
+        cadastro.cep ?? null,
+        cadastro.email ?? null,
+        cadastro.telefone ?? null,
         cadastroContratualId,
       );
     } else {

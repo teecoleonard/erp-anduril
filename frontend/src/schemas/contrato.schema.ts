@@ -1,0 +1,26 @@
+import { z } from 'zod';
+
+export const contratoSchema = z.object({
+  cliente_id: z.number().int().min(1, 'Cliente é obrigatório'),
+  terreno_id: z.number().int().min(1, 'Terreno é obrigatório'),
+  valor_total: z.number().min(0.01, 'Valor total deve ser maior que zero'),
+  valor_entrada: z.number().min(0, 'Valor entrada deve ser maior ou igual a zero').optional(),
+  quantidade_parcelas: z.number().int().min(1, 'Quantidade de parcelas deve ser maior que zero'),
+  prazo: z.number().int().min(1, 'Prazo deve ser maior que zero').optional(),
+  taxa: z.number().min(0, 'Taxa deve ser maior ou igual a zero').optional(),
+  corretor: z.string().optional(),
+  vencimento: z.string().optional(),
+  primeira_parcela: z.number().min(0, 'Primeira parcela deve ser maior ou igual a zero').optional(),
+  status: z.enum(['ativo', 'inativo', 'cancelado', 'finalizado']).optional(),
+}).refine((data) => {
+  if (data.valor_entrada !== undefined && data.valor_entrada >= data.valor_total) {
+    return false;
+  }
+  return true;
+}, {
+  message: 'Valor de entrada não pode ser maior ou igual ao valor total',
+  path: ['valor_entrada'],
+});
+
+export type ContratoFormData = z.infer<typeof contratoSchema>;
+

@@ -1,3 +1,6 @@
+/* Importar estilos padronizados de botões */
+@import './styles/buttons.css';
+
 * {
   margin: 0;
   padding: 0;

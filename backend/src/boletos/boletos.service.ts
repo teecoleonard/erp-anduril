@@ -134,12 +134,12 @@ export class BoletosService {
 
     if (updateBoletoDto.data_pagamento !== undefined) {
       fields.push('data_pagamento = ?');
-      values.push(updateBoletoDto.data_pagamento || null);
+      values.push(updateBoletoDto.data_pagamento ?? null);
     }
 
     if (updateBoletoDto.observacoes !== undefined) {
       fields.push('observacoes = ?');
-      values.push(updateBoletoDto.observacoes || null);
+      values.push(updateBoletoDto.observacoes ?? null);
     }
 
     if (fields.length === 0) {
