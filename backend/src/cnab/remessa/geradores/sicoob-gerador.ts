@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { BaseGeradorRemessa, DadosEmpresa } from './base-gerador.interface';
 import { HeaderArquivo, HeaderLote, SegmentoP, SegmentoQ, TrailerLote, TrailerArquivo } from '../../models';
 import { Boleto } from '../../../boletos/boletos.service';
-import { Cliente } from '../../../clientes/clientes.service';
+import { CadastroContratual } from '../../../clientes/cadastro-contratual.service';
 
 /**
  * Gerador de remessa CNAB 240 para Sicoob
@@ -186,13 +186,13 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
     };
   }
 
-  gerarSegmentoQ(boleto: Boleto & { cliente?: Cliente }, numeroSequencial: number): SegmentoQ {
+  gerarSegmentoQ(boleto: Boleto & { cliente?: CadastroContratual }, numeroSequencial: number): SegmentoQ {
     const cliente = boleto.cliente;
     if (!cliente) {
       throw new Error('Dados do cliente são obrigatórios para gerar segmento Q');
     }
 
-    const cpfLimpo = this.limparDocumento(cliente.cpf);
+    const cpfLimpo = this.limparDocumento(cliente.cpf_cnpj);
     const tipoInscricao = cpfLimpo.length === 11 ? '1' : '2';
     const cepLimpo = (cliente.cep || '').replace(/\D/g, '');
     const cepPartes = cepLimpo.length === 8 ? [cepLimpo.slice(0, 5), cepLimpo.slice(5)] : ['', ''];
@@ -207,14 +207,14 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
       codigoMovimentoRemessa: '01', // 01 = Entrada de título
       tipoInscricaoSacado: tipoInscricao,
       numeroInscricaoSacado: this.formatarNumero(cpfLimpo, 14),
-      nomeSacado: this.formatarCampo(cliente.nome, 30),
-      enderecoSacado: this.formatarCampo(cliente.endereco || '', 5),
-      complementoEndereco: this.formatarCampo(cliente.endereco || '', 15),
-      bairroSacado: this.formatarCampo('', 15), // Não temos bairro no modelo atual
+      nomeSacado: this.formatarCampo(cliente.nome_completo, 30),
+      enderecoSacado: this.formatarCampo(cliente.endereco_completo || '', 5),
+      complementoEndereco: this.formatarCampo(cliente.endereco_completo || '', 15),
+      bairroSacado: this.formatarCampo(cliente.bairro || '', 15),
       cepSacado: this.formatarNumero(cepPartes[0], 5),
       sufixoCep: this.formatarNumero(cepPartes[1], 3),
       cidadeSacado: this.formatarCampo(cliente.cidade || '', 15),
-      ufSacado: this.formatarCampo(cliente.estado || '', 2),
+      ufSacado: this.formatarCampo(cliente.uf || '', 2),
       tipoInscricaoSacador: '0', // 0 = Não informado
       numeroInscricaoSacador: this.formatarCampo('', 15),
       nomeSacador: this.formatarCampo('', 30),

@@ -5,7 +5,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
-import { ClientesService } from '../clientes/clientes.service';
+import { CadastroContratualService } from '../clientes/cadastro-contratual.service';
 import { TerrenosService } from '../terrenos/terrenos.service';
 import { StatusTerreno } from '../terrenos/dto/create-terreno.dto';
 import {
@@ -18,14 +18,22 @@ export interface Contrato {
   id: number;
   cliente_id: number;
   terreno_id: number;
+  cliente_nome?: string; // Buscado via JOIN com cadastro_contratual (não está na tabela)
+  cpf_cnpj?: string; // Buscado via JOIN com cadastro_contratual.cpf_cnpj (não está na tabela)
   numero_contrato: string;
-  data_assinatura: string;
-  valor_total: number;
-  valor_entrada?: number;
-  quantidade_parcelas: number;
+  data_minuta: string;
+  saldo_financiado: number;
   valor_parcela: number;
-  correcao: number;
-  condicoes_pagamento?: string;
+  corretor?: string;
+  taxa: number;
+  valor_entrada?: number;
+  prazo: number;
+  prazo_nominal: number;
+  vencimento?: string;
+  primeira_parcela?: number;
+  saldo_devedor: number;
+  valor_total: number;
+  quantidade_parcelas: number;
   status: StatusContrato;
   created_at: string;
   updated_at: string;
@@ -35,15 +43,15 @@ export interface Contrato {
 export class ContratosService {
   constructor(
     private readonly databaseService: DatabaseService,
-    private readonly clientesService: ClientesService,
+    private readonly cadastroContratualService: CadastroContratualService,
     private readonly terrenosService: TerrenosService,
   ) {}
 
   async create(createContratoDto: CreateContratoDto): Promise<Contrato> {
     const db = this.databaseService.getDb();
 
-    // Validar se cliente existe
-    await this.clientesService.findOne(createContratoDto.cliente_id);
+    // Validar se cliente existe (CPF será buscado via JOIN quando necessário)
+    const cliente = await this.cadastroContratualService.findOne(createContratoDto.cliente_id);
 
     // Validar se terreno existe (sem verificar status ainda - será feito atomicamente)
     await this.terrenosService.findOne(createContratoDto.terreno_id);
@@ -58,11 +66,16 @@ export class ContratosService {
       );
     }
 
-    // Calcular valor da parcela
+    // Calcular valores
     const valorEntrada = createContratoDto.valor_entrada || 0;
-    const valorParcela =
-      (createContratoDto.valor_total - valorEntrada) /
-      createContratoDto.quantidade_parcelas;
+    const saldoFinanciado = createContratoDto.valor_total - valorEntrada;
+    const valorParcela = saldoFinanciado / createContratoDto.quantidade_parcelas;
+    const prazo = createContratoDto.prazo || createContratoDto.quantidade_parcelas;
+    const primeiraParcela = createContratoDto.primeira_parcela || valorParcela;
+    const taxa = createContratoDto.taxa || 0;
+    
+    // data_minuta será a data atual (automático)
+    const dataMinuta = new Date().toISOString().split('T')[0];
 
     // Usar transação para garantir atomicidade: verificar disponibilidade, gerar número único e atualizar status em uma única operação
     // Usar loop de retry para lidar com race conditions na geração do número de contrato
@@ -112,25 +125,34 @@ export class ContratosService {
 
         try {
           // Tentar inserir contrato no banco
+          // saldo_devedor inicialmente = saldo_financiado
+          // prazo_nominal inicialmente = quantidade_parcelas
           const result = db
             .prepare(
               `INSERT INTO contratos (
-                cliente_id, terreno_id, numero_contrato, data_assinatura,
-                valor_total, valor_entrada, quantidade_parcelas, valor_parcela,
-                correcao, condicoes_pagamento, status
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                cliente_id, terreno_id, numero_contrato, data_minuta,
+                saldo_financiado, valor_parcela, corretor, taxa, valor_entrada,
+                prazo, prazo_nominal, vencimento, primeira_parcela, saldo_devedor,
+                valor_total, quantidade_parcelas, status
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             )
             .run(
               createContratoDto.cliente_id,
               createContratoDto.terreno_id,
               numeroContrato,
-              createContratoDto.data_assinatura,
-              createContratoDto.valor_total,
-              createContratoDto.valor_entrada || null,
-              createContratoDto.quantidade_parcelas,
+              dataMinuta,
+              saldoFinanciado,
               valorParcela,
-              createContratoDto.correcao || 0,
-              createContratoDto.condicoes_pagamento || null,
+              createContratoDto.corretor || null,
+              taxa,
+              valorEntrada || null,
+              prazo,
+              createContratoDto.quantidade_parcelas, // prazo_nominal inicial = quantidade_parcelas
+              createContratoDto.vencimento || null,
+              primeiraParcela,
+              saldoFinanciado, // saldo_devedor inicial = saldo_financiado
+              createContratoDto.valor_total,
+              createContratoDto.quantidade_parcelas,
               createContratoDto.status || StatusContrato.ATIVO,
             );
 
@@ -155,13 +177,16 @@ export class ContratosService {
       }
 
       // Gerar boletos automaticamente dentro da transação
+      // Usar data_minuta como base para cálculo de vencimentos
+      // Usar primeira_parcela para o valor da primeira parcela, depois valor_parcela
       this.gerarBoletosSync(
         db,
         contratoId,
         createContratoDto.cliente_id,
-        createContratoDto.data_assinatura,
+        dataMinuta,
         createContratoDto.quantidade_parcelas,
         valorParcela,
+        primeiraParcela,
       );
 
       return contratoId;
@@ -177,7 +202,15 @@ export class ContratosService {
   async findAll(): Promise<Contrato[]> {
     const db = this.databaseService.getDb();
     const contratos = db
-      .prepare('SELECT * FROM contratos ORDER BY data_assinatura DESC')
+      .prepare(
+        `SELECT 
+          c.*,
+          cc.nome_completo as cliente_nome,
+          cc.cpf_cnpj
+        FROM contratos c
+        INNER JOIN cadastro_contratual cc ON c.cliente_id = cc.id
+        ORDER BY c.data_minuta DESC`,
+      )
       .all() as Contrato[];
 
     return contratos;
@@ -186,7 +219,15 @@ export class ContratosService {
   async findOne(id: number): Promise<Contrato> {
     const db = this.databaseService.getDb();
     const contrato = db
-      .prepare('SELECT * FROM contratos WHERE id = ?')
+      .prepare(
+        `SELECT 
+          c.*,
+          cc.nome_completo as cliente_nome,
+          cc.cpf_cnpj
+        FROM contratos c
+        INNER JOIN cadastro_contratual cc ON c.cliente_id = cc.id
+        WHERE c.id = ?`,
+      )
       .get(id) as Contrato | undefined;
 
     if (!contrato) {
@@ -207,7 +248,7 @@ export class ContratosService {
 
     // Validar cliente se fornecido
     if (updateContratoDto.cliente_id) {
-      await this.clientesService.findOne(updateContratoDto.cliente_id);
+      await this.cadastroContratualService.findOne(updateContratoDto.cliente_id);
     }
 
     // Validar terreno se fornecido
@@ -219,44 +260,64 @@ export class ContratosService {
     const fields: string[] = [];
     const values: any[] = [];
 
+    // Se cliente_id mudou, apenas atualizar cliente_id (cpf será buscado via JOIN)
     if (updateContratoDto.cliente_id !== undefined) {
+      await this.cadastroContratualService.findOne(updateContratoDto.cliente_id);
       fields.push('cliente_id = ?');
       values.push(updateContratoDto.cliente_id);
     }
+    
     if (updateContratoDto.terreno_id !== undefined) {
       fields.push('terreno_id = ?');
       values.push(updateContratoDto.terreno_id);
     }
-    if (updateContratoDto.data_assinatura !== undefined) {
-      fields.push('data_assinatura = ?');
-      values.push(updateContratoDto.data_assinatura);
-    }
+    
     if (updateContratoDto.valor_total !== undefined) {
       fields.push('valor_total = ?');
       values.push(updateContratoDto.valor_total);
     }
+    
     if (updateContratoDto.valor_entrada !== undefined) {
       fields.push('valor_entrada = ?');
       values.push(updateContratoDto.valor_entrada || null);
     }
+    
     if (updateContratoDto.quantidade_parcelas !== undefined) {
       fields.push('quantidade_parcelas = ?');
       values.push(updateContratoDto.quantidade_parcelas);
     }
-    if (updateContratoDto.correcao !== undefined) {
-      fields.push('correcao = ?');
-      values.push(updateContratoDto.correcao);
+    
+    if (updateContratoDto.taxa !== undefined) {
+      fields.push('taxa = ?');
+      values.push(updateContratoDto.taxa);
     }
-    if (updateContratoDto.condicoes_pagamento !== undefined) {
-      fields.push('condicoes_pagamento = ?');
-      values.push(updateContratoDto.condicoes_pagamento || null);
+    
+    if (updateContratoDto.corretor !== undefined) {
+      fields.push('corretor = ?');
+      values.push(updateContratoDto.corretor || null);
     }
+    
+    if (updateContratoDto.prazo !== undefined) {
+      fields.push('prazo = ?');
+      values.push(updateContratoDto.prazo);
+    }
+    
+    if (updateContratoDto.vencimento !== undefined) {
+      fields.push('vencimento = ?');
+      values.push(updateContratoDto.vencimento || null);
+    }
+    
+    if (updateContratoDto.primeira_parcela !== undefined) {
+      fields.push('primeira_parcela = ?');
+      values.push(updateContratoDto.primeira_parcela || null);
+    }
+    
     if (updateContratoDto.status !== undefined) {
       fields.push('status = ?');
       values.push(updateContratoDto.status);
     }
 
-    // Recalcular valor_parcela se valor_total, valor_entrada ou quantidade_parcelas mudaram
+    // Recalcular campos derivados se valor_total, valor_entrada ou quantidade_parcelas mudaram
     if (
       updateContratoDto.valor_total !== undefined ||
       updateContratoDto.valor_entrada !== undefined ||
@@ -277,16 +338,50 @@ export class ContratosService {
         );
       }
 
-      const novoValorParcela = (valorTotal - valorEntrada) / quantidadeParcelas;
+      const saldoFinanciado = valorTotal - valorEntrada;
+      const novoValorParcela = saldoFinanciado / quantidadeParcelas;
+      const saldoFinanciadoAnterior = contratoAtual.saldo_financiado;
+      const saldoDevedorAtual = contratoAtual.saldo_devedor;
+      
+      fields.push('saldo_financiado = ?');
+      values.push(saldoFinanciado);
       fields.push('valor_parcela = ?');
       values.push(novoValorParcela);
+      
+      // NÃO resetar saldo_devedor para saldo_financiado quando valores financeiros mudam
+      // O saldo_devedor deve refletir o saldo restante após pagamentos
+      // Apenas ajustar proporcionalmente se o saldo_financiado mudou
+      if (saldoFinanciadoAnterior !== saldoFinanciado) {
+        const diferencaSaldoFinanciado = saldoFinanciado - saldoFinanciadoAnterior;
+        
+        // Se ainda há saldo devedor, ajustar pela diferença
+        if (saldoDevedorAtual > 0 && saldoFinanciadoAnterior > 0) {
+          const novoSaldoDevedor = Math.max(0, saldoDevedorAtual + diferencaSaldoFinanciado);
+          fields.push('saldo_devedor = ?');
+          values.push(novoSaldoDevedor);
+        }
+        // Se estava totalmente pago (saldo_devedor = 0) e o saldo_financiado aumentou,
+        // o novo saldo_devedor será apenas a diferença
+        else if (saldoDevedorAtual === 0 && diferencaSaldoFinanciado > 0) {
+          fields.push('saldo_devedor = ?');
+          values.push(diferencaSaldoFinanciado);
+        }
+        // Se o saldo_financiado diminuiu e estava totalmente pago, manter saldo_devedor = 0
+        // (não fazer nada, não atualizar o campo)
+      }
+      // Se saldo_financiado não mudou, não atualizar saldo_devedor (preservar histórico de pagamentos)
+      
+      // NÃO atualizar prazo_nominal automaticamente quando quantidade_parcelas muda
+      // O prazo_nominal representa quantos meses faltam para pagar e deve ser calculado
+      // baseado nos boletos pagos, não resetado para quantidade_parcelas
+      // Se necessário recalcular, deve ser feito separadamente considerando o histórico de pagamentos
     }
 
     if (fields.length === 0) {
       throw new BadRequestException('Nenhum campo fornecido para atualização');
     }
 
-    // Atualizar timestamp (sem placeholder)
+    // Atualizar timestamp (CURRENT_TIMESTAMP é função SQL, não precisa de placeholder)
     fields.push('updated_at = CURRENT_TIMESTAMP');
 
     // Executar atualização (id é passado separadamente para o WHERE)
@@ -408,12 +503,13 @@ export class ContratosService {
   private async gerarBoletos(
     contratoId: number,
     clienteId: number,
-    dataAssinatura: string,
+    dataMinuta: string,
     quantidadeParcelas: number,
     valorParcela: number,
+    primeiraParcela: number,
   ): Promise<void> {
     const db = this.databaseService.getDb();
-    this.gerarBoletosSync(db, contratoId, clienteId, dataAssinatura, quantidadeParcelas, valorParcela);
+    this.gerarBoletosSync(db, contratoId, clienteId, dataMinuta, quantidadeParcelas, valorParcela, primeiraParcela);
   }
 
   /**
@@ -423,15 +519,16 @@ export class ContratosService {
     db: ReturnType<typeof this.databaseService.getDb>,
     contratoId: number,
     clienteId: number,
-    dataAssinatura: string,
+    dataMinuta: string,
     quantidadeParcelas: number,
     valorParcela: number,
+    primeiraParcela: number,
   ): void {
-    const dataBase = new Date(dataAssinatura);
-    const diaBase = dataBase.getDate(); // Dia do mês da data de assinatura
+    const dataBase = new Date(dataMinuta);
+    const diaBase = dataBase.getDate(); // Dia do mês da data minuta
 
     for (let parcela = 1; parcela <= quantidadeParcelas; parcela++) {
-      // Calcular data de vencimento (mensal a partir da data de assinatura)
+      // Calcular data de vencimento (mensal a partir da data minuta)
       // Usar uma abordagem segura que evita overflow de datas
       const dataVencimento = new Date(dataBase);
 
@@ -451,6 +548,9 @@ export class ContratosService {
 
       dataVencimento.setDate(diaFinal);
 
+      // Usar primeira_parcela para a primeira parcela, depois valor_parcela
+      const valorParcelaAtual = parcela === 1 ? primeiraParcela : valorParcela;
+
       // Gerar número de boleto único
       const numeroBoleto = this.gerarNumeroBoleto(contratoId, parcela);
 
@@ -465,7 +565,7 @@ export class ContratosService {
         clienteId,
         numeroBoleto,
         parcela,
-        valorParcela,
+        valorParcelaAtual,
         dataVencimento.toISOString().split('T')[0],
         'aberto',
       );
