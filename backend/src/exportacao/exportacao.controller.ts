@@ -33,13 +33,44 @@ export class ExportacaoController {
     res.send(buffer);
   }
 
+  @Get('terrenos')
+  @HttpCode(HttpStatus.OK)
+  async exportarTerrenos(@Res() res: Response) {
+    const buffer = await this.exportacaoService.exportarTerrenos();
+    
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="terrenos_${new Date().toISOString().split('T')[0]}.xlsx"`,
+    );
+    
+    res.send(buffer);
+  }
+
+  @Get('contratos')
+  @HttpCode(HttpStatus.OK)
+  async exportarContratos(@Res() res: Response) {
+    const buffer = await this.exportacaoService.exportarContratos();
+    
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="contratos_${new Date().toISOString().split('T')[0]}.xlsx"`,
+    );
+    
+    res.send(buffer);
+  }
+
   @Get('boletos')
   @HttpCode(HttpStatus.OK)
-  async exportarBoletos(
-    @Query() filtros: FilterBoletoDto,
-    @Res() res: Response,
-  ) {
-    const buffer = await this.exportacaoService.exportarBoletos(filtros);
+  async exportarBoletos(@Query() filters: FilterBoletoDto, @Res() res: Response) {
+    const buffer = await this.exportacaoService.exportarBoletos(filters);
     
     res.setHeader(
       'Content-Type',

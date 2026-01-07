@@ -10,10 +10,12 @@
   ],
   "scripts": {
     "// === DESENVOLVIMENTO ===": "",
-    "dev": "concurrently -n \"BACKEND,FRONTEND,ELECTRON\" -c \"blue,green,yellow\" \"npm run dev:backend\" \"npm run dev:frontend\" \"npm run dev:electron\"",
+    "dev": "concurrently -n \"BACKEND,FRONTEND,ELECTRON\" -c \"blue,green,yellow\" \"npm run dev:backend\" \"npm run dev:frontend\" \"npm run dev:electron:wait\"",
     "dev:backend": "cd backend && npm run start:dev",
     "dev:frontend": "cd frontend && npm run dev",
     "dev:electron": "cd electron && npm run dev",
+    "dev:electron:wait": "cd electron && npm run dev:wait",
+    "dev:quick": "concurrently -n \"BACKEND,FRONTEND,ELECTRON\" -c \"blue,green,yellow\" \"npm run dev:backend\" \"npm run dev:frontend\" \"npm run dev:electron\"",
 
     "// === BUILD ===": "",
     "build": "npm run build:backend && npm run build:frontend && npm run build:electron",

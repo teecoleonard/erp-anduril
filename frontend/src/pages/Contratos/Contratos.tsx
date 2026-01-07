@@ -1,0 +1,224 @@
+import { useState } from 'react';
+import { useContratos } from '../../hooks/useContratos';
+import { useCadastroContratual } from '../../hooks/useCadastroContratual';
+import { useTerrenos } from '../../hooks/useTerrenos';
+import { useSearch } from '../../hooks/useSearch';
+import { usePagination } from '../../hooks/usePagination';
+import { formatCurrency, formatDate } from '../../utils/formatters';
+import { Modal } from '../../components/Modal/Modal';
+import { ConfirmModal } from '../../components/ConfirmModal/ConfirmModal';
+import { ContratoForm } from '../../components/ContratoForm/ContratoForm';
+import { SearchBar } from '../../components/SearchBar/SearchBar';
+import { Pagination } from '../../components/Pagination/Pagination';
+import { exportacaoService } from '../../services/exportacao.service';
+import { Contrato } from '../../types';
+import { ContratoFormData } from '../../schemas/contrato.schema';
+import './Contratos.css';
+
+export const Contratos = () => {
+  const { listQuery, createMutation, updateMutation, removeMutation, useFindOne } =
+    useContratos();
+  const { listQuery: clientesQuery } = useCadastroContratual();
+  const { listQuery: terrenosQuery } = useTerrenos();
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const contratos = listQuery.data || [];
+  const clientes = clientesQuery.data || [];
+  const terrenos = terrenosQuery.data || [];
+  const isLoading = listQuery.isLoading;
+
+  const filteredContratos = useSearch<Contrato>(
+    contratos,
+    ['numero_contrato', 'cliente_nome'],
+    searchQuery,
+  );
+
+  const { paginatedItems, currentPage, totalPages, goToPage, totalItems, itemsPerPage } =
+    usePagination(filteredContratos, 10);
+
+  const editingContrato = editingId
+    ? (useFindOne(editingId).data as Contrato | undefined)
+    : null;
+
+  const handleCreate = async (data: ContratoFormData) => {
+    await createMutation.mutateAsync(data);
+    setIsCreateModalOpen(false);
+  };
+
+  const handleUpdate = async (data: ContratoFormData) => {
+    if (editingId) {
+      await updateMutation.mutateAsync({ id: editingId, data });
+      setEditingId(null);
+    }
+  };
+
+  const handleDelete = () => {
+    if (deleteId) {
+      removeMutation.mutate(deleteId, {
+        onSuccess: () => {
+          setDeleteId(null);
+        },
+      });
+    }
+  };
+
+  const handleExport = async () => {
+    try {
+      const blob = await exportacaoService.exportarContratos();
+      const filename = `contratos_${new Date().toISOString().split('T')[0]}.xlsx`;
+      exportacaoService.downloadBlob(blob, filename);
+    } catch (error) {
+      console.error('Erro ao exportar contratos:', error);
+      alert('Erro ao exportar contratos. Tente novamente.');
+    }
+  };
+
+  if (isLoading) {
+    return <div className="contratos-page">Carregando...</div>;
+  }
+
+  return (
+    <div className="contratos-page">
+      <div className="page-header">
+        <h1>Contratos</h1>
+        <div className="page-header-actions">
+          <button className="btn-secondary" onClick={handleExport}>
+            Exportar Excel
+          </button>
+          <button
+            className="btn-primary"
+            onClick={() => setIsCreateModalOpen(true)}
+          >
+            Novo Contrato
+          </button>
+        </div>
+      </div>
+
+      <SearchBar
+        placeholder="Buscar por número do contrato ou nome do cliente..."
+        onSearch={setSearchQuery}
+      />
+
+      <div className="table-container">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Número</th>
+              <th>Cliente</th>
+              <th>Data Minuta</th>
+              <th>Valor Total</th>
+              <th>Saldo Devedor</th>
+              <th>Parcelas</th>
+              <th>Status</th>
+              <th>Ações</th>
+            </tr>
+          </thead>
+          <tbody>
+            {paginatedItems.length === 0 ? (
+              <tr>
+                <td colSpan={9} className="empty-state">
+                  {searchQuery ? 'Nenhum contrato encontrado' : 'Nenhum contrato cadastrado'}
+                </td>
+              </tr>
+            ) : (
+              paginatedItems.map((contrato) => (
+                <tr key={contrato.id}>
+                  <td>{contrato.id}</td>
+                  <td>{contrato.numero_contrato}</td>
+                  <td>{contrato.cliente_nome || '-'}</td>
+                  <td>{formatDate(contrato.data_minuta)}</td>
+                  <td>{formatCurrency(contrato.valor_total)}</td>
+                  <td>{formatCurrency(contrato.saldo_devedor)}</td>
+                  <td>
+                    {contrato.quantidade_parcelas} ({contrato.prazo_nominal} restantes)
+                  </td>
+                  <td>
+                    <span className={`status-badge status-${contrato.status}`}>
+                      {contrato.status}
+                    </span>
+                  </td>
+                  <td>
+                    <div className="action-buttons">
+                      <button
+                        className="btn-edit"
+                        onClick={() => setEditingId(contrato.id)}
+                      >
+                        Editar
+                      </button>
+                      <button
+                        className="btn-delete"
+                        onClick={() => setDeleteId(contrato.id)}
+                        disabled={removeMutation.isPending}
+                      >
+                        Excluir
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {totalPages > 1 && (
+        <Pagination
+          currentPage={currentPage}
+          totalPages={totalPages}
+          onPageChange={goToPage}
+          itemsPerPage={itemsPerPage}
+          totalItems={totalItems}
+        />
+      )}
+
+      <Modal
+        isOpen={isCreateModalOpen}
+        onClose={() => setIsCreateModalOpen(false)}
+        title="Novo Contrato"
+        size="large"
+      >
+        <ContratoForm
+          clientes={clientes}
+          terrenos={terrenos}
+          onSubmit={handleCreate}
+          onCancel={() => setIsCreateModalOpen(false)}
+          isLoading={createMutation.isPending}
+        />
+      </Modal>
+
+      <Modal
+        isOpen={editingId !== null}
+        onClose={() => setEditingId(null)}
+        title="Editar Contrato"
+        size="large"
+      >
+        {editingContrato && (
+          <ContratoForm
+            contrato={editingContrato}
+            clientes={clientes}
+            terrenos={terrenos}
+            onSubmit={handleUpdate}
+            onCancel={() => setEditingId(null)}
+            isLoading={updateMutation.isPending}
+          />
+        )}
+      </Modal>
+
+      <ConfirmModal
+        isOpen={deleteId !== null}
+        onClose={() => setDeleteId(null)}
+        onConfirm={handleDelete}
+        title="Excluir Contrato"
+        message={`Tem certeza que deseja excluir o contrato "${contratos.find((c) => c.id === deleteId)?.numero_contrato}"? Esta ação não pode ser desfeita.`}
+        confirmText="Excluir"
+        variant="danger"
+        isLoading={removeMutation.isPending}
+      />
+    </div>
+  );
+};
+
