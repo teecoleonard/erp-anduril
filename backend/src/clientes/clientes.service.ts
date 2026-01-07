@@ -7,6 +7,7 @@ import {
 import { DatabaseService } from '../database/database.service';
 import { CreateClienteDto } from './dto/create-cliente.dto';
 import { UpdateClienteDto } from './dto/update-cliente.dto';
+import { validarCPF } from '../common/validators/cpf-cnpj.validator';
 
 export interface Cliente {
   id: number;
@@ -28,6 +29,13 @@ export class ClientesService {
 
   async create(createClienteDto: CreateClienteDto): Promise<Cliente> {
     const db = this.databaseService.getDb();
+
+    // Validar CPF (formato e dígitos verificadores)
+    // Nota: A validação de formato já é feita pelo DTO, mas validamos novamente aqui
+    // para garantir que mesmo se o DTO passar, o service também valida
+    if (!validarCPF(createClienteDto.cpf)) {
+      throw new BadRequestException('CPF inválido. Verifique os dígitos verificadores.');
+    }
 
     // Validar CPF duplicado
     const cpfExists = db
@@ -87,8 +95,13 @@ export class ClientesService {
 
     const db = this.databaseService.getDb();
 
-    // Se CPF está sendo atualizado, validar duplicado
+    // Se CPF está sendo atualizado, validar formato e dígitos verificadores
     if (updateClienteDto.cpf) {
+      if (!validarCPF(updateClienteDto.cpf)) {
+        throw new BadRequestException('CPF inválido. Verifique os dígitos verificadores.');
+      }
+
+      // Validar CPF duplicado
       const cpfExists = db
         .prepare('SELECT id FROM clientes WHERE cpf = ? AND id != ?')
         .get(updateClienteDto.cpf, id);

@@ -1,5 +1,9 @@
 # 📚 Fases de Desenvolvimento
 
+> **Nota**: Para detalhes técnicos completos sobre a implementação do Sicoob, consulte:
+> - `backend/ESPECIFICACOES_SICOOB_IMPLEMENTADAS.md` - Especificações técnicas detalhadas
+> - `backend/FASE_7_SUMARIO.md` - Resumo da implementação do módulo CNAB
+
 ## Fase 1: Setup Inicial do Projeto
 
 ### 1.1 Base do Projeto
@@ -151,11 +155,29 @@ Seguir o mesmo padrão:
   - Define métodos: `gerarNossoNumero()`, `calcularCodigoBarras()`, `calcularLinhaDigitavel()`, `validarNossoNumero()`
   - Propriedades: `codigoBanco`, `nomeBanco`
 
-- **`providers/sicoob.provider.ts`**: Implementação específica do Sicoob
-  - Segue padrão CNAB 240 para código de barras (44 dígitos)
-  - Geração de nosso número no formato Sicoob (17 dígitos: carteira + sequencial + DV)
-  - Cálculo de linha digitável no padrão bancário brasileiro
-  - Configurável via variáveis de ambiente: `SICOOB_CARTEIRA`, `SICOOB_CONTA_CORRENTE`
+- **`providers/sicoob.provider.ts`**: Implementação específica do Sicoob conforme especificações oficiais
+  - **Cálculo do Nosso Número**: 
+    - Formato: Cooperativa(4) + Cliente(10) + Nosso Número(7) + DV(1) = 8 dígitos finais
+    - DV calculado com constante **3197** e módulo 11
+    - Se resto = 0 ou 1, DV = 0; caso contrário, DV = 11 - resto
+  - **Fator de Vencimento**:
+    - Data base antiga: 03/07/2000
+    - Nova data base (a partir de 22/02/2025): 22/02/2025
+    - Fórmula: `(data vencimento - data base) + 1000`
+    - Implementação automática da mudança de data base
+  - **Código de Barras (44 dígitos)**:
+    - Estrutura padrão: Banco(3) + Moeda(1) + DV(1) + Fator(4) + Valor(10) + Campo Livre(25)
+    - Campo Livre Sicoob: Carteira(1) + Cooperativa(4) + Modalidade(2) + Cliente(7) + Nosso Número(8) + Parcela(3)
+    - DV do código de barras: módulo 11 com pesos 2-9 (se resultado 0, 1 ou > 9, usar 1)
+  - **Linha Digitável**:
+    - Formato: `AAABC.DDDDE FFGGG.GGGGHI HHHHH.HHJJJK L MMMMNNNNNNNNNNNN`
+    - Campo 1: Banco + Moeda + Carteira + Cooperativa + DV (módulo 10)
+    - Campo 2: Modalidade + Cliente + Início Nosso Número + DV (módulo 10)
+    - Campo 3: Resto Nosso Número + Parcela + DV (módulo 10)
+    - Campo 4: DV do código de barras
+    - Campo 5: Fator de vencimento + Valor
+    - DV da linha digitável: módulo 10 com multiplicadores alternando 1 e 2 (da direita para esquerda)
+  - Configurável via variáveis de ambiente (ver seção abaixo)
 
 - **`providers/banco-provider.factory.ts`**: Factory para gerenciar provedores bancários
   - Enum `BancoCodigo` com códigos dos bancos (atualmente apenas `SICOOB = '756'`)
@@ -168,9 +190,17 @@ Seguir o mesmo padrão:
 # Código do banco padrão (756 = Sicoob)
 BANCO_CODIGO=756
 
-# Configurações específicas do Sicoob
-SICOOB_CARTEIRA=01
-SICOOB_CONTA_CORRENTE=000000000
+# Configurações específicas do Sicoob (obrigatórias)
+SICOOB_CARTEIRA=1                    # 1 dígito (1 ou 3)
+SICOOB_COOPERATIVA=0001              # 4 dígitos
+SICOOB_CODIGO_CLIENTE=0000000001     # 10 dígitos (para nosso número)
+SICOOB_MODALIDADE=01                 # 2 dígitos
+
+# Configurações específicas do Sicoob (opcionais)
+SICOOB_CONTA_CORRENTE=000000000      # 9 dígitos (usado em alguns cálculos)
+SICOOB_AGENCIA=00000                 # 5 dígitos
+SICOOB_DIGITO_AGENCIA=               # 1 dígito
+SICOOB_DIGITO_CONTA=                 # 1 dígito
 ```
 
 **Notas para futuras expansões**:
@@ -178,6 +208,7 @@ SICOOB_CONTA_CORRENTE=000000000
 - No `BancoProviderFactory`, há comentários indicando onde registrar novos provedores
 - Cada banco pode ter suas próprias variáveis de ambiente específicas
 - A mesma estrutura de provedores será reutilizada na Fase 7 (CNAB) para geração de remessas
+- **Documentação completa**: Ver `backend/ESPECIFICACOES_SICOOB_IMPLEMENTADAS.md` para detalhes técnicos completos
 
 ---
 
@@ -211,23 +242,30 @@ Estrutura do módulo CNAB:
 - Utilizar a estrutura de provedores bancários da Fase 6
 - Criar interface base `BaseGeradorRemessa` que define métodos comuns
 - Implementar `SicoobGeradorRemessa` seguindo padrão CNAB 240 do Sicoob
-- Buscar boletos do banco pelos IDs fornecidos
-- Validar boletos (status aberto, dados completos, nosso_numero gerado)
-- Gerar header do arquivo com informações do banco (Sicoob) e empresa
-- Gerar header do lote
-- Gerar segmentos P (dados do boleto) para cada boleto
-- Gerar segmentos Q (dados do sacado/cliente) para cada boleto
-- Gerar trailer do lote
-- Gerar trailer do arquivo
-- Salvar arquivo .txt no sistema de arquivos
-- Registrar remessa no banco de dados
-- Retornar caminho do arquivo gerado
+- **Validações implementadas**:
+  - Validar existência dos boletos
+  - Validar status (deve estar 'aberto')
+  - Validar que todos os boletos têm `nosso_numero`, `codigo_barras` e `linha_digitavel` gerados
+  - Validar que todos os boletos pertencem ao mesmo banco
+  - Validar CPF/CNPJ da empresa (conforme `EMPRESA_TIPO_INSCRICAO`)
+- **Geração do arquivo CNAB 240**:
+  - Gerar header do arquivo com informações do banco (Sicoob) e empresa
+  - Gerar header do lote
+  - Gerar segmentos P (dados do boleto) para cada boleto
+  - Gerar segmentos Q (dados do sacado/cliente) para cada boleto
+  - Gerar trailer do lote
+  - Gerar trailer do arquivo
+- Salvar arquivo .txt no sistema de arquivos (diretório temporário do sistema)
+- Registrar remessa no banco de dados (`remessas_cnab` e `remessa_boletos`)
+- Retornar caminho do arquivo gerado e informações da remessa
 - **Comentários adicionados** no código indicando onde adicionar geradores de outros bancos
 
 **Passo 3**: Criar endpoint POST /cnab/remessa/gerar que recebe lista de IDs de boletos
+- **DTO**: `GerarRemessaDto` com `boleto_ids` (array de números) e `banco_codigo` (opcional)
 - Por padrão, usar o banco configurado em `BANCO_CODIGO` (Sicoob)
 - Validar que todos os boletos pertencem ao mesmo banco
-- Retornar erro se algum boleto não tiver nosso_numero gerado
+- Retornar erro se algum boleto não tiver `nosso_numero`, `codigo_barras` ou `linha_digitavel` gerados
+- Retornar informações da remessa criada (ID, número, data, arquivo_path, quantidade de boletos)
 
 ### 7.3 Processamento de Retorno
 
@@ -235,20 +273,28 @@ Estrutura do módulo CNAB:
 - Utilizar a estrutura de provedores bancários da Fase 6
 - Criar interface base `BaseProcessadorRetorno` que define métodos comuns
 - Implementar `SicoobProcessadorRetorno` seguindo padrão CNAB 240 do Sicoob
-- Ler arquivo linha por linha
-- Identificar banco pelo header do arquivo (código 756 = Sicoob)
-- Identificar tipo de registro (header, lote, segmento, trailer)
-- Processar segmentos T (confirmação/rejeição de pagamento)
-- Atualizar status dos boletos no banco (liquidado, rejeitado, etc.)
-- Registrar data de pagamento quando confirmado
+- **Processamento do arquivo**:
+  - Ler arquivo linha por linha
+  - Identificar banco pelo header do arquivo (código 756 = Sicoob)
+  - Identificar tipo de registro (header, lote, segmento, trailer)
+  - Processar segmentos T (confirmação/rejeição de pagamento)
+  - Extrair informações de ocorrência (liquidado, rejeitado, baixado, etc.)
+- **Atualização de boletos** (`BoletoAtualizador`):
+  - Atualizar status dos boletos no banco (liquidado, rejeitado, cancelado, etc.)
+  - Registrar data de pagamento quando confirmado
+  - Atualizar `data_pagamento` e `observacoes` quando aplicável
+- Salvar arquivo de retorno no banco de dados (`retornos_cnab`)
 - Salvar log detalhado do processamento
-- Retornar resumo com quantidade de boletos processados e status
+- Retornar resumo com quantidade de boletos processados, atualizados e status
 - **Comentários adicionados** no código indicando onde adicionar processadores de outros bancos
 
 **Passo 2**: Criar endpoint POST /cnab/retorno/importar que recebe arquivo via upload
+- **DTO**: `ImportarRetornoDto` com `arquivo_path` (caminho do arquivo no sistema)
+- **Nota**: Por enquanto, aceita apenas caminho do arquivo. Upload direto via multipart/form-data pode ser implementado futuramente se necessário
 - Detectar automaticamente o banco pelo header do arquivo
 - Usar o processador apropriado baseado no banco detectado
 - Retornar erro se o banco não for suportado (por enquanto, apenas Sicoob)
+- Retornar informações do retorno processado (ID, número, data, quantidade de boletos processados)
 
 ---
 
@@ -345,12 +391,19 @@ Implementar ExportacaoService com os seguintes métodos:
 ### 12.1 Validações no Backend
 
 **Passo 1**: Criar validadores customizados
-- IsValidCPF: Validar formato e dígitos verificadores do CPF
-- Remover caracteres não numéricos
-- Verificar se tem 11 dígitos
-- Verificar se não é sequência repetida
-- Validar dígitos verificadores usando algoritmo oficial
-- Retornar mensagem de erro personalizada
+- **Validador de CPF/CNPJ** (`common/validators/cpf-cnpj.validator.ts`):
+  - Funções: `validarCPF()`, `validarCNPJ()`, `validarCPFouCNPJ()`
+  - Remover caracteres não numéricos
+  - Verificar se tem 11 dígitos (CPF) ou 14 dígitos (CNPJ)
+  - Verificar se não é sequência repetida
+  - Validar dígitos verificadores usando algoritmo oficial
+  - Funções de formatação: `formatarCPF()`, `formatarCNPJ()`
+- **Decorators para class-validator** (`common/validators/cpf-cnpj.validator.decorator.ts`):
+  - `@IsCPF()`: Validador customizado para CPF
+  - `@IsCNPJ()`: Validador customizado para CNPJ
+  - `@IsCPFouCNPJ()`: Validador que aceita CPF ou CNPJ
+  - Integrado no `CreateClienteDto` e validado também no Service
+  - Validação adicional no módulo CNAB para dados da empresa
 
 ### 12.2 Exception Filters
 
