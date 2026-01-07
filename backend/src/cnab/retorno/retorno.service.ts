@@ -1,0 +1,158 @@
+import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { DatabaseService } from '../../database/database.service';
+import { ConfigService } from '@nestjs/config';
+import { BaseProcessadorRetorno } from './processadores/base-processador.interface';
+import { SicoobProcessadorRetorno } from './processadores/sicoob-processador';
+import { BoletoAtualizador } from './atualizadores/boleto-atualizador';
+import * as fs from 'fs';
+import * as path from 'path';
+import * as os from 'os';
+
+/**
+ * Service para processamento de retornos CNAB
+ * 
+ * NOTA: Por enquanto, apenas o Sicoob está implementado.
+ * A estrutura permite adicionar outros bancos no futuro.
+ */
+@Injectable()
+export class RetornoService {
+  private processadores: Map<string, BaseProcessadorRetorno>;
+
+  constructor(
+    private readonly databaseService: DatabaseService,
+    private readonly configService: ConfigService,
+    private readonly sicoobProcessador: SicoobProcessadorRetorno,
+    private readonly boletoAtualizador: BoletoAtualizador,
+  ) {
+    // Registrar processadores disponíveis
+    this.processadores = new Map();
+    this.processadores.set('756', sicoobProcessador);
+
+    // ============================================
+    // ADICIONAR NOVOS BANCOS AQUI NO FUTURO
+    // ============================================
+    // Exemplo:
+    // this.processadores.set('001', bancoDoBrasilProcessador);
+    // this.processadores.set('237', bradescoProcessador);
+  }
+
+  /**
+   * Processa arquivo de retorno CNAB
+   * @param arquivoPath Caminho do arquivo de retorno
+   * @returns Resultado do processamento
+   */
+  async processarRetorno(arquivoPath: string): Promise<{
+    retornoId: number;
+    numeroRetorno: string;
+    quantidadeBoletos: number;
+    boletosLiquidados: number;
+    boletosRejeitados: number;
+    atualizados: number;
+    naoEncontrados: number;
+    erros: number;
+  }> {
+    // Verificar se arquivo existe
+    if (!fs.existsSync(arquivoPath)) {
+      throw new NotFoundException(`Arquivo de retorno não encontrado: ${arquivoPath}`);
+    }
+
+    // Ler arquivo
+    const conteudo = fs.readFileSync(arquivoPath, 'utf8');
+    const linhas = conteudo.split(/\r?\n/).filter(linha => linha.trim().length > 0);
+
+    if (linhas.length === 0) {
+      throw new BadRequestException('Arquivo de retorno vazio');
+    }
+
+    // Detectar banco pela primeira linha
+    const processador = this.detectarProcessador(linhas[0]);
+    if (!processador) {
+      throw new BadRequestException(
+        'Não foi possível detectar o banco do arquivo de retorno. Bancos suportados: 756 (Sicoob)',
+      );
+    }
+
+    // Processar arquivo
+    const resultado = processador.processarArquivo(linhas);
+
+    // Atualizar boletos
+    const atualizacao = await this.boletoAtualizador.atualizarBoletos(resultado.detalhes);
+
+    // Registrar retorno no banco
+    const retornoId = await this.registrarRetorno(
+      processador.codigoBanco,
+      resultado.numeroRetorno,
+      resultado.dataRetorno,
+      arquivoPath,
+      resultado.quantidadeBoletos,
+      resultado.boletosLiquidados,
+      resultado.boletosRejeitados,
+    );
+
+    return {
+      retornoId,
+      numeroRetorno: resultado.numeroRetorno,
+      quantidadeBoletos: resultado.quantidadeBoletos,
+      boletosLiquidados: resultado.boletosLiquidados,
+      boletosRejeitados: resultado.boletosRejeitados,
+      atualizados: atualizacao.atualizados,
+      naoEncontrados: atualizacao.naoEncontrados,
+      erros: atualizacao.erros,
+    };
+  }
+
+  /**
+   * Detecta qual processador usar baseado no header do arquivo
+   */
+  private detectarProcessador(primeiraLinha: string): BaseProcessadorRetorno | null {
+    for (const processador of this.processadores.values()) {
+      if (processador.detectarBanco(primeiraLinha)) {
+        return processador;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Registra retorno no banco de dados
+   */
+  private async registrarRetorno(
+    codigoBanco: string,
+    numeroRetorno: string,
+    dataRetorno: string,
+    arquivoPath: string,
+    quantidadeBoletos: number,
+    boletosLiquidados: number,
+    boletosRejeitados: number,
+  ): Promise<number> {
+    const db = this.databaseService.getDb();
+
+    // Buscar remessa relacionada (opcional)
+    const remessa = db
+      .prepare(
+        "SELECT id FROM remessas_cnab WHERE numero_remessa LIKE ? ORDER BY id DESC LIMIT 1",
+      )
+      .get(`%${numeroRetorno.substring(0, 10)}%`) as { id: number } | undefined;
+
+    const result = db
+      .prepare(
+        `INSERT INTO retornos_cnab (
+          remessa_id, numero_retorno, data_retorno, banco, arquivo_path,
+          boletos_processados, boletos_liquidados, boletos_rejeitados
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        remessa?.id || null,
+        numeroRetorno,
+        dataRetorno,
+        codigoBanco,
+        arquivoPath,
+        quantidadeBoletos,
+        boletosLiquidados,
+        boletosRejeitados,
+      );
+
+    return result.lastInsertRowid as number;
+  }
+}
+
