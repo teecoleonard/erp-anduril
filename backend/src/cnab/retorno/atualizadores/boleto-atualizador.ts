@@ -1,6 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Inject } from '@nestjs/common';
 import { DatabaseService } from '../../../database/database.service';
 import { BoletosService } from '../../../boletos/boletos.service';
+import { LoggerService } from '../../../common/logger/logger.service';
 import { DetalheProcessamento } from '../processadores/base-processador.interface';
 
 /**
@@ -11,6 +12,8 @@ export class BoletoAtualizador {
   constructor(
     private readonly databaseService: DatabaseService,
     private readonly boletosService: BoletosService,
+    @Inject(LoggerService)
+    private readonly logger: LoggerService,
   ) {}
 
   /**
@@ -69,7 +72,11 @@ export class BoletoAtualizador {
           atualizados++;
         }
       } catch (error) {
-        console.error(`Erro ao atualizar boleto ${detalhe.nossoNumero}:`, error);
+        this.logger.error(
+          `Erro ao atualizar boleto ${detalhe.nossoNumero}`,
+          error instanceof Error ? error.stack : String(error),
+          'BoletoAtualizador',
+        );
         erros++;
       }
     }

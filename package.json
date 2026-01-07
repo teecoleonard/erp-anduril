@@ -22,6 +22,14 @@
     "build:backend": "cd backend && npm run build",
     "build:frontend": "cd frontend && npm run build",
     "build:electron": "cd electron && npm run build",
+    "build:prod": "npm run build:backend && npm run build:frontend && npm run build:electron:prod",
+    "build:electron:prod": "cd electron && npm run build:prod",
+    
+    "// === PACKAGING ===": "",
+    "package": "npm run build:prod && cd electron && npm run package",
+    "package:win": "npm run build:prod && cd electron && npm run package:win",
+    "package:mac": "npm run build:prod && cd electron && npm run package:mac",
+    "package:linux": "npm run build:prod && cd electron && npm run package:linux",
 
     "// === INSTALAÇÃO ===": "",
     "install:all": "npm install && cd backend && npm install && cd ../frontend && npm install && cd ../electron && npm install",

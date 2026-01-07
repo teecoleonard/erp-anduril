@@ -44,9 +44,10 @@ export interface BaseGeradorRemessa {
    * Gera segmento P (dados do boleto) CNAB 240
    * @param boleto Dados do boleto
    * @param numeroSequencial Número sequencial do registro no lote
+   * @param dadosEmpresa Dados da empresa (agência, conta, etc.)
    * @returns Segmento P formatado
    */
-  gerarSegmentoP(boleto: Boleto, numeroSequencial: number): SegmentoP;
+  gerarSegmentoP(boleto: Boleto, numeroSequencial: number, dadosEmpresa: DadosEmpresa): SegmentoP;
 
   /**
    * Gera segmento Q (dados do sacado/cliente) CNAB 240
