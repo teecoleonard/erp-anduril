@@ -63,14 +63,14 @@ export class TerrenosService {
       )
       .run(
         createTerrenoDto.codigo,
-        createTerrenoDto.descricao || null,
+        createTerrenoDto.descricao ?? null,
         createTerrenoDto.metros,
         createTerrenoDto.valor_bruto,
         createTerrenoDto.valor_nominal,
-        createTerrenoDto.valor_entrada || null,
-        createTerrenoDto.quantidade_parcelas || null,
-        createTerrenoDto.correcao || 0,
-        createTerrenoDto.condicoes_pagamento || null,
+        createTerrenoDto.valor_entrada ?? null,
+        createTerrenoDto.quantidade_parcelas ?? null,
+        createTerrenoDto.correcao ?? 0,
+        createTerrenoDto.condicoes_pagamento ?? null,
         createTerrenoDto.status || StatusTerreno.DISPONIVEL,
       );
 
@@ -147,7 +147,7 @@ export class TerrenosService {
     }
     if (updateTerrenoDto.descricao !== undefined) {
       fields.push('descricao = ?');
-      values.push(updateTerrenoDto.descricao || null);
+      values.push(updateTerrenoDto.descricao ?? null);
     }
     if (updateTerrenoDto.metros !== undefined) {
       fields.push('metros = ?');
@@ -163,11 +163,11 @@ export class TerrenosService {
     }
     if (updateTerrenoDto.valor_entrada !== undefined) {
       fields.push('valor_entrada = ?');
-      values.push(updateTerrenoDto.valor_entrada || null);
+      values.push(updateTerrenoDto.valor_entrada ?? null);
     }
     if (updateTerrenoDto.quantidade_parcelas !== undefined) {
       fields.push('quantidade_parcelas = ?');
-      values.push(updateTerrenoDto.quantidade_parcelas || null);
+      values.push(updateTerrenoDto.quantidade_parcelas ?? null);
     }
     if (updateTerrenoDto.correcao !== undefined) {
       fields.push('correcao = ?');
@@ -175,7 +175,7 @@ export class TerrenosService {
     }
     if (updateTerrenoDto.condicoes_pagamento !== undefined) {
       fields.push('condicoes_pagamento = ?');
-      values.push(updateTerrenoDto.condicoes_pagamento || null);
+      values.push(updateTerrenoDto.condicoes_pagamento ?? null);
     }
     if (updateTerrenoDto.status !== undefined) {
       fields.push('status = ?');

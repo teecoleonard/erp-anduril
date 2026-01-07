@@ -151,7 +151,7 @@ export class RetornoService {
         ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
-        remessa?.id || null,
+        remessa?.id ?? null,
         numeroRetorno,
         dataProcessamento,
         quantidadeRegistros,

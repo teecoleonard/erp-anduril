@@ -72,14 +72,14 @@ export class CadastroSimplificadoService {
         createDto.cadastro_contratual_id,
         createDto.nome_completo,
         createDto.cpf_cnpj,
-        createDto.endereco || null,
-        createDto.bairro || null,
-        createDto.cidade || null,
-        createDto.uf || null,
-        createDto.cep || null,
-        createDto.email1 || null,
-        createDto.email2 || null,
-        createDto.telefone1 || null,
+        createDto.endereco ?? null,
+        createDto.bairro ?? null,
+        createDto.cidade ?? null,
+        createDto.uf ?? null,
+        createDto.cep ?? null,
+        createDto.email1 ?? null,
+        createDto.email2 ?? null,
+        createDto.telefone1 ?? null,
       );
 
     // Buscar e retornar cadastro simplificado criado
@@ -116,7 +116,7 @@ export class CadastroSimplificadoService {
       .prepare('SELECT * FROM cadastro_simplificado WHERE cadastro_contratual_id = ?')
       .get(cadastroContratualId) as CadastroSimplificado | undefined;
 
-    return cadastro || null;
+    return cadastro ?? null;
   }
 
   async update(
@@ -149,35 +149,35 @@ export class CadastroSimplificadoService {
     }
     if (updateDto.endereco !== undefined) {
       fields.push('endereco = ?');
-      values.push(updateDto.endereco || null);
+      values.push(updateDto.endereco ?? null);
     }
     if (updateDto.bairro !== undefined) {
       fields.push('bairro = ?');
-      values.push(updateDto.bairro || null);
+      values.push(updateDto.bairro ?? null);
     }
     if (updateDto.cidade !== undefined) {
       fields.push('cidade = ?');
-      values.push(updateDto.cidade || null);
+      values.push(updateDto.cidade ?? null);
     }
     if (updateDto.uf !== undefined) {
       fields.push('uf = ?');
-      values.push(updateDto.uf || null);
+      values.push(updateDto.uf ?? null);
     }
     if (updateDto.cep !== undefined) {
       fields.push('cep = ?');
-      values.push(updateDto.cep || null);
+      values.push(updateDto.cep ?? null);
     }
     if (updateDto.email1 !== undefined) {
       fields.push('email1 = ?');
-      values.push(updateDto.email1 || null);
+      values.push(updateDto.email1 ?? null);
     }
     if (updateDto.email2 !== undefined) {
       fields.push('email2 = ?');
-      values.push(updateDto.email2 || null);
+      values.push(updateDto.email2 ?? null);
     }
     if (updateDto.telefone1 !== undefined) {
       fields.push('telefone1 = ?');
-      values.push(updateDto.telefone1 || null);
+      values.push(updateDto.telefone1 ?? null);
     }
 
     if (fields.length === 0) {

@@ -1,24 +1,27 @@
-import { useState } from 'react';
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { Layout } from './components/Layout/Layout';
+import { Dashboard } from './pages/Dashboard/Dashboard';
+import { Clientes } from './pages/Clientes/Clientes';
+import { Terrenos } from './pages/Terrenos/Terrenos';
+import { Contratos } from './pages/Contratos/Contratos';
+import { Boletos } from './pages/Boletos/Boletos';
+import { CNAB } from './pages/CNAB/CNAB';
 
 function App() {
-  const [count, setCount] = useState(0);
-
   return (
-    <div style={{ padding: '2rem', textAlign: 'center' }}>
-      <h1>ERP Anduril</h1>
-      <p>Sistema de Gestão Local</p>
-      <div style={{ marginTop: '2rem' }}>
-        <button onClick={() => setCount((count) => count + 1)}>
-          Contador: {count}
-        </button>
-      </div>
-      <p style={{ marginTop: '2rem', color: '#666' }}>
-        Fase 1: Setup Inicial - Estrutura base criada ✅
-      </p>
-    </div>
+    <BrowserRouter>
+      <Layout>
+        <Routes>
+          <Route path="/" element={<Dashboard />} />
+          <Route path="/clientes" element={<Clientes />} />
+          <Route path="/terrenos" element={<Terrenos />} />
+          <Route path="/contratos" element={<Contratos />} />
+          <Route path="/boletos" element={<Boletos />} />
+          <Route path="/cnab" element={<CNAB />} />
+        </Routes>
+      </Layout>
+    </BrowserRouter>
   );
 }
 
 export default App;
-
-

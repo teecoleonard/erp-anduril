@@ -1,0 +1,212 @@
+import { useState } from 'react';
+import { useTerrenos } from '../../hooks/useTerrenos';
+import { useSearch } from '../../hooks/useSearch';
+import { usePagination } from '../../hooks/usePagination';
+import { formatCurrency, formatDate } from '../../utils/formatters';
+import { Modal } from '../../components/Modal/Modal';
+import { ConfirmModal } from '../../components/ConfirmModal/ConfirmModal';
+import { TerrenoForm } from '../../components/TerrenoForm/TerrenoForm';
+import { SearchBar } from '../../components/SearchBar/SearchBar';
+import { Pagination } from '../../components/Pagination/Pagination';
+import { exportacaoService } from '../../services/exportacao.service';
+import { Terreno } from '../../types';
+import { TerrenoFormData } from '../../schemas/terreno.schema';
+import './Terrenos.css';
+
+export const Terrenos = () => {
+  const { listQuery, createMutation, updateMutation, removeMutation, useFindOne } =
+    useTerrenos();
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const terrenos = listQuery.data || [];
+  const isLoading = listQuery.isLoading;
+
+  const filteredTerrenos = useSearch<Terreno>(
+    terrenos,
+    ['codigo', 'descricao'],
+    searchQuery,
+  );
+
+  const { paginatedItems, currentPage, totalPages, goToPage, totalItems, itemsPerPage } =
+    usePagination(filteredTerrenos, 10);
+
+  const editingTerreno = editingId
+    ? (useFindOne(editingId).data as Terreno | undefined)
+    : null;
+
+  const handleCreate = async (data: TerrenoFormData) => {
+    await createMutation.mutateAsync(data);
+    setIsCreateModalOpen(false);
+  };
+
+  const handleUpdate = async (data: TerrenoFormData) => {
+    if (editingId) {
+      await updateMutation.mutateAsync({ id: editingId, data });
+      setEditingId(null);
+    }
+  };
+
+  const handleDelete = () => {
+    if (deleteId) {
+      removeMutation.mutate(deleteId, {
+        onSuccess: () => {
+          setDeleteId(null);
+        },
+      });
+    }
+  };
+
+  const handleExport = async () => {
+    try {
+      const blob = await exportacaoService.exportarTerrenos();
+      const filename = `terrenos_${new Date().toISOString().split('T')[0]}.xlsx`;
+      exportacaoService.downloadBlob(blob, filename);
+    } catch (error) {
+      console.error('Erro ao exportar terrenos:', error);
+      alert('Erro ao exportar terrenos. Tente novamente.');
+    }
+  };
+
+  if (isLoading) {
+    return <div className="terrenos-page">Carregando...</div>;
+  }
+
+  return (
+    <div className="terrenos-page">
+      <div className="page-header">
+        <h1>Terrenos</h1>
+        <div className="page-header-actions">
+          <button className="btn-secondary" onClick={handleExport}>
+            Exportar Excel
+          </button>
+          <button
+            className="btn-primary"
+            onClick={() => setIsCreateModalOpen(true)}
+          >
+            Novo Terreno
+          </button>
+        </div>
+      </div>
+
+      <SearchBar
+        placeholder="Buscar por código ou descrição..."
+        onSearch={setSearchQuery}
+      />
+
+      <div className="table-container">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Código</th>
+              <th>Descrição</th>
+              <th>Metros</th>
+              <th>Valor Bruto</th>
+              <th>Valor Nominal</th>
+              <th>Status</th>
+              <th>Criado em</th>
+              <th>Ações</th>
+            </tr>
+          </thead>
+          <tbody>
+            {paginatedItems.length === 0 ? (
+              <tr>
+                <td colSpan={9} className="empty-state">
+                  {searchQuery ? 'Nenhum terreno encontrado' : 'Nenhum terreno cadastrado'}
+                </td>
+              </tr>
+            ) : (
+              paginatedItems.map((terreno) => (
+                <tr key={terreno.id}>
+                  <td>{terreno.id}</td>
+                  <td>{terreno.codigo}</td>
+                  <td>{terreno.descricao || '-'}</td>
+                  <td>{terreno.metros}m²</td>
+                  <td>{formatCurrency(terreno.valor_bruto)}</td>
+                  <td>{formatCurrency(terreno.valor_nominal)}</td>
+                  <td>
+                    <span className={`status-badge status-${terreno.status}`}>
+                      {terreno.status}
+                    </span>
+                  </td>
+                  <td>{formatDate(terreno.created_at)}</td>
+                  <td>
+                    <div className="action-buttons">
+                      <button
+                        className="btn-edit"
+                        onClick={() => setEditingId(terreno.id)}
+                      >
+                        Editar
+                      </button>
+                      <button
+                        className="btn-delete"
+                        onClick={() => setDeleteId(terreno.id)}
+                        disabled={removeMutation.isPending}
+                      >
+                        Excluir
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {totalPages > 1 && (
+        <Pagination
+          currentPage={currentPage}
+          totalPages={totalPages}
+          onPageChange={goToPage}
+          itemsPerPage={itemsPerPage}
+          totalItems={totalItems}
+        />
+      )}
+
+      <Modal
+        isOpen={isCreateModalOpen}
+        onClose={() => setIsCreateModalOpen(false)}
+        title="Novo Terreno"
+        size="medium"
+      >
+        <TerrenoForm
+          onSubmit={handleCreate}
+          onCancel={() => setIsCreateModalOpen(false)}
+          isLoading={createMutation.isPending}
+        />
+      </Modal>
+
+      <Modal
+        isOpen={editingId !== null}
+        onClose={() => setEditingId(null)}
+        title="Editar Terreno"
+        size="medium"
+      >
+        {editingTerreno && (
+          <TerrenoForm
+            terreno={editingTerreno}
+            onSubmit={handleUpdate}
+            onCancel={() => setEditingId(null)}
+            isLoading={updateMutation.isPending}
+          />
+        )}
+      </Modal>
+
+      <ConfirmModal
+        isOpen={deleteId !== null}
+        onClose={() => setDeleteId(null)}
+        onConfirm={handleDelete}
+        title="Excluir Terreno"
+        message={`Tem certeza que deseja excluir o terreno "${terrenos.find((t) => t.id === deleteId)?.codigo}"? Esta ação não pode ser desfeita.`}
+        confirmText="Excluir"
+        variant="danger"
+        isLoading={removeMutation.isPending}
+      />
+    </div>
+  );
+};
+
