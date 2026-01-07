@@ -146,7 +146,7 @@ export class BoletosService {
       throw new BadRequestException('Nenhum campo fornecido para atualização');
     }
 
-    // Atualizar timestamp (sem placeholder)
+    // Atualizar timestamp (CURRENT_TIMESTAMP é função SQL, não precisa de placeholder)
     fields.push('updated_at = CURRENT_TIMESTAMP');
 
     // Executar atualização (id é passado separadamente para o WHERE)
