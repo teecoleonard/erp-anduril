@@ -1,13 +1,19 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnModuleInit, Inject } from '@nestjs/common';
 import Database from 'better-sqlite3';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
+import { LoggerService } from '../common/logger/logger.service';
 
 @Injectable()
 export class DatabaseService implements OnModuleInit {
   private db!: Database.Database;
   private dbPath!: string;
+
+  constructor(
+    @Inject(LoggerService)
+    private readonly logger: LoggerService,
+  ) {}
 
   onModuleInit() {
     // Define localização do banco (AppData no Windows)
@@ -21,9 +27,20 @@ export class DatabaseService implements OnModuleInit {
       fs.mkdirSync(dbDir, { recursive: true });
     }
 
-    this.db = new Database(this.dbPath);
-    this.initTables();
-    console.log(`📦 Banco de dados inicializado em: ${this.dbPath}`);
+    try {
+      this.db = new Database(this.dbPath);
+      this.initTables();
+      this.logger.log(`📦 Banco de dados inicializado em: ${this.dbPath}`, 'DatabaseService');
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      const errorStack = error instanceof Error ? error.stack : undefined;
+      this.logger.error(
+        `Erro ao inicializar banco de dados: ${errorMessage}`,
+        errorStack,
+        'DatabaseService',
+      );
+      throw error;
+    }
   }
 
   private initTables() {
