@@ -1,9 +1,22 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
+import { LoggerService } from './common/logger/logger.service';
+import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 
 async function bootstrap() {
+  // Criar app sem logger customizado inicialmente
+  // O LoggerService será criado pelo container de DI como singleton
   const app = await NestFactory.create(AppModule);
+  
+  // Obter LoggerService do container (singleton)
+  const logger = app.get(LoggerService);
+  
+  // Substituir o logger padrão do NestJS pelo nosso logger customizado
+  app.useLogger(logger);
+  
+  // Filtro global de exceções
+  app.useGlobalFilters(new AllExceptionsFilter(logger));
   
   // Habilitar CORS para comunicação com frontend
   const isDevelopment = process.env.NODE_ENV !== 'production';
@@ -53,7 +66,8 @@ async function bootstrap() {
 
   const port = Number(process.env.PORT) || 3000;
   await app.listen(port);
-  console.log(`🚀 Backend rodando em http://localhost:${port}`);
+  
+  logger.log(`🚀 Backend rodando em http://localhost:${port}`, 'Bootstrap');
 }
 
 bootstrap();

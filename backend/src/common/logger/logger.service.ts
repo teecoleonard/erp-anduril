@@ -1,0 +1,115 @@
+import { Injectable, LoggerService as NestLoggerService } from '@nestjs/common';
+import * as winston from 'winston';
+import * as path from 'path';
+import * as fs from 'fs';
+
+@Injectable()
+export class LoggerService implements NestLoggerService {
+  private logger: winston.Logger;
+
+  constructor() {
+    // Criar diretório de logs se não existir
+    const logsDir = path.join(process.cwd(), 'logs');
+    if (!fs.existsSync(logsDir)) {
+      fs.mkdirSync(logsDir, { recursive: true });
+    }
+
+    // Configurar formato JSON com timestamp e stack traces
+    const logFormat = winston.format.combine(
+      winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
+      winston.format.errors({ stack: true }),
+      winston.format.json(),
+    );
+
+    // Configurar formato para console (mais legível em desenvolvimento)
+    const consoleFormat = winston.format.combine(
+      winston.format.colorize(),
+      winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
+      winston.format.printf(({ timestamp, level, message, ...meta }) => {
+        let log = `${timestamp} [${level}]: ${message}`;
+        if (Object.keys(meta).length > 0) {
+          log += ` ${JSON.stringify(meta)}`;
+        }
+        return log;
+      }),
+    );
+
+    // Configurar transports
+    const transports: winston.transport[] = [
+      // Arquivo de erros (apenas erros)
+      new winston.transports.File({
+        filename: path.join(logsDir, 'error.log'),
+        level: 'error',
+        format: logFormat,
+        maxsize: 5242880, // 5MB
+        maxFiles: 5,
+      }),
+      // Arquivo combinado (todos os logs)
+      new winston.transports.File({
+        filename: path.join(logsDir, 'combined.log'),
+        format: logFormat,
+        maxsize: 5242880, // 5MB
+        maxFiles: 5,
+      }),
+    ];
+
+    // Em desenvolvimento, adicionar transporte para console
+    if (process.env.NODE_ENV !== 'production') {
+      transports.push(
+        new winston.transports.Console({
+          format: consoleFormat,
+          level: 'debug',
+        }),
+      );
+    }
+
+    // Criar instância do logger
+    this.logger = winston.createLogger({
+      level: process.env.LOG_LEVEL || 'info',
+      format: logFormat,
+      transports,
+      // Não sair do processo em caso de erro
+      exitOnError: false,
+    });
+  }
+
+  /**
+   * Log de nível info
+   */
+  log(message: string, context?: string) {
+    this.logger.info(message, { context });
+  }
+
+  /**
+   * Log de nível error
+   */
+  error(message: string, trace?: string, context?: string) {
+    this.logger.error(message, {
+      trace,
+      context,
+      stack: trace,
+    });
+  }
+
+  /**
+   * Log de nível warn
+   */
+  warn(message: string, context?: string) {
+    this.logger.warn(message, { context });
+  }
+
+  /**
+   * Log de nível debug
+   */
+  debug(message: string, context?: string) {
+    this.logger.debug(message, { context });
+  }
+
+  /**
+   * Log de nível verbose
+   */
+  verbose(message: string, context?: string) {
+    this.logger.verbose(message, { context });
+  }
+}
+

@@ -58,4 +58,7 @@ backend/logs/
 *.temp
 .cache/
 
-
+# Pastas acidentais
+backend/backend/
+frontend/frontend/
+electron/electron/
