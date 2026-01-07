@@ -11,4 +11,3 @@ import { BoletosModule } from '../boletos/boletos.module';
   exports: [ExportacaoService],
 })
 export class ExportacaoModule {}
-
