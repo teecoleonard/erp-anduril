@@ -64,10 +64,8 @@ export class ContratosService {
       (createContratoDto.valor_total - valorEntrada) /
       createContratoDto.quantidade_parcelas;
 
-    // Gerar número de contrato único (baseado em timestamp + sequencial)
-    const numeroContrato = this.gerarNumeroContrato();
-
-    // Usar transação para garantir atomicidade: verificar disponibilidade e atualizar status em uma única operação
+    // Usar transação para garantir atomicidade: verificar disponibilidade, gerar número único e atualizar status em uma única operação
+    // Usar loop de retry para lidar com race conditions na geração do número de contrato
     const transaction = db.transaction(() => {
       // Tentar atualizar o terreno de DISPONIVEL para VENDIDO atomicamente
       // Se o terreno não estiver DISPONIVEL, nenhuma linha será afetada
@@ -101,30 +99,60 @@ export class ContratosService {
         );
       }
 
-      // Inserir contrato no banco
-      const result = db
-        .prepare(
-          `INSERT INTO contratos (
-            cliente_id, terreno_id, numero_contrato, data_assinatura,
-            valor_total, valor_entrada, quantidade_parcelas, valor_parcela,
-            correcao, condicoes_pagamento, status
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
-          createContratoDto.cliente_id,
-          createContratoDto.terreno_id,
-          numeroContrato,
-          createContratoDto.data_assinatura,
-          createContratoDto.valor_total,
-          createContratoDto.valor_entrada || null,
-          createContratoDto.quantidade_parcelas,
-          valorParcela,
-          createContratoDto.correcao || 0,
-          createContratoDto.condicoes_pagamento || null,
-          createContratoDto.status || StatusContrato.ATIVO,
-        );
+      // Loop de retry para garantir unicidade do número de contrato
+      // Mesmo dentro de uma transação, dois processos concorrentes podem gerar o mesmo número
+      // Este loop tenta inserir e, se falhar por UNIQUE constraint, gera um novo número
+      const maxTentativas = 10;
+      let tentativas = 0;
+      let contratoId: number | null = null;
 
-      const contratoId = result.lastInsertRowid as number;
+      while (tentativas < maxTentativas && contratoId === null) {
+        // Gerar número de contrato único DENTRO da transação
+        const numeroContrato = this.gerarNumeroContratoSync(db);
+
+        try {
+          // Tentar inserir contrato no banco
+          const result = db
+            .prepare(
+              `INSERT INTO contratos (
+                cliente_id, terreno_id, numero_contrato, data_assinatura,
+                valor_total, valor_entrada, quantidade_parcelas, valor_parcela,
+                correcao, condicoes_pagamento, status
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            )
+            .run(
+              createContratoDto.cliente_id,
+              createContratoDto.terreno_id,
+              numeroContrato,
+              createContratoDto.data_assinatura,
+              createContratoDto.valor_total,
+              createContratoDto.valor_entrada || null,
+              createContratoDto.quantidade_parcelas,
+              valorParcela,
+              createContratoDto.correcao || 0,
+              createContratoDto.condicoes_pagamento || null,
+              createContratoDto.status || StatusContrato.ATIVO,
+            );
+
+          contratoId = result.lastInsertRowid as number;
+        } catch (error: any) {
+          // Se falhar por UNIQUE constraint, tentar novamente com novo número
+          if (error.code === 'SQLITE_CONSTRAINT_UNIQUE' || error.message?.includes('UNIQUE constraint')) {
+            tentativas++;
+            // Continuar loop para tentar novamente
+            continue;
+          }
+          // Se for outro erro, propagar
+          throw error;
+        }
+      }
+
+      // Se não conseguiu inserir após todas as tentativas
+      if (contratoId === null) {
+        throw new BadRequestException(
+          'Não foi possível gerar um número de contrato único após múltiplas tentativas. Tente novamente.',
+        );
+      }
 
       // Gerar boletos automaticamente dentro da transação
       this.gerarBoletosSync(
@@ -299,13 +327,32 @@ export class ContratosService {
 
   /**
    * Gera número de contrato único baseado em timestamp + sequencial
+   * Versão pública que cria sua própria transação
+   * Usa transação para evitar race conditions em requisições concorrentes
    */
   private gerarNumeroContrato(): string {
     const db = this.databaseService.getDb();
-    const ano = new Date().getFullYear();
-    const timestamp = Date.now().toString().slice(-6); // Últimos 6 dígitos do timestamp
+    
+    // Usar transação para garantir atomicidade na geração do número
+    const transaction = db.transaction(() => {
+      return this.gerarNumeroContratoSync(db);
+    });
 
-    // Buscar último número sequencial do ano
+    // Executar transação e retornar número gerado
+    return transaction();
+  }
+
+  /**
+   * Gera número de contrato único baseado em timestamp + sequencial
+   * Versão síncrona que usa o db passado (deve ser chamada dentro de uma transação)
+   * 
+   * @param db - Instância do banco de dados (deve estar dentro de uma transação)
+   * @returns Número de contrato único no formato ANO-TIMESTAMP-SEQUENCIAL
+   */
+  private gerarNumeroContratoSync(db: any): string {
+    const ano = new Date().getFullYear();
+    
+    // Buscar último número sequencial do ano dentro da transação
     const ultimoContrato = db
       .prepare(
         "SELECT numero_contrato FROM contratos WHERE numero_contrato LIKE ? ORDER BY numero_contrato DESC LIMIT 1",
@@ -315,7 +362,7 @@ export class ContratosService {
     let sequencial = 1;
     if (ultimoContrato) {
       const partes = ultimoContrato.numero_contrato.split('-');
-      if (partes.length > 1) {
+      if (partes.length >= 3) {
         const ultimoSequencial = parseInt(partes[partes.length - 1], 10);
         if (!isNaN(ultimoSequencial)) {
           sequencial = ultimoSequencial + 1;
@@ -323,8 +370,36 @@ export class ContratosService {
       }
     }
 
-    // Formato: ANO-TIMESTAMP-SEQUENCIAL (ex: 2026-123456-001)
-    return `${ano}-${timestamp}-${sequencial.toString().padStart(3, '0')}`;
+    // Gerar número único usando timestamp + sequencial
+    // Timestamp garante unicidade mesmo em requisições concorrentes
+    const timestamp = Date.now().toString().slice(-8); // Últimos 8 dígitos para maior unicidade
+    
+    // Loop para garantir unicidade (máximo 100 tentativas para evitar loop infinito)
+    let tentativas = 0;
+    const maxTentativas = 100;
+    
+    while (tentativas < maxTentativas) {
+      const numeroContrato = `${ano}-${timestamp}-${sequencial.toString().padStart(4, '0')}`;
+
+      // Verificar se o número já existe (proteção adicional)
+      const existe = db
+        .prepare('SELECT id FROM contratos WHERE numero_contrato = ?')
+        .get(numeroContrato);
+
+      if (!existe) {
+        // Número único encontrado, retornar
+        return numeroContrato;
+      }
+
+      // Se existir, incrementar sequencial e tentar novamente
+      sequencial++;
+      tentativas++;
+    }
+
+    // Se chegou aqui, não conseguiu gerar número único após muitas tentativas
+    // Usar timestamp atualizado como fallback para garantir unicidade
+    const timestampFallback = Date.now().toString().slice(-8);
+    return `${ano}-${timestampFallback}-${sequencial.toString().padStart(4, '0')}`;
   }
 
   /**

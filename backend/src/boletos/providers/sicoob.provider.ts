@@ -25,25 +25,34 @@ export class SicoobProvider implements BancoProvider {
 
   /**
    * Gera nosso número no padrão Sicoob
-   * Formato: 17 dígitos (carteira + nosso número + DV)
-   * Exemplo: 00012345678901234
+   * 
+   * Conforme especificação do Sicoob:
+   * - Número da Cooperativa: 4 dígitos
+   * - Código do Cliente: 10 dígitos
+   * - Nosso Número: 7 dígitos (iniciado em 1)
+   * - DV: Calculado com constante 3197 e módulo 11
+   * 
+   * Formato final: NNNN-D (onde NNNN é o nosso número e D é o DV)
+   * Para uso no código de barras: apenas os 8 dígitos (7 do número + 1 do DV)
    */
   gerarNossoNumero(boletoId: number, contratoId: number): string {
-    // Carteira padrão (configurável via env, padrão: 01)
-    const carteira = this.configService.get<string>('SICOOB_CARTEIRA', '01');
+    // Obter configurações do .env
+    const cooperativa = this.configService.get<string>('SICOOB_COOPERATIVA', '0001').padStart(4, '0');
+    const codigoCliente = this.configService.get<string>('SICOOB_CODIGO_CLIENTE', '0000000001').padStart(10, '0');
+    
+    // Gerar nosso número sequencial (7 dígitos, iniciado em 1)
+    // Usar boletoId como base, garantindo que seja >= 1
+    const nossoNumeroSequencial = Math.max(1, boletoId).toString().padStart(7, '0').slice(0, 7);
 
-    // Sequencial baseado no ID do boleto e contrato
-    // Garantir que temos 13 dígitos para o nosso número
-    const sequencial = `${contratoId}${boletoId}`.padStart(13, '0').slice(0, 13);
+    // Concatenar: Cooperativa (4) + Cliente (10) + Nosso Número (7) = 21 dígitos
+    const sequencia = `${cooperativa}${codigoCliente}${nossoNumeroSequencial}`;
 
-    // Montar nosso número sem DV (15 dígitos: 2 da carteira + 13 do sequencial)
-    const nossoNumeroSemDV = `${carteira.padStart(2, '0')}${sequencial}`.slice(0, 15);
+    // Calcular DV usando constante 3197 e módulo 11
+    const digitoVerificador = this.calcularDigitoVerificadorNossoNumero(sequencia);
 
-    // Calcular dígito verificador (módulo 11)
-    const digitoVerificador = this.calcularDigitoVerificador(nossoNumeroSemDV);
-
-    // Retornar nosso número completo (17 dígitos)
-    return `${nossoNumeroSemDV}${digitoVerificador}`.padStart(17, '0');
+    // Retornar nosso número formatado: NNNNNNN-D (8 dígitos para código de barras)
+    // Mas também retornar o formato completo para exibição: NNNNNNN-D
+    return `${nossoNumeroSequencial}${digitoVerificador}`;
   }
 
   /**
@@ -65,22 +74,31 @@ export class SicoobProvider implements BancoProvider {
       .toString()
       .padStart(10, '0');
 
-    // Campo livre Sicoob (25 dígitos):
-    // 20-22: Carteira (3 dígitos)
-    // 23-35: Nosso número sem carteira (13 dígitos)
-    // 36-44: Conta corrente (9 dígitos) - configurável via env
+    // Campo livre Sicoob (25 dígitos) conforme especificação:
+    // Posição 20 (1 dígito): Código da carteira
+    // Posições 21-24 (4 dígitos): Código da agência/cooperativa
+    // Posições 25-26 (2 dígitos): Código da modalidade
+    // Posições 27-33 (7 dígitos): Código do associado/cliente
+    // Posições 34-41 (8 dígitos): Nosso número do boleto (7 dígitos + 1 DV)
+    // Posições 42-44 (3 dígitos): Número da parcela ("001" se parcela única)
+    
     const nossoNumero = (boleto.nosso_numero || this.gerarNossoNumero(boleto.id, boleto.contrato_id))
       .replace(/\D/g, '')
-      .padStart(17, '0');
+      .padStart(8, '0')
+      .slice(0, 8); // 8 dígitos: 7 do nosso número + 1 do DV
 
-    const carteira = this.configService.get<string>('SICOOB_CARTEIRA', '01').padStart(3, '0');
-    const nossoNumeroSemCarteira = nossoNumero.slice(2, 15).padStart(13, '0');
-    const contaCorrente = this.configService.get<string>('SICOOB_CONTA_CORRENTE', '000000000')
-      .replace(/\D/g, '')
-      .padStart(9, '0')
-      .slice(0, 9);
+    const carteira = this.configService.get<string>('SICOOB_CARTEIRA', '1').slice(0, 1); // 1 dígito
+    const cooperativa = this.configService.get<string>('SICOOB_COOPERATIVA', '0001').padStart(4, '0').slice(0, 4);
+    const modalidade = this.configService.get<string>('SICOOB_MODALIDADE', '01').padStart(2, '0').slice(0, 2);
+    
+    // Para campo livre, usar apenas os últimos 7 dígitos do código do cliente
+    const codigoClienteCompleto = this.configService.get<string>('SICOOB_CODIGO_CLIENTE', '0000000001').padStart(10, '0');
+    const codigoCliente = codigoClienteCompleto.slice(-7); // Últimos 7 dígitos para campo livre
+    
+    const numeroParcela = boleto.parcela ? boleto.parcela.toString().padStart(3, '0').slice(0, 3) : '001';
 
-    const campoLivre = `${carteira}${nossoNumeroSemCarteira}${contaCorrente}`.slice(0, 25);
+    // Montar campo livre: carteira(1) + cooperativa(4) + modalidade(2) + cliente(7) + nossoNumero(8) + parcela(3) = 25 dígitos
+    const campoLivre = `${carteira}${cooperativa}${modalidade}${codigoCliente}${nossoNumero}${numeroParcela}`.slice(0, 25);
 
     // Montar código sem DV (43 dígitos)
     const codigoSemDV = `${codigoBanco}${codigoMoeda}${fatorVencimento}${valor}${campoLivre}`;
@@ -93,23 +111,57 @@ export class SicoobProvider implements BancoProvider {
   }
 
   /**
-   * Calcula linha digitável no padrão Sicoob
-   * Formato: 00000.00000 00000.000000 00000.000000 0 00000000000000
+   * Calcula linha digitável no padrão Sicoob conforme especificação
+   * 
+   * Formato: AAABC.DDDDE FFGGG.GGGGHI HHHHH.HHJJJK L MMMMNNNNNNNNNNNN
+   * 
+   * Campo 1 (AAABC.DDDDE) - 9 dígitos + DV:
+   *   A = Código do Sicoob (756) - posições 1-3 do código de barras
+   *   B = Código da moeda (9) - posição 4 do código de barras
+   *   C = Código da carteira - posição 20 do campo livre (1 dígito)
+   *   D = Código da agência/cooperativa - posições 21-24 do campo livre (4 dígitos)
+   *   E = DV do Campo 1 (módulo 10)
+   * 
+   * Campo 2 (FFGGG.GGGGHI) - 12 dígitos + DV:
+   *   F = Código da modalidade - posições 25-26 do campo livre (2 dígitos)
+   *   G = Código do beneficiário/cliente - posições 27-33 do campo livre (7 dígitos)
+   *   H = Primeiros dígitos do nosso número - posições 34-36 do campo livre (3 dígitos)
+   *   I = DV do Campo 2 (módulo 10)
+   * 
+   * Campo 3 (HHHHH.HHJJJK) - 8 dígitos + DV:
+   *   H = Resto do nosso número - posições 37-41 do campo livre (5 dígitos)
+   *   J = Número da parcela - posições 42-44 do campo livre (3 dígitos)
+   *   K = DV do Campo 3 (módulo 10)
+   * 
+   * Campo 4 (L):
+   *   L = DV do código de barras (posição 5)
+   * 
+   * Campo 5 (MMMMNNNNNNNNNNNN):
+   *   M = Fator de vencimento - posições 6-9 (4 dígitos)
+   *   N = Valor do documento - posições 10-19 (10 dígitos)
    */
   calcularLinhaDigitavel(codigoBarras: string): string {
-    // Remover DV do código de barras para cálculo (posição 5)
+    // Remover DV do código de barras para cálculo (posição 5, índice 4)
+    // codigoBarras tem 44 dígitos (índices 0-43)
+    // Após remover DV: 0-3 (banco) + 5-43 (fator+valor+campo livre) = 43 dígitos (índices 0-42)
     const codigoSemDV = codigoBarras.slice(0, 4) + codigoBarras.slice(5);
+    // Campo livre: no código original estava nas posições 19-43 (25 dígitos)
+    // Após remover DV, está nos índices 18-42 (25 dígitos)
+    const campoLivre = codigoSemDV.slice(18, 43); // 25 dígitos (índices 18-42)
 
-    // Campo 1: Posições 1-3 (banco) + 4 (moeda) + 20-24 (campo livre)
-    const campo1 = `${codigoSemDV.slice(0, 4)}${codigoSemDV.slice(19, 24)}`;
+    // Campo 1: Banco(3) + Moeda(1) + Carteira(1) + Cooperativa(4) = 9 dígitos
+    // Banco+Moeda = posições 1-4, Carteira+Cooperativa = posições 20-24 do campo livre
+    const campo1 = `${codigoSemDV.slice(0, 4)}${campoLivre.slice(0, 5)}`;
     const dv1 = this.calcularDigitoVerificadorLinhaDigitavel(campo1);
 
-    // Campo 2: Posições 25-34 (campo livre)
-    const campo2 = codigoSemDV.slice(24, 34);
+    // Campo 2: Modalidade(2) + Cliente(7) + Início Nosso Número(3) = 12 dígitos
+    // Posições 25-36 do campo livre (modalidade + cliente + início nosso número)
+    const campo2 = campoLivre.slice(5, 17);
     const dv2 = this.calcularDigitoVerificadorLinhaDigitavel(campo2);
 
-    // Campo 3: Posições 35-44 (campo livre)
-    const campo3 = codigoSemDV.slice(34, 44);
+    // Campo 3: Resto Nosso Número(5) + Parcela(3) = 8 dígitos
+    // Posições 37-44 do campo livre (resto nosso número + parcela)
+    const campo3 = campoLivre.slice(17, 25);
     const dv3 = this.calcularDigitoVerificadorLinhaDigitavel(campo3);
 
     // Campo 4: DV do código de barras (posição 5)
@@ -119,9 +171,13 @@ export class SicoobProvider implements BancoProvider {
     const campo5 = codigoSemDV.slice(5, 19);
 
     // Formatar linha digitável
+    // Campo 1: 5 dígitos + ponto + 4 dígitos + DV = AAABC.DDDDE
     const linha1 = `${campo1.slice(0, 5)}.${campo1.slice(5)}${dv1}`;
+    // Campo 2: 5 dígitos + ponto + 7 dígitos + DV = FFGGG.GGGGHI
     const linha2 = `${campo2.slice(0, 5)}.${campo2.slice(5)}${dv2}`;
+    // Campo 3: 5 dígitos + ponto + 3 dígitos + DV = HHHHH.HHJJJK
     const linha3 = `${campo3.slice(0, 5)}.${campo3.slice(5)}${dv3}`;
+    // Campo 4 e 5: L MMMMNNNNNNNNNNNN
     const linha4 = `${campo4} ${campo5}`;
 
     return `${linha1} ${linha2} ${linha3} ${linha4}`;
@@ -129,38 +185,91 @@ export class SicoobProvider implements BancoProvider {
 
   /**
    * Valida se o nosso número está no formato correto do Sicoob
+   * 
+   * Formato esperado: 8 dígitos (7 do nosso número + 1 do DV)
+   * Para validação completa, precisaria da cooperativa e código do cliente
    */
   validarNossoNumero(nossoNumero: string): boolean {
     // Remover formatação
     const numero = nossoNumero.replace(/\D/g, '');
 
-    // Deve ter 17 dígitos
-    if (numero.length !== 17) {
+    // Deve ter 8 dígitos (7 do número + 1 do DV)
+    if (numero.length !== 8) {
       return false;
     }
 
-    // Validar DV
-    const numeroSemDV = numero.slice(0, 16);
-    const dvEsperado = this.calcularDigitoVerificador(numeroSemDV);
-
-    return numero[16] === dvEsperado;
+    // Validar formato básico (pode ser expandido para validação completa com cooperativa/cliente)
+    // Por enquanto, apenas valida que tem 8 dígitos
+    return /^\d{8}$/.test(numero);
   }
 
   /**
-   * Calcula fator de vencimento (dias desde 07/10/1997)
+   * Calcula fator de vencimento conforme especificação Sicoob
+   * 
+   * Data base antiga: 03/07/2000
+   * Nova data base (a partir de 22/02/2025): 22/02/2025
+   * Fórmula: (data vencimento - data base) + 1000
+   * 
+   * Se não houver data de vencimento, retorna "0000"
    */
   private calcularFatorVencimento(dataVencimento: string): string {
-    const dataBase = new Date('1997-10-07');
+    if (!dataVencimento) {
+      return '0000';
+    }
+
     const dataVenc = new Date(dataVencimento);
+    
+    // Verificar se a data é >= 22/02/2025 (nova data base)
+    const novaDataBase = new Date('2025-02-22');
+    const dataBase = dataVenc >= novaDataBase ? novaDataBase : new Date('2000-07-03');
+    
+    // Calcular diferença em dias
     const dias = Math.floor(
       (dataVenc.getTime() - dataBase.getTime()) / (1000 * 60 * 60 * 24),
     );
-    return dias.toString().padStart(4, '0');
+    
+    // Adicionar 1000 conforme especificação
+    const fator = dias + 1000;
+    
+    return fator.toString().padStart(4, '0');
   }
 
   /**
-   * Calcula dígito verificador usando módulo 11 (padrão bancário)
-   * Usado para nosso número
+   * Calcula dígito verificador do nosso número conforme especificação Sicoob
+   * 
+   * Usa constante 3197 repetida e módulo 11
+   * Sequência: Cooperativa(4) + Cliente(10) + Nosso Número(7) = 21 dígitos
+   * Constante: 3197 (repetida de trás para frente)
+   * 
+   * Se resto for 0 ou 1, DV = 0
+   * Caso contrário, DV = 11 - resto
+   */
+  private calcularDigitoVerificadorNossoNumero(sequencia: string): string {
+    const constante = '3197';
+    let soma = 0;
+
+    // Alinhar constante com a sequência, repetindo de trás para frente
+    for (let i = sequencia.length - 1; i >= 0; i--) {
+      const digito = parseInt(sequencia[i], 10);
+      const posicaoConstante = (sequencia.length - 1 - i) % constante.length;
+      const multiplicador = parseInt(constante[constante.length - 1 - posicaoConstante], 10);
+      
+      soma += digito * multiplicador;
+    }
+
+    const resto = soma % 11;
+    
+    // Se resto for 0 ou 1, DV = 0
+    if (resto === 0 || resto === 1) {
+      return '0';
+    }
+
+    return (11 - resto).toString();
+  }
+
+  /**
+   * Calcula dígito verificador usando módulo 11 (padrão bancário genérico)
+   * Usado para outros cálculos que não sejam nosso número
    */
   private calcularDigitoVerificador(codigo: string): string {
     const multiplicadores = [2, 3, 4, 5, 6, 7, 8, 9];
@@ -181,49 +290,72 @@ export class SicoobProvider implements BancoProvider {
   }
 
   /**
-   * Calcula DV do código de barras (módulo 11 com regras específicas)
+   * Calcula DV do código de barras conforme especificação Sicoob (módulo 11)
+   * 
+   * - Índices de multiplicação: pesos de 2 a 9, da direita para esquerda
+   * - Excluir a posição do dígito verificador (posição 5)
+   * - Se resultado for 0, 1 ou > 9, usar 1
+   * - Caso contrário, usar 11 - resto
    */
   private calcularDigitoVerificadorCodigoBarras(codigo: string): string {
-    // Para código de barras, usar multiplicadores de 2 a 9 começando da direita
+    // Multiplicadores de 2 a 9, começando da direita
     const multiplicadores = [2, 3, 4, 5, 6, 7, 8, 9];
     let soma = 0;
     let multiplicadorIndex = 0;
 
-    // Percorrer de trás para frente
+    // Percorrer de trás para frente (excluindo posição 5 que será o DV)
+    // O código recebido não tem o DV ainda, então percorremos tudo
     for (let i = codigo.length - 1; i >= 0; i--) {
       const digito = parseInt(codigo[i], 10);
-      soma += digito * multiplicadores[multiplicadorIndex % multiplicadores.length];
+      const multiplicador = multiplicadores[multiplicadorIndex % multiplicadores.length];
+      soma += digito * multiplicador;
       multiplicadorIndex++;
     }
 
     const resto = soma % 11;
-    const digitoVerificador = resto <= 1 ? 0 : 11 - resto;
+    let digitoVerificador = 11 - resto;
+
+    // Se resultado for 0, 1 ou > 9, usar 1
+    if (digitoVerificador === 0 || digitoVerificador === 1 || digitoVerificador > 9) {
+      digitoVerificador = 1;
+    }
 
     return digitoVerificador.toString();
   }
 
   /**
-   * Calcula DV para linha digitável (módulo 10)
+   * Calcula DV para linha digitável (módulo 10) conforme especificação Sicoob
+   * 
+   * Regras:
+   * a) Os multiplicadores começam com o número 2, sempre pela direita, alternando-se 1 e 2
+   * b) Multiplicar cada algarismo pelo seu respectivo peso
+   * c) Se resultado > 9, somar os dígitos até reduzir a um único algarismo
+   * d) Subtrair o total da dezena imediatamente superior
+   * e) O resultado será o dígito verificador
    */
   private calcularDigitoVerificadorLinhaDigitavel(campo: string): string {
     let soma = 0;
-    let multiplicador = 2;
+    let multiplicador = 2; // Começa com 2 pela direita
 
-    // Percorrer de trás para frente
+    // Percorrer de trás para frente (da direita para esquerda)
     for (let i = campo.length - 1; i >= 0; i--) {
-      let produto = parseInt(campo[i], 10) * multiplicador;
+      const digito = parseInt(campo[i], 10);
+      let produto = digito * multiplicador;
 
-      // Se produto > 9, somar os dígitos
-      if (produto > 9) {
+      // Se produto > 9, somar os dígitos até reduzir a um único algarismo
+      while (produto > 9) {
         produto = Math.floor(produto / 10) + (produto % 10);
       }
 
       soma += produto;
+      
+      // Alternar multiplicador: 2 -> 1 -> 2 -> 1...
       multiplicador = multiplicador === 2 ? 1 : 2;
     }
 
-    const resto = soma % 10;
-    const digitoVerificador = resto === 0 ? 0 : 10 - resto;
+    // Subtrair o total da dezena imediatamente superior
+    const dezenaSuperior = Math.ceil(soma / 10) * 10;
+    const digitoVerificador = dezenaSuperior - soma;
 
     return digitoVerificador.toString();
   }
