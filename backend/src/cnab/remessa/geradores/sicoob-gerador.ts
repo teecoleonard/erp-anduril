@@ -136,10 +136,9 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
     };
   }
 
-  gerarSegmentoP(boleto: Boleto, numeroSequencial: number): SegmentoP {
+  gerarSegmentoP(boleto: Boleto, numeroSequencial: number, dadosEmpresa: DadosEmpresa): SegmentoP {
     const nossoNumero = (boleto.nosso_numero || '').replace(/\D/g, '').padStart(20, '0').slice(0, 20);
-    const carteira = this.configService.get<string>('SICOOB_CARTEIRA', '01');
-    const contaCorrente = this.configService.get<string>('SICOOB_CONTA_CORRENTE', '000000000').replace(/\D/g, '').padStart(9, '0').slice(0, 9);
+    const contaCorrente = (dadosEmpresa.contaCorrente || '').replace(/\D/g, '').padStart(9, '0').slice(0, 9);
     
     return {
       codigoBanco: this.codigoBanco,
@@ -149,10 +148,10 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
       codigoSegmento: 'P',
       filler1: this.formatarCampo('', 1),
       codigoMovimentoRemessa: '01', // 01 = Entrada de título
-      agencia: this.formatarNumero('', 5), // Preencher com dados da empresa
-      digitoAgencia: this.formatarCampo('', 1),
+      agencia: this.formatarNumero(dadosEmpresa.agencia || '', 5),
+      digitoAgencia: this.formatarCampo(dadosEmpresa.digitoAgencia || '', 1),
       numeroConta: this.formatarNumero(contaCorrente, 12),
-      digitoConta: this.formatarCampo('', 1),
+      digitoConta: this.formatarCampo(dadosEmpresa.digitoConta || '', 1),
       digitoAgenciaConta: this.formatarCampo('', 1),
       nossoNumero: nossoNumero,
       codigoCarteira: '1', // 1 = Simples

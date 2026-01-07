@@ -7,12 +7,15 @@ import { BoletosModule } from './boletos/boletos.module';
 import { CnabModule } from './cnab/cnab.module';
 import { ExportacaoModule } from './exportacao/exportacao.module';
 import { ConfigModule } from '@nestjs/config';
+import { LoggerModule } from './common/logger/logger.module';
+import { BackupModule } from './backup/backup.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
     }),
+    LoggerModule,
     DatabaseModule,
     CadastroContratualModule,
     TerrenosModule,
@@ -20,6 +23,7 @@ import { ConfigModule } from '@nestjs/config';
     BoletosModule,
     CnabModule,
     ExportacaoModule,
+    BackupModule,
   ],
 })
 export class AppModule {}

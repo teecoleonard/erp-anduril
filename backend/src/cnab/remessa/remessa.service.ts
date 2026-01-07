@@ -135,7 +135,7 @@ export class RemessaService {
       // Segmento P
       sequencialSegmento++;
       quantidadeRegistrosLote++;
-      const segmentoP = gerador.gerarSegmentoP(boleto, sequencialSegmento);
+      const segmentoP = gerador.gerarSegmentoP(boleto, sequencialSegmento, dadosEmpresa);
       linhas.push(gerador.formatarLinha(segmentoP));
       somaValores += boleto.valor_parcela;
 
