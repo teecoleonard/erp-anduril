@@ -8,9 +8,10 @@ import {
   Min,
 } from 'class-validator';
 
-// Validar se o status do contrato é ativo, cancelado ou finalizado depois.
+// Validar se o status do contrato é ativo, inativo, cancelado ou finalizado.
 export enum StatusContrato {
   ATIVO = 'ativo',
+  INATIVO = 'inativo',
   CANCELADO = 'cancelado',
   FINALIZADO = 'finalizado',
 }
@@ -35,21 +36,32 @@ export class CreateContratoDto {
   @Min(1, { message: 'Número de parcelas deve ser maior que zero' })
   quantidade_parcelas!: number;
 
-  @IsDateString({}, { message: 'Data do contrato deve ser uma data válida' })
-  data_assinatura!: string;
+  @IsOptional()
+  @IsInt({ message: 'Prazo deve ser um número inteiro (meses)' })
+  @Min(1, { message: 'Prazo deve ser maior que zero' })
+  prazo?: number; // Prazo em meses (geralmente igual a quantidade_parcelas)
 
   @IsOptional()
-  @IsNumber({}, { message: 'Correção deve ser um número' })
-  @Min(0, { message: 'Correção deve ser maior ou igual a zero' })
-  correcao?: number;
+  @IsNumber({}, { message: 'Taxa deve ser um número' })
+  @Min(0, { message: 'Taxa deve ser maior ou igual a zero' })
+  taxa?: number; // Juros, correção, percentual (substitui correcao)
 
   @IsOptional()
   @IsString()
-  condicoes_pagamento?: string;
+  corretor?: string; // Nome do corretor
+
+  @IsOptional()
+  @IsDateString({}, { message: 'Data de vencimento deve ser uma data válida' })
+  vencimento?: string; // Data de vencimento
+
+  @IsOptional()
+  @IsNumber({}, { message: 'Primeira parcela deve ser um número' })
+  @Min(0, { message: 'Primeira parcela deve ser maior ou igual a zero' })
+  primeira_parcela?: number; // Valor da primeira parcela
 
   @IsOptional()
   @IsEnum(StatusContrato, {
-    message: 'Status deve ser: ativo, cancelado ou finalizado',
+    message: 'Status deve ser: ativo, inativo, cancelado ou finalizado',
   })
   status?: StatusContrato;
 }

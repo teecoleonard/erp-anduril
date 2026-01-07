@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { CnabController } from './cnab.controller';
 import { CnabService } from './cnab.service';
 import { BoletosModule } from '../boletos/boletos.module';
-import { ClientesModule } from '../clientes/clientes.module';
+import { CadastroContratualModule } from '../clientes/cadastro-contratual.module';
 import { RemessaService } from './remessa/remessa.service';
 import { RetornoService } from './retorno/retorno.service';
 import { SicoobGeradorRemessa } from './remessa/geradores/sicoob-gerador';
@@ -10,7 +10,7 @@ import { SicoobProcessadorRetorno } from './retorno/processadores/sicoob-process
 import { BoletoAtualizador } from './retorno/atualizadores/boleto-atualizador';
 
 @Module({
-  imports: [BoletosModule, ClientesModule],
+  imports: [BoletosModule, CadastroContratualModule],
   controllers: [CnabController],
   providers: [
     CnabService,

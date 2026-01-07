@@ -28,21 +28,74 @@ export class DatabaseService implements OnModuleInit {
 
   private initTables() {
     // ============================================
-    // TABELA: CLIENTES
+    // TABELA: CADASTRO_CONTRATUAL
     // ============================================
     this.db.exec(`
-      CREATE TABLE IF NOT EXISTS clientes (
+      CREATE TABLE IF NOT EXISTS cadastro_contratual (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        nome TEXT NOT NULL,
-        cpf TEXT UNIQUE NOT NULL,
+        nome_completo TEXT NOT NULL,
+        nacionalidade TEXT DEFAULT 'BR',
+        estado_civil TEXT CHECK(estado_civil IN ('casado', 'uniao_estavel', 'solteiro', 'viuvo', 'divorciado', 'separado_judicialmente')),
+        profissao TEXT,
+        data_de_nascimento DATE,
+        naturalidade TEXT,
+        nome_do_pai TEXT,
+        nome_da_mae TEXT,
+        rg TEXT,
+        orgao_emissor TEXT,
+        cpf_cnpj TEXT UNIQUE NOT NULL,
+        endereco_completo TEXT,
+        bairro TEXT,
+        cidade TEXT,
+        uf TEXT,
+        cep TEXT,
         email TEXT,
         telefone TEXT,
-        endereco TEXT,
-        cidade TEXT,
-        estado TEXT,
-        cep TEXT,
+        nome_do_conjuge TEXT,
+        data_do_casamento DATE,
+        regime_de_bens TEXT,
+        livro_do_casamento TEXT,
+        folhas TEXT,
+        termo_matricula TEXT,
+        cartorio_do_casamento TEXT,
+        regime_diferente_de_comunhao_parcial TEXT CHECK(regime_diferente_de_comunhao_parcial IN ('sim', 'nao')),
+        escritura_de_pacto_antenupcial TEXT CHECK(escritura_de_pacto_antenupcial IN ('sim', 'nao')),
+        dados_de_registro_do_pacto TEXT,
+        uniao_estavel TEXT CHECK(uniao_estavel IN ('sim', 'nao')),
+        dados_da_escritura_publica_de_uniao_estavel TEXT,
+        cpf_do_conjuge_companheiro TEXT,
+        rg_do_conjuge_companheiro TEXT,
+        orgao_emissor_do_conjuge_companheiro TEXT,
+        profissao_do_conjuge_companheiro TEXT,
+        data_de_nascimento_do_conjuge_companheiro DATE,
+        naturalidade_do_conjuge_companheiro TEXT,
+        email_do_conjuge_companheiro TEXT,
+        telefone_do_conjuge_companheiro TEXT,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    // ============================================
+    // TABELA: CADASTRO_SIMPLIFICADO
+    // ============================================
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS cadastro_simplificado (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        cadastro_contratual_id INTEGER NOT NULL,
+        nome_completo TEXT NOT NULL,
+        cpf_cnpj TEXT NOT NULL,
+        endereco TEXT,
+        bairro TEXT,
+        cidade TEXT,
+        uf TEXT,
+        cep TEXT,
+        email1 TEXT,
+        email2 TEXT,
+        telefone1 TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (cadastro_contratual_id) REFERENCES cadastro_contratual(id) ON DELETE CASCADE
       );
     `);
 
@@ -76,17 +129,23 @@ export class DatabaseService implements OnModuleInit {
         cliente_id INTEGER NOT NULL,
         terreno_id INTEGER NOT NULL,
         numero_contrato TEXT UNIQUE NOT NULL,
-        data_assinatura DATE NOT NULL,
-        valor_total REAL NOT NULL,
-        valor_entrada REAL,
-        quantidade_parcelas INTEGER NOT NULL,
+        data_minuta DATE NOT NULL,
+        saldo_financiado REAL NOT NULL,
         valor_parcela REAL NOT NULL,
-        correcao REAL DEFAULT 0,
-        condicoes_pagamento TEXT,
-        status TEXT DEFAULT 'ativo' CHECK(status IN ('ativo', 'cancelado', 'finalizado')),
+        corretor TEXT,
+        taxa REAL DEFAULT 0,
+        valor_entrada REAL,
+        prazo INTEGER NOT NULL,
+        prazo_nominal INTEGER NOT NULL,
+        vencimento DATE,
+        primeira_parcela REAL,
+        saldo_devedor REAL NOT NULL,
+        valor_total REAL NOT NULL,
+        quantidade_parcelas INTEGER NOT NULL,
+        status TEXT DEFAULT 'ativo' CHECK(status IN ('ativo', 'inativo', 'cancelado', 'finalizado')),
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        FOREIGN KEY (cliente_id) REFERENCES clientes(id) ON DELETE RESTRICT,
+        FOREIGN KEY (cliente_id) REFERENCES cadastro_contratual(id) ON DELETE RESTRICT,
         FOREIGN KEY (terreno_id) REFERENCES terrenos(id) ON DELETE RESTRICT
       );
     `);
@@ -99,6 +158,7 @@ export class DatabaseService implements OnModuleInit {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         contrato_id INTEGER NOT NULL,
         cliente_id INTEGER NOT NULL,
+        cadastro_simplificado_id INTEGER,
         numero_boleto TEXT UNIQUE NOT NULL,
         nosso_numero TEXT,
         parcela INTEGER NOT NULL,
@@ -112,7 +172,8 @@ export class DatabaseService implements OnModuleInit {
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (contrato_id) REFERENCES contratos(id) ON DELETE CASCADE,
-        FOREIGN KEY (cliente_id) REFERENCES clientes(id) ON DELETE RESTRICT
+        FOREIGN KEY (cliente_id) REFERENCES cadastro_contratual(id) ON DELETE RESTRICT,
+        FOREIGN KEY (cadastro_simplificado_id) REFERENCES cadastro_simplificado(id) ON DELETE SET NULL
       );
     `);
 
@@ -123,13 +184,14 @@ export class DatabaseService implements OnModuleInit {
       CREATE TABLE IF NOT EXISTS remessas_cnab (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         numero_remessa TEXT UNIQUE NOT NULL,
-        data_remessa DATE NOT NULL,
-        banco TEXT NOT NULL,
-        quantidade_boletos INTEGER DEFAULT 0,
-        arquivo_path TEXT,
-        status TEXT DEFAULT 'gerada' CHECK(status IN ('gerada', 'enviada', 'processada')),
+        data_geracao DATE NOT NULL,
+        quantidade_boletos INTEGER NOT NULL,
+        valor_total REAL NOT NULL,
+        status TEXT DEFAULT 'pendente' CHECK(status IN ('pendente', 'enviada', 'processada', 'erro')),
+        arquivo_gerado TEXT,
         observacoes TEXT,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
       );
     `);
 
@@ -141,12 +203,11 @@ export class DatabaseService implements OnModuleInit {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         remessa_id INTEGER,
         numero_retorno TEXT UNIQUE NOT NULL,
-        data_retorno DATE NOT NULL,
-        banco TEXT NOT NULL,
-        arquivo_path TEXT,
-        boletos_processados INTEGER DEFAULT 0,
-        boletos_liquidados INTEGER DEFAULT 0,
-        boletos_rejeitados INTEGER DEFAULT 0,
+        data_processamento DATE NOT NULL,
+        quantidade_registros INTEGER NOT NULL,
+        quantidade_aceitos INTEGER DEFAULT 0,
+        quantidade_rejeitados INTEGER DEFAULT 0,
+        arquivo_processado TEXT,
         observacoes TEXT,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (remessa_id) REFERENCES remessas_cnab(id) ON DELETE SET NULL
@@ -154,7 +215,7 @@ export class DatabaseService implements OnModuleInit {
     `);
 
     // ============================================
-    // TABELA: RELAÇÃO REMESSA-BOLETOS
+    // TABELA: REMESSA_BOLETOS (relacionamento N:N)
     // ============================================
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS remessa_boletos (
@@ -172,9 +233,14 @@ export class DatabaseService implements OnModuleInit {
     // ÍNDICES PARA PERFORMANCE
     // ============================================
     this.db.exec(`
-      -- Índices para clientes
-      CREATE INDEX IF NOT EXISTS idx_clientes_cpf ON clientes(cpf);
-      CREATE INDEX IF NOT EXISTS idx_clientes_nome ON clientes(nome);
+      -- Índices para cadastro_contratual
+      CREATE INDEX IF NOT EXISTS idx_cadastro_contratual_cpf_cnpj ON cadastro_contratual(cpf_cnpj);
+      CREATE INDEX IF NOT EXISTS idx_cadastro_contratual_nome ON cadastro_contratual(nome_completo);
+      CREATE INDEX IF NOT EXISTS idx_cadastro_contratual_estado_civil ON cadastro_contratual(estado_civil);
+      
+      -- Índices para cadastro_simplificado
+      CREATE INDEX IF NOT EXISTS idx_cadastro_simplificado_cadastro_id ON cadastro_simplificado(cadastro_contratual_id);
+      CREATE INDEX IF NOT EXISTS idx_cadastro_simplificado_cpf_cnpj ON cadastro_simplificado(cpf_cnpj);
       
       -- Índices para terrenos
       CREATE INDEX IF NOT EXISTS idx_terrenos_codigo ON terrenos(codigo);
@@ -184,25 +250,24 @@ export class DatabaseService implements OnModuleInit {
       CREATE INDEX IF NOT EXISTS idx_contratos_cliente ON contratos(cliente_id);
       CREATE INDEX IF NOT EXISTS idx_contratos_terreno ON contratos(terreno_id);
       CREATE INDEX IF NOT EXISTS idx_contratos_numero ON contratos(numero_contrato);
-      CREATE INDEX IF NOT EXISTS idx_contratos_data ON contratos(data_assinatura);
+      CREATE INDEX IF NOT EXISTS idx_contratos_data ON contratos(data_minuta);
       CREATE INDEX IF NOT EXISTS idx_contratos_status ON contratos(status);
       
       -- Índices para boletos
       CREATE INDEX IF NOT EXISTS idx_boletos_contrato ON boletos(contrato_id);
       CREATE INDEX IF NOT EXISTS idx_boletos_cliente ON boletos(cliente_id);
+      CREATE INDEX IF NOT EXISTS idx_boletos_cadastro_simplificado ON boletos(cadastro_simplificado_id);
       CREATE INDEX IF NOT EXISTS idx_boletos_status ON boletos(status);
       CREATE INDEX IF NOT EXISTS idx_boletos_vencimento ON boletos(data_vencimento);
-      CREATE INDEX IF NOT EXISTS idx_boletos_numero ON boletos(numero_boleto);
       
-      -- Índices para CNAB
-      CREATE INDEX IF NOT EXISTS idx_remessas_data ON remessas_cnab(data_remessa);
-      CREATE INDEX IF NOT EXISTS idx_remessas_status ON remessas_cnab(status);
+      -- Índices para remessas e retornos
+      CREATE INDEX IF NOT EXISTS idx_remessas_numero ON remessas_cnab(numero_remessa);
+      CREATE INDEX IF NOT EXISTS idx_remessas_data ON remessas_cnab(data_geracao);
+      CREATE INDEX IF NOT EXISTS idx_retornos_numero ON retornos_cnab(numero_retorno);
       CREATE INDEX IF NOT EXISTS idx_retornos_remessa ON retornos_cnab(remessa_id);
       CREATE INDEX IF NOT EXISTS idx_remessa_boletos_remessa ON remessa_boletos(remessa_id);
       CREATE INDEX IF NOT EXISTS idx_remessa_boletos_boleto ON remessa_boletos(boleto_id);
     `);
-
-    console.log('✅ Tabelas do banco de dados criadas com sucesso');
   }
 
   getDb(): Database.Database {
@@ -213,5 +278,3 @@ export class DatabaseService implements OnModuleInit {
     return this.dbPath;
   }
 }
-
-

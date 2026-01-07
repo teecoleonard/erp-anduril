@@ -78,15 +78,24 @@ export class RetornoService {
     // Atualizar boletos
     const atualizacao = await this.boletoAtualizador.atualizarBoletos(resultado.detalhes);
 
+    // Calcular quantidade de registros no arquivo (total de linhas processadas)
+    // quantidade_registros representa o total de registros/linhas no arquivo CNAB,
+    // não a quantidade de boletos (que são itens de cobrança)
+    const quantidadeRegistros = linhas.length;
+
+    // data_processamento deve ser a data em que o sistema processou o arquivo (hoje),
+    // não a data que o banco gerou o arquivo de retorno (resultado.dataRetorno)
+    const dataProcessamento = new Date().toISOString().split('T')[0];
+
     // Registrar retorno no banco
     const retornoId = await this.registrarRetorno(
       processador.codigoBanco,
       resultado.numeroRetorno,
-      resultado.dataRetorno,
+      dataProcessamento,
       arquivoPath,
-      resultado.quantidadeBoletos,
-      resultado.boletosLiquidados,
-      resultado.boletosRejeitados,
+      quantidadeRegistros,
+      resultado.boletosLiquidados, // quantidade_aceitos = boletos liquidados
+      resultado.boletosRejeitados, // quantidade_rejeitados = boletos rejeitados
     );
 
     return {
@@ -119,11 +128,11 @@ export class RetornoService {
   private async registrarRetorno(
     codigoBanco: string,
     numeroRetorno: string,
-    dataRetorno: string,
+    dataProcessamento: string,
     arquivoPath: string,
-    quantidadeBoletos: number,
-    boletosLiquidados: number,
-    boletosRejeitados: number,
+    quantidadeRegistros: number,
+    quantidadeAceitos: number,
+    quantidadeRejeitados: number,
   ): Promise<number> {
     const db = this.databaseService.getDb();
 
@@ -137,19 +146,18 @@ export class RetornoService {
     const result = db
       .prepare(
         `INSERT INTO retornos_cnab (
-          remessa_id, numero_retorno, data_retorno, banco, arquivo_path,
-          boletos_processados, boletos_liquidados, boletos_rejeitados
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          remessa_id, numero_retorno, data_processamento, quantidade_registros,
+          quantidade_aceitos, quantidade_rejeitados, arquivo_processado
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         remessa?.id || null,
         numeroRetorno,
-        dataRetorno,
-        codigoBanco,
+        dataProcessamento,
+        quantidadeRegistros,
+        quantidadeAceitos,
+        quantidadeRejeitados,
         arquivoPath,
-        quantidadeBoletos,
-        boletosLiquidados,
-        boletosRejeitados,
       );
 
     return result.lastInsertRowid as number;

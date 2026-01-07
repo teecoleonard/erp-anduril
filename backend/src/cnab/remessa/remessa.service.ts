@@ -1,7 +1,7 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
 import { BoletosService, Boleto } from '../../boletos/boletos.service';
-import { ClientesService, Cliente } from '../../clientes/clientes.service';
+import { CadastroContratualService, CadastroContratual } from '../../clientes/cadastro-contratual.service';
 import { ConfigService } from '@nestjs/config';
 import { BaseGeradorRemessa, DadosEmpresa } from './geradores/base-gerador.interface';
 import { SicoobGeradorRemessa } from './geradores/sicoob-gerador';
@@ -24,7 +24,7 @@ export class RemessaService {
   constructor(
     private readonly databaseService: DatabaseService,
     private readonly boletosService: BoletosService,
-    private readonly clientesService: ClientesService,
+    private readonly cadastroContratualService: CadastroContratualService,
     private readonly configService: ConfigService,
     private readonly sicoobGerador: SicoobGeradorRemessa,
   ) {
@@ -64,10 +64,10 @@ export class RemessaService {
     }
 
     // Buscar boletos
-    const boletos: (Boleto & { cliente?: Cliente })[] = [];
+    const boletos: (Boleto & { cliente?: CadastroContratual })[] = [];
     for (const boletoId of boletoIds) {
       const boleto = await this.boletosService.findOne(boletoId);
-      const cliente = await this.clientesService.findOne(boleto.cliente_id);
+      const cliente = await this.cadastroContratualService.findOne(boleto.cliente_id);
       boletos.push({ ...boleto, cliente });
     }
 
@@ -164,8 +164,8 @@ export class RemessaService {
     const remessaId = await this.registrarRemessa(
       db,
       numeroRemessa,
-      codigoBancoFinal,
       boletos.length,
+      somaValores,
       arquivoPath,
       boletoIds,
     );
@@ -251,28 +251,28 @@ export class RemessaService {
   private async registrarRemessa(
     db: ReturnType<typeof this.databaseService.getDb>,
     numeroRemessa: string,
-    codigoBanco: string,
     quantidadeBoletos: number,
+    valorTotal: number,
     arquivoPath: string,
     boletoIds: number[],
   ): Promise<number> {
-    const dataRemessa = new Date().toISOString().split('T')[0];
+    const dataGeracao = new Date().toISOString().split('T')[0];
 
     // Inserir remessa
     const result = db
       .prepare(
         `INSERT INTO remessas_cnab (
-          numero_remessa, data_remessa, banco, quantidade_boletos,
-          arquivo_path, status
+          numero_remessa, data_geracao, quantidade_boletos, valor_total,
+          arquivo_gerado, status
         ) VALUES (?, ?, ?, ?, ?, ?)`,
       )
       .run(
         numeroRemessa,
-        dataRemessa,
-        codigoBanco,
+        dataGeracao,
         quantidadeBoletos,
+        valorTotal,
         arquivoPath,
-        'gerada',
+        'pendente',
       );
 
     const remessaId = result.lastInsertRowid as number;
