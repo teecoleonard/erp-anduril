@@ -1,4 +1,5 @@
 import { IsString, IsEmail, IsOptional, Matches, MinLength } from 'class-validator';
+import { IsCPF } from '../../common/validators/cpf-cnpj.validator.decorator';
 
 export class CreateClienteDto {
   @IsString({ message: 'Nome é obrigatório' })
@@ -9,6 +10,7 @@ export class CreateClienteDto {
   @Matches(/^\d{3}\.\d{3}\.\d{3}-\d{2}$/, {
     message: 'CPF deve estar no formato 000.000.000-00',
   })
+  @IsCPF({ message: 'CPF inválido. Verifique os dígitos verificadores.' })
   cpf!: string;
 
   @IsOptional()
