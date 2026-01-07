@@ -1,0 +1,208 @@
+import { useState } from 'react';
+import { useCadastroContratual } from '../../hooks/useCadastroContratual';
+import { useSearch } from '../../hooks/useSearch';
+import { usePagination } from '../../hooks/usePagination';
+import { formatDate, formatCPFCNPJ, formatPhone } from '../../utils/formatters';
+import { Modal } from '../../components/Modal/Modal';
+import { ConfirmModal } from '../../components/ConfirmModal/ConfirmModal';
+import { ClienteForm } from '../../components/ClienteForm/ClienteForm';
+import { SearchBar } from '../../components/SearchBar/SearchBar';
+import { Pagination } from '../../components/Pagination/Pagination';
+import { exportacaoService } from '../../services/exportacao.service';
+import { CadastroContratual } from '../../types';
+import { CadastroContratualFormData } from '../../schemas/cadastro-contratual.schema';
+import './Clientes.css';
+
+export const Clientes = () => {
+  const { listQuery, createMutation, updateMutation, removeMutation, useFindOne } =
+    useCadastroContratual();
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const clientes = listQuery.data || [];
+  const isLoading = listQuery.isLoading;
+
+  const filteredClientes = useSearch<CadastroContratual>(
+    clientes,
+    ['nome_completo', 'cpf_cnpj', 'email', 'cidade'],
+    searchQuery,
+  );
+
+  const { paginatedItems, currentPage, totalPages, goToPage, totalItems, itemsPerPage } =
+    usePagination(filteredClientes, 10);
+
+  const editingCliente = editingId
+    ? (useFindOne(editingId).data as CadastroContratual | undefined)
+    : null;
+
+  const handleCreate = async (data: CadastroContratualFormData) => {
+    await createMutation.mutateAsync(data);
+    setIsCreateModalOpen(false);
+  };
+
+  const handleUpdate = async (data: CadastroContratualFormData) => {
+    if (editingId) {
+      await updateMutation.mutateAsync({ id: editingId, data });
+      setEditingId(null);
+    }
+  };
+
+  const handleDelete = () => {
+    if (deleteId) {
+      removeMutation.mutate(deleteId, {
+        onSuccess: () => {
+          setDeleteId(null);
+        },
+      });
+    }
+  };
+
+  const handleExport = async () => {
+    try {
+      const blob = await exportacaoService.exportarClientes();
+      const filename = `clientes_${new Date().toISOString().split('T')[0]}.xlsx`;
+      exportacaoService.downloadBlob(blob, filename);
+    } catch (error) {
+      console.error('Erro ao exportar clientes:', error);
+      alert('Erro ao exportar clientes. Tente novamente.');
+    }
+  };
+
+  if (isLoading) {
+    return <div className="clientes-page">Carregando...</div>;
+  }
+
+  return (
+    <div className="clientes-page">
+      <div className="page-header">
+        <h1>Clientes</h1>
+        <div className="page-header-actions">
+          <button className="btn-secondary" onClick={handleExport}>
+            Exportar Excel
+          </button>
+          <button
+            className="btn-primary"
+            onClick={() => setIsCreateModalOpen(true)}
+          >
+            Novo Cliente
+          </button>
+        </div>
+      </div>
+
+      <SearchBar
+        placeholder="Buscar por nome, CPF/CNPJ, email ou cidade..."
+        onSearch={setSearchQuery}
+      />
+
+      <div className="table-container">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Nome Completo</th>
+              <th>CPF/CNPJ</th>
+              <th>Email</th>
+              <th>Telefone</th>
+              <th>Cidade</th>
+              <th>UF</th>
+              <th>Criado em</th>
+              <th>Ações</th>
+            </tr>
+          </thead>
+          <tbody>
+            {paginatedItems.length === 0 ? (
+              <tr>
+                <td colSpan={9} className="empty-state">
+                  {searchQuery ? 'Nenhum cliente encontrado' : 'Nenhum cliente cadastrado'}
+                </td>
+              </tr>
+            ) : (
+              paginatedItems.map((cliente) => (
+                <tr key={cliente.id}>
+                  <td>{cliente.id}</td>
+                  <td>{cliente.nome_completo}</td>
+                  <td>{formatCPFCNPJ(cliente.cpf_cnpj)}</td>
+                  <td>{cliente.email || '-'}</td>
+                  <td>{formatPhone(cliente.telefone)}</td>
+                  <td>{cliente.cidade || '-'}</td>
+                  <td>{cliente.uf || '-'}</td>
+                  <td>{formatDate(cliente.created_at)}</td>
+                  <td>
+                    <div className="action-buttons">
+                      <button
+                        className="btn-edit"
+                        onClick={() => setEditingId(cliente.id)}
+                      >
+                        Editar
+                      </button>
+                      <button
+                        className="btn-delete"
+                        onClick={() => setDeleteId(cliente.id)}
+                        disabled={removeMutation.isPending}
+                      >
+                        Excluir
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {totalPages > 1 && (
+        <Pagination
+          currentPage={currentPage}
+          totalPages={totalPages}
+          onPageChange={goToPage}
+          itemsPerPage={itemsPerPage}
+          totalItems={totalItems}
+        />
+      )}
+
+      <Modal
+        isOpen={isCreateModalOpen}
+        onClose={() => setIsCreateModalOpen(false)}
+        title="Novo Cliente"
+        size="large"
+      >
+        <ClienteForm
+          onSubmit={handleCreate}
+          onCancel={() => setIsCreateModalOpen(false)}
+          isLoading={createMutation.isPending}
+        />
+      </Modal>
+
+      <Modal
+        isOpen={editingId !== null}
+        onClose={() => setEditingId(null)}
+        title="Editar Cliente"
+        size="large"
+      >
+        {editingCliente && (
+          <ClienteForm
+            cliente={editingCliente}
+            onSubmit={handleUpdate}
+            onCancel={() => setEditingId(null)}
+            isLoading={updateMutation.isPending}
+          />
+        )}
+      </Modal>
+
+      <ConfirmModal
+        isOpen={deleteId !== null}
+        onClose={() => setDeleteId(null)}
+        onConfirm={handleDelete}
+        title="Excluir Cliente"
+        message={`Tem certeza que deseja excluir o cliente "${clientes.find((c) => c.id === deleteId)?.nome_completo}"? Esta ação não pode ser desfeita.`}
+        confirmText="Excluir"
+        variant="danger"
+        isLoading={removeMutation.isPending}
+      />
+    </div>
+  );
+};
+

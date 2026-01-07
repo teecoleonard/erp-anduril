@@ -6,10 +6,41 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   
   // Habilitar CORS para comunicação com frontend
-  app.enableCors({
-    origin: 'http://localhost:5173',
+  const isDevelopment = process.env.NODE_ENV !== 'production';
+  
+  // Configuração de CORS baseada no ambiente
+  // Desenvolvimento: permite qualquer origem (Vite em localhost:5173)
+  // Produção: permite apenas localhost (Electron faz requisições de file:// para localhost)
+  // Nota: Electron com file:// envia origem null, então precisamos permitir isso também
+  const corsOptions = {
+    origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
+      if (isDevelopment) {
+        // Em desenvolvimento, aceita qualquer origem
+        callback(null, true);
+      } else {
+        // Em produção, aceita apenas:
+        // - null (Electron com file://)
+        // - undefined (requisições sem origem)
+        // - localhost/127.0.0.1 na porta 3000
+        const allowedOrigins = [
+          'http://localhost:3000',
+          'http://127.0.0.1:3000',
+        ];
+        
+        // Permite null/undefined (Electron file://) ou origens na whitelist
+        if (!origin || allowedOrigins.includes(origin)) {
+          callback(null, true);
+        } else {
+          callback(new Error('Not allowed by CORS'));
+        }
+      }
+    },
     credentials: true,
-  });
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+  };
+  
+  app.enableCors(corsOptions);
 
   // Validação global
   app.useGlobalPipes(
