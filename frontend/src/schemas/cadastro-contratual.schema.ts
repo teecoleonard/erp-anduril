@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { cpfCnpjSchema, emailSchema, cepSchema } from '../utils/validators';
+import { cpfCnpjSchema, cpfSchema, emailSchema, cepSchema } from '../utils/validators';
 
 export const cadastroContratualSchema = z.object({
   nome_completo: z.string().min(3, 'Nome completo deve ter pelo menos 3 caracteres'),
@@ -33,14 +33,25 @@ export const cadastroContratualSchema = z.object({
   dados_de_registro_do_pacto: z.string().optional(),
   uniao_estavel: z.string().optional(),
   dados_da_escritura_publica_de_uniao_estavel: z.string().optional(),
-  cpf_do_conjuge_companheiro: z.string().optional(),
+  cpf_do_conjuge_companheiro: cpfSchema.optional().or(z.literal('')),
   rg_do_conjuge_companheiro: z.string().optional(),
   orgao_emissor_do_conjuge_companheiro: z.string().optional(),
   profissao_do_conjuge_companheiro: z.string().optional(),
   data_de_nascimento_do_conjuge_companheiro: z.string().optional(),
   naturalidade_do_conjuge_companheiro: z.string().optional(),
-  email_do_conjuge_companheiro: z.string().optional(),
+  email_do_conjuge_companheiro: emailSchema.optional().or(z.literal('')),
   telefone_do_conjuge_companheiro: z.string().optional(),
+}).superRefine((data, ctx) => {
+  // Validação condicional: se estado civil for casado ou uniao_estavel, nome_do_conjuge é obrigatório
+  if ((data.estado_civil === 'casado' || data.estado_civil === 'uniao_estavel')) {
+    if (!data.nome_do_conjuge || data.nome_do_conjuge.trim() === '') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Nome do cônjuge/companheiro é obrigatório para casados ou união estável',
+        path: ['nome_do_conjuge'],
+      });
+    }
+  }
 });
 
 export type CadastroContratualFormData = z.infer<typeof cadastroContratualSchema>;

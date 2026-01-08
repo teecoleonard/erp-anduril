@@ -23,9 +23,13 @@ A configuração do Electron Builder está no arquivo `electron/package.json`, n
 
 O builder inclui automaticamente:
 - `electron/dist/**/*` (código compilado do Electron)
-- `backend/dist/**/*` (código compilado do backend)
-- `frontend/dist/**/*` (código compilado do frontend)
+- `backend/dist/**/*` (código compilado do backend) - **Copiado para extraResources** para permitir execução
+- `frontend/dist/**/*` (código compilado do frontend) - **Copiado para dentro do .asar** em `frontend/dist/`
 - Arquivos `.map` são excluídos para reduzir o tamanho
+
+**Importante**: 
+- O backend é copiado para `extraResources` (fora do `.asar`) porque arquivos executáveis Node.js não podem ser executados de dentro do arquivo `.asar` compactado. O backend fica em `resources/backend/dist/` no aplicativo instalado.
+- O frontend é copiado para dentro do `.asar` em `frontend/dist/` porque é apenas HTML/JS estático e pode ser carregado de dentro do `.asar`.
 
 ### Configuração do Instalador Windows (NSIS)
 
@@ -145,11 +149,65 @@ O builder já está configurado para:
 - Usar compressão máxima
 - Remover scripts do package.json
 
+### Erro: "Cannot create symbolic link : O cliente não tem o privilégio necessário"
+
+Este erro ocorre quando o Windows tenta extrair arquivos do winCodeSign que contêm symbolic links do macOS.
+
+**Solução 1: Desabilitar assinatura de código (desenvolvimento)**
+
+A configuração já está ajustada para desabilitar a assinatura de código em desenvolvimento. Se o erro persistir:
+
+1. Limpe o cache do electron-builder:
+   ```bash
+   npm run clean:cache
+   ```
+
+2. Tente novamente:
+   ```bash
+   npm run package:win
+   ```
+
+**Solução 2: Executar como Administrador (não recomendado)**
+
+Se você realmente precisar da assinatura de código:
+1. Abra o PowerShell como Administrador
+2. Execute: `npm run package:win`
+
+**Nota**: Para produção, você precisará de um certificado de código assinado válido. A assinatura está desabilitada por padrão para facilitar o desenvolvimento.
+
+### Limpar Cache do Electron Builder
+
+Se encontrar problemas com cache corrompido:
+
+```bash
+npm run clean:cache
+```
+
+Ou manualmente:
+- **Windows**: Delete `%LOCALAPPDATA%\electron-builder\Cache`
+- **Linux/Mac**: Delete `~/.cache/electron-builder`
+
+## Debug e Troubleshooting
+
+Se o aplicativo não abrir após a instalação, consulte o arquivo `DEBUG.md` para instruções detalhadas sobre como diagnosticar problemas.
+
+### Localização dos Logs
+
+- **Produção**: `%USERPROFILE%\AppData\Roaming\erp-anduril\logs\electron-YYYY-MM-DD.log`
+- **Desenvolvimento**: `electron-logs/electron-YYYY-MM-DD.log`
+
+Os logs são criados automaticamente e contêm informações detalhadas sobre:
+- Inicialização do backend
+- Carregamento do frontend
+- Erros e exceções
+- Caminhos de arquivos testados
+
 ## Próximos Passos
 
 Após gerar o instalador:
 1. Teste a instalação em uma máquina limpa
 2. Verifique se o banco de dados é criado corretamente
 3. Teste todas as funcionalidades principais
-4. Considere assinar o instalador com um certificado digital (opcional)
+4. Consulte os logs se houver problemas (veja `DEBUG.md`)
+5. Considere assinar o instalador com um certificado digital (opcional)
 
