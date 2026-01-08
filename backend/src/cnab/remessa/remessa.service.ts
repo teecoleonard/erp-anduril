@@ -98,7 +98,8 @@ export class RemessaService {
       tipoInscricao,
       numeroInscricao,
       codigoTransmissao: this.configService.get<string>('EMPRESA_CODIGO_TRANSMISSAO', '00000000000000000000'),
-      nomeEmpresa: this.configService.get<string>('EMPRESA_NOME', 'EMPRESA LTDA').substring(0, 13),
+      // NOTA: Layout CNAB 240 Sicoob requer 30 bytes para nomeEmpresa (posições 73-102 no Header Arquivo e 74-103 no Header Lote)
+      nomeEmpresa: this.configService.get<string>('EMPRESA_NOME', 'EMPRESA LTDA').substring(0, 30),
       agencia: this.configService.get<string>('SICOOB_AGENCIA', '00000'),
       digitoAgencia: this.configService.get<string>('SICOOB_DIGITO_AGENCIA', ''),
       contaCorrente: this.configService.get<string>('SICOOB_CONTA_CORRENTE', '000000000'),
@@ -144,11 +145,23 @@ export class RemessaService {
       quantidadeRegistrosLote++;
       const segmentoQ = gerador.gerarSegmentoQ(boleto, sequencialSegmento);
       linhas.push(gerador.formatarLinha(segmentoQ));
+
+      // Segmento R (Descontos e Multas)
+      sequencialSegmento++;
+      quantidadeRegistrosLote++;
+      const segmentoR = gerador.gerarSegmentoR(boleto, sequencialSegmento);
+      linhas.push(gerador.formatarLinha(segmentoR));
+
+      // Segmento S (Mensagens)
+      sequencialSegmento++;
+      quantidadeRegistrosLote++;
+      const segmentoS = gerador.gerarSegmentoS(boleto, sequencialSegmento);
+      linhas.push(gerador.formatarLinha(segmentoS));
     }
 
     // Trailer do lote
     quantidadeRegistrosLote++; // Trailer lote também conta no total de registros do lote
-    const trailerLote = gerador.gerarTrailerLote(1, quantidadeRegistrosLote, somaValores);
+    const trailerLote = gerador.gerarTrailerLote(1, quantidadeRegistrosLote, somaValores, boletos.length);
     linhas.push(gerador.formatarLinha(trailerLote));
 
     // Trailer do arquivo
