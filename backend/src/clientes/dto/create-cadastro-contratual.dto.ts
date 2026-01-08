@@ -54,7 +54,7 @@ export class CreateCadastroContratualDto {
   orgao_emissor?: string;
 
   @IsString({ message: 'CPF/CNPJ é obrigatório' })
-  @IsCPFouCNPJ({ message: 'CPF/CNPJ inválido' })
+  @IsCPFouCNPJ()
   cpf_cnpj!: string;
 
   // Endereço

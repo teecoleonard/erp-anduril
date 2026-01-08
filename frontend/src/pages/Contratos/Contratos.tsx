@@ -40,9 +40,9 @@ export const Contratos = () => {
   const { paginatedItems, currentPage, totalPages, goToPage, totalItems, itemsPerPage } =
     usePagination(filteredContratos, 10);
 
-  const editingContrato = editingId
-    ? (useFindOne(editingId).data as Contrato | undefined)
-    : null;
+  const editingContratoQuery = useFindOne(editingId ?? 0);
+  const editingContrato = editingId ? (editingContratoQuery.data as Contrato | undefined) : undefined;
+  const isLoadingEditing = editingContratoQuery.isLoading ?? false;
 
   const handleCreate = async (data: ContratoFormData) => {
     try {
@@ -233,7 +233,9 @@ export const Contratos = () => {
         title="Editar Contrato"
         size="large"
       >
-        {editingContrato && (
+        {isLoadingEditing ? (
+          <div style={{ padding: '2rem', textAlign: 'center' }}>Carregando dados do contrato...</div>
+        ) : editingContrato ? (
           <ContratoForm
             contrato={editingContrato}
             clientes={clientes}
@@ -242,6 +244,10 @@ export const Contratos = () => {
             onCancel={() => setEditingId(null)}
             isLoading={updateMutation.isPending}
           />
+        ) : (
+          <div style={{ padding: '2rem', textAlign: 'center' }}>
+            Erro ao carregar dados do contrato. Tente novamente.
+          </div>
         )}
       </Modal>
 

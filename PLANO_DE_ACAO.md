@@ -60,7 +60,7 @@ Este documento contém o plano de ação completo baseado na análise geral do p
 
 ### 🟡 MÉDIO
 
-#### 1. Falta de Validação de Dados do Cônjuge no Update
+#### 1. Falta de Validação de Dados do Cônjuge no Update ⚠️ **PENDENTE**
 
 **Arquivo**: `backend/src/clientes/cadastro-contratual.service.ts`  
 **Linha**: Método `update()` (293-387)
@@ -70,6 +70,8 @@ No método `update()`, não há validação se o estado civil mudou para "casado
 
 **Impacto**: 
 Permite atualizar um cadastro para estado civil "casado" ou "uniao_estavel" sem fornecer o nome do cônjuge, violando regras de negócio.
+
+**Status**: ⚠️ **NÃO IMPLEMENTADO** - Ainda precisa ser corrigido
 
 **Solução**:
 ```typescript
@@ -92,7 +94,7 @@ if (updateDto.estado_civil !== undefined) {
 
 ---
 
-#### 2. Falta Tratamento de Erro em Operações de Arquivo
+#### 2. Falta Tratamento de Erro em Operações de Arquivo ⚠️ **PARCIAL**
 
 **Arquivos**: 
 - `backend/src/cnab/remessa/remessa.service.ts`
@@ -103,6 +105,13 @@ Operações de leitura/escrita de arquivos não têm tratamento de erro adequado
 
 **Impacto**: 
 Erros de sistema de arquivos podem causar falhas silenciosas ou exceções não tratadas.
+
+**Status**: ⚠️ **PARCIALMENTE IMPLEMENTADO**
+- ✅ Verificação de existência de arquivo implementada
+- ❌ Falta try-catch completo
+- ❌ Falta validação de permissões
+- ❌ Falta verificação de espaço em disco
+- ❌ Falta tratamento de arquivos corrompidos
 
 **Solução**:
 - Adicionar try-catch em métodos que manipulam arquivos
@@ -431,32 +440,87 @@ Adicionar endpoint `/health` que verifica:
 
 ### 🔴 Crítico (Fazer Imediatamente)
 
-- [ ] Nenhum bug crítico encontrado ✅
+- [x] Nenhum bug crítico encontrado ✅
 
 ### 🟡 Alta Prioridade (Próxima Sprint)
 
-- [ ] Adicionar validação de estado civil no `update()` de cadastro contratual
-- [ ] Adicionar tratamento de erro em operações de arquivo (remessa/retorno)
-- [ ] Adicionar validação de formato de email nos DTOs
-- [ ] Implementar paginação em todos os `findAll()`
-- [ ] Adicionar índices compostos no banco
-- [ ] Criar README principal com instruções de setup
-- [ ] Adicionar Swagger para documentação de API
+- [ ] **Adicionar validação de estado civil no `update()` de cadastro contratual** ⚠️ **PENDENTE**
+  - Status: Não implementado. A validação existe apenas no `create()`, mas não no `update()`
+  - Impacto: Permite atualizar para estado civil "casado" ou "uniao_estavel" sem nome do cônjuge
+  
+- [ ] **Adicionar tratamento de erro em operações de arquivo (remessa/retorno)** ⚠️ **PARCIAL**
+  - Status: Existe verificação básica de existência de arquivo, mas falta:
+    - Try-catch completo
+    - Validação de permissões
+    - Verificação de espaço em disco
+    - Tratamento de arquivos corrompidos
+  
+- [x] **Adicionar validação de formato de email nos DTOs** ✅ **CONCLUÍDO**
+  - Status: Implementado usando `@IsEmail()` nos DTOs:
+    - `create-cadastro-contratual.dto.ts`
+    - `create-cadastro-simplificado.dto.ts`
+    - `create-cliente.dto.ts`
+  
+- [ ] **Implementar paginação em todos os `findAll()`** ⚠️ **PENDENTE**
+  - Status: Métodos `findAll()` retornam todos os registros sem paginação
+  - Arquivos afetados: `cadastro-contratual.service.ts`, `terrenos.service.ts`, `contratos.service.ts`, `boletos.service.ts`
+  
+- [ ] **Adicionar índices compostos no banco** ⚠️ **PENDENTE**
+  - Status: Existem índices simples, mas não índices compostos sugeridos no plano
+  - Índices simples existentes: ✅ Muitos índices já criados (cpf_cnpj, status, vencimento, etc.)
+  - Índices compostos faltantes: `idx_boletos_contrato_status`, `idx_contratos_cliente_status`, `idx_boletos_vencimento_status`
+  
+- [x] **Criar README principal com instruções de setup** ✅ **CONCLUÍDO**
+  - Status: README.md existe com:
+    - Descrição do projeto
+    - Arquitetura do sistema
+    - Tecnologias utilizadas
+    - Estrutura básica
+  - Nota: Poderia ter mais detalhes sobre instalação e configuração
+  
+- [ ] **Adicionar Swagger para documentação de API** ⚠️ **PENDENTE**
+  - Status: Não implementado
+  - Dependências não instaladas: `@nestjs/swagger`, `swagger-ui-express`
 
 ### 🟢 Média Prioridade (Planejar)
 
-- [ ] Refatorar métodos muito longos
-- [ ] Substituir `any` por interfaces tipadas
-- [ ] Adicionar mais testes unitários
-- [ ] Implementar cache para consultas frequentes
-- [ ] Melhorar tratamento de transações
+- [ ] **Refatorar métodos muito longos** ⚠️ **PENDENTE**
+  - Status: Métodos longos ainda existem:
+    - `cadastro-contratual.service.ts` - método `create()` tem 200+ linhas
+    - `contratos.service.ts` - método `create()` tem 200+ linhas
+  
+- [ ] **Substituir `any` por interfaces tipadas** ⚠️ **PENDENTE**
+  - Status: Ainda há uso de `any[]` em `exportacao.service.ts`
+  
+- [ ] **Adicionar mais testes unitários** ⚠️ **PENDENTE**
+  - Status: Existe apenas 1 arquivo de teste: `cadastro-contratual.service.spec.ts`
+  - Faltam testes para:
+    - Validação de CPF/CNPJ
+    - Geração de remessa CNAB
+    - Cálculo de valores de parcelas
+    - Transições de status
+  
+- [ ] **Implementar cache para consultas frequentes** ⚠️ **PENDENTE**
+  - Status: Não implementado
+  
+- [ ] **Melhorar tratamento de transações** ⚠️ **PENDENTE**
+  - Status: Operações complexas não estão em transações
+  - Exemplo: criação de cadastro simplificado deveria estar em transação com cadastro contratual
 
 ### 🔵 Baixa Prioridade (Melhorias Futuras)
 
-- [ ] Adicionar diagramas ER
-- [ ] Criar guia de contribuição
-- [ ] Adicionar métricas de performance
-- [ ] Implementar health checks
+- [ ] **Adicionar diagramas ER** ⚠️ **PENDENTE**
+  - Status: Não implementado
+  
+- [ ] **Criar guia de contribuição** ⚠️ **PENDENTE**
+  - Status: Não implementado
+  
+- [ ] **Adicionar métricas de performance** ⚠️ **PENDENTE**
+  - Status: Não implementado
+  
+- [ ] **Implementar health checks** ⚠️ **PENDENTE**
+  - Status: Não implementado
+  - Endpoint `/health` não existe
 
 ---
 
@@ -570,25 +634,25 @@ export class Formatters {
 ## 📊 CRONOGRAMA SUGERIDO
 
 ### Sprint 1 (Semana 1-2)
-- ✅ Adicionar validação de estado civil no update
-- ✅ Adicionar tratamento de erro em operações de arquivo
-- ✅ Adicionar validação de formato de email
-- ✅ Adicionar índices compostos no banco
+- [ ] ⚠️ Adicionar validação de estado civil no update - **PENDENTE**
+- [ ] ⚠️ Adicionar tratamento de erro em operações de arquivo - **PARCIAL**
+- [x] ✅ Adicionar validação de formato de email - **CONCLUÍDO**
+- [ ] ⚠️ Adicionar índices compostos no banco - **PENDENTE**
 
 ### Sprint 2 (Semana 3-4)
-- ✅ Implementar paginação em todos os findAll()
-- ✅ Criar README principal
-- ✅ Adicionar Swagger
+- [ ] ⚠️ Implementar paginação em todos os findAll() - **PENDENTE**
+- [x] ✅ Criar README principal - **CONCLUÍDO**
+- [ ] ⚠️ Adicionar Swagger - **PENDENTE**
 
 ### Sprint 3 (Semana 5-6)
-- ✅ Refatorar métodos muito longos
-- ✅ Substituir `any` por interfaces tipadas
-- ✅ Melhorar tratamento de transações
+- [ ] ⚠️ Refatorar métodos muito longos - **PENDENTE**
+- [ ] ⚠️ Substituir `any` por interfaces tipadas - **PENDENTE**
+- [ ] ⚠️ Melhorar tratamento de transações - **PENDENTE**
 
 ### Sprint 4 (Semana 7-8)
-- ✅ Adicionar mais testes unitários
-- ✅ Implementar cache (opcional)
-- ✅ Adicionar diagramas ER
+- [ ] ⚠️ Adicionar mais testes unitários - **PENDENTE**
+- [ ] ⚠️ Implementar cache (opcional) - **PENDENTE**
+- [ ] ⚠️ Adicionar diagramas ER - **PENDENTE**
 
 ---
 
@@ -615,6 +679,29 @@ O código segue boas práticas e está preparado para escalar. As melhorias suge
 
 ---
 
-**Última Atualização**: 2024  
+**Última Atualização**: 2024-12-XX  
 **Próxima Revisão**: Após implementação das correções de alta prioridade
+
+---
+
+## 📊 RESUMO DO STATUS ATUAL
+
+### ✅ Concluído (2/7 itens de alta prioridade)
+- ✅ Validação de formato de email nos DTOs
+- ✅ README principal com instruções básicas
+
+### ⚠️ Parcial (1/7 itens de alta prioridade)
+- ⚠️ Tratamento de erro em operações de arquivo (verificação básica existe, mas falta tratamento completo)
+
+### ❌ Pendente (4/7 itens de alta prioridade)
+- ❌ Validação de estado civil no update
+- ❌ Paginação em todos os findAll()
+- ❌ Índices compostos no banco
+- ❌ Swagger para documentação de API
+
+### 📈 Progresso Geral
+- **Alta Prioridade**: 2/7 concluídos (28.5%)
+- **Média Prioridade**: 0/5 concluídos (0%)
+- **Baixa Prioridade**: 0/4 concluídos (0%)
+- **Total Geral**: 2/16 itens concluídos (12.5%)
 

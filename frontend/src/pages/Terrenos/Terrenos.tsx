@@ -34,9 +34,9 @@ export const Terrenos = () => {
   const { paginatedItems, currentPage, totalPages, goToPage, totalItems, itemsPerPage } =
     usePagination(filteredTerrenos, 10);
 
-  const editingTerreno = editingId
-    ? (useFindOne(editingId).data as Terreno | undefined)
-    : null;
+  const editingTerrenoQuery = useFindOne(editingId ?? 0);
+  const editingTerreno = editingId ? (editingTerrenoQuery.data as Terreno | undefined) : undefined;
+  const isLoadingEditing = editingTerrenoQuery.isLoading ?? false;
 
   const handleCreate = async (data: TerrenoFormData) => {
     try {
@@ -140,7 +140,9 @@ export const Terrenos = () => {
               <th>ID</th>
               <th>Código</th>
               <th>Descrição</th>
-              <th>Metros</th>
+              <th>Lote</th>
+              <th>Quadra</th>
+              <th>Área (m²)</th>
               <th>Valor Bruto</th>
               <th>Valor Nominal</th>
               <th>Status</th>
@@ -151,7 +153,7 @@ export const Terrenos = () => {
           <tbody>
             {paginatedItems.length === 0 ? (
               <tr>
-                <td colSpan={9} className="empty-state">
+                <td colSpan={11} className="empty-state">
                   {searchQuery ? 'Nenhum terreno encontrado' : 'Nenhum terreno cadastrado'}
                 </td>
               </tr>
@@ -161,7 +163,9 @@ export const Terrenos = () => {
                   <td>{terreno.id}</td>
                   <td>{terreno.codigo}</td>
                   <td>{terreno.descricao || '-'}</td>
-                  <td>{terreno.metros}m²</td>
+                  <td>{terreno.lote || '-'}</td>
+                  <td>{terreno.quadra || '-'}</td>
+                  <td>{terreno.area ? `${terreno.area}m²` : '-'}</td>
                   <td>{formatCurrency(terreno.valor_bruto)}</td>
                   <td>{formatCurrency(terreno.valor_nominal)}</td>
                   <td>
@@ -223,13 +227,19 @@ export const Terrenos = () => {
         title="Editar Terreno"
         size="medium"
       >
-        {editingTerreno && (
+        {isLoadingEditing ? (
+          <div style={{ padding: '2rem', textAlign: 'center' }}>Carregando dados do terreno...</div>
+        ) : editingTerreno ? (
           <TerrenoForm
             terreno={editingTerreno}
             onSubmit={handleUpdate}
             onCancel={() => setEditingId(null)}
             isLoading={updateMutation.isPending}
           />
+        ) : (
+          <div style={{ padding: '2rem', textAlign: 'center' }}>
+            Erro ao carregar dados do terreno. Tente novamente.
+          </div>
         )}
       </Modal>
 
