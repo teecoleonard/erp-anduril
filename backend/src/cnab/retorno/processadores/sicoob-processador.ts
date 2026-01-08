@@ -1,8 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import { BaseProcessadorRetorno, ProcessamentoRetorno, DetalheProcessamento } from './base-processador.interface';
+import {
+  SegmentoT,
+  SegmentoU,
+  HeaderArquivoRetorno,
+  HeaderLoteRetorno,
+  TrailerLoteRetorno,
+  TrailerArquivoRetorno,
+} from '../../models';
 
 /**
  * Processador de retorno CNAB 240 para Sicoob
+ * 
+ * Conforme Layout do Arquivo de Retorno - CNAB240 (Sicoob)
  * 
  * NOTA: Este é o único processador implementado no momento.
  * A estrutura permite adicionar outros bancos criando novas classes
@@ -16,14 +26,16 @@ export class SicoobProcessadorRetorno implements BaseProcessadorRetorno {
   detectarBanco(primeiraLinha: string): boolean {
     // Verificar se a primeira linha é um header de arquivo (tipo 0)
     // e se o código do banco é 756
-    if (primeiraLinha.length < 3) {
+    if (primeiraLinha.length < 8) {
       return false;
     }
 
     const tipoRegistro = primeiraLinha.charAt(7); // Posição 8 (0-indexed)
     const codigoBanco = primeiraLinha.substring(0, 3);
+    const codigoRemessaRetorno = primeiraLinha.charAt(142); // Posição 143
 
-    return tipoRegistro === '0' && codigoBanco === '756';
+    // Header de retorno: tipo 0, banco 756, código remessa/retorno = "2"
+    return tipoRegistro === '0' && codigoBanco === '756' && codigoRemessaRetorno === '2';
   }
 
   processarArquivo(linhas: string[]): ProcessamentoRetorno {
@@ -31,41 +43,108 @@ export class SicoobProcessadorRetorno implements BaseProcessadorRetorno {
       throw new Error('Arquivo de retorno vazio');
     }
 
-    // Extrair dados do header
-    const headerLinha = linhas[0];
-    const dataRetorno = this.extrairData(headerLinha.substring(93, 101)); // Posições 94-101
-    const numeroRetorno = headerLinha.substring(142, 172).trim(); // Posições 143-172
+    // Validar que o arquivo tem pelo menos 4 linhas (header arquivo, header lote, trailer lote, trailer arquivo)
+    if (linhas.length < 4) {
+      throw new Error(
+        `Arquivo de retorno inválido: esperado no mínimo 4 linhas (header arquivo, header lote, trailer lote, trailer arquivo), mas encontrado ${linhas.length} linha(s)`,
+      );
+    }
+
+    // Validar que as linhas têm tamanho mínimo (240 caracteres para CNAB 240)
+    if (linhas[0].length < 240) {
+      throw new Error(
+        `Arquivo de retorno inválido: linha 1 (header arquivo) deve ter 240 caracteres, mas tem ${linhas[0].length}`,
+      );
+    }
+
+    // Processar Header do Arquivo (linha 0) - TODOS OS CAMPOS
+    const headerArquivo = this.processarHeaderArquivo(linhas[0]);
+    
+    // Validar que existe header de lote
+    if (linhas[1].length < 240) {
+      throw new Error(
+        `Arquivo de retorno inválido: linha 2 (header lote) deve ter 240 caracteres, mas tem ${linhas[1].length}`,
+      );
+    }
+    
+    // Processar Header de Lote (linha 1) - TODOS OS CAMPOS
+    const headerLote = this.processarHeaderLote(linhas[1]);
 
     const detalhes: DetalheProcessamento[] = [];
     let quantidadeBoletos = 0;
     let boletosLiquidados = 0;
     let boletosRejeitados = 0;
 
-    // Processar linhas (ignorar header, trailers)
-    for (let i = 1; i < linhas.length - 2; i++) {
+    // Processar linhas de detalhe (ignorar header arquivo, header lote, trailers)
+    // Estrutura: Header Arquivo (0), Header Lote (1), Segmentos T/U (2...), Trailer Lote (n-2), Trailer Arquivo (n-1)
+    let i = 2; // Começar após header arquivo e header lote
+    while (i < linhas.length - 2) { // Parar antes dos trailers
       const linha = linhas[i];
-      if (linha.length < 8) continue;
+      if (linha.length < 14) {
+        i++;
+        continue;
+      }
 
       const tipoRegistro = linha.charAt(7); // Posição 8
-      const codigoSegmento = linha.length > 13 ? linha.charAt(13) : ''; // Posição 14
+      const codigoSegmento = linha.charAt(13); // Posição 14
 
-      // Processar segmento T (confirmação/rejeição)
+      // Processar segmento T (retorno de títulos)
       if (tipoRegistro === '3' && codigoSegmento === 'T') {
-        quantidadeBoletos++;
-        const detalhe = this.processarSegmentoT(linha);
-        detalhes.push(detalhe);
+        const segmentoT = this.processarSegmentoT(linha);
+        
+        // Verificar se há segmento U na próxima linha
+        let segmentoU: SegmentoU | null = null;
+        if (i + 1 < linhas.length - 2) {
+          const proximaLinha = linhas[i + 1];
+          if (proximaLinha.length >= 14) {
+            const proximoTipoRegistro = proximaLinha.charAt(7);
+            const proximoCodigoSegmento = proximaLinha.charAt(13);
+            if (proximoTipoRegistro === '3' && proximoCodigoSegmento === 'U') {
+              segmentoU = this.processarSegmentoU(proximaLinha);
+              i++; // Avançar para pular o segmento U
+            }
+          }
+        }
 
+        // Criar detalhe combinando T e U
+        const detalhe = this.combinarDetalhes(segmentoT, segmentoU);
+        detalhes.push(detalhe);
+        quantidadeBoletos++;
+
+        // Contar por status
         if (detalhe.status === 'liquidado') {
           boletosLiquidados++;
         } else if (detalhe.status === 'rejeitado') {
           boletosRejeitados++;
         }
       }
+
+      i++;
     }
 
+    // Processar Trailer de Lote (penúltima linha) - TODOS OS CAMPOS
+    // Validar que a penúltima linha é realmente um trailer de lote (tipo 5)
+    const linhaTrailerLote = linhas[linhas.length - 2];
+    if (linhaTrailerLote.length < 8 || linhaTrailerLote.charAt(7) !== '5') {
+      throw new Error(
+        `Arquivo de retorno inválido: penúltima linha deveria ser Trailer de Lote (tipo 5), mas tipo de registro é '${linhaTrailerLote.charAt(7) || 'indefinido'}'`,
+      );
+    }
+    const trailerLote = this.processarTrailerLote(linhaTrailerLote);
+
+    // Processar Trailer de Arquivo (última linha) - TODOS OS CAMPOS
+    // Validar que a última linha é realmente um trailer de arquivo (tipo 9)
+    const linhaTrailerArquivo = linhas[linhas.length - 1];
+    if (linhaTrailerArquivo.length < 8 || linhaTrailerArquivo.charAt(7) !== '9') {
+      throw new Error(
+        `Arquivo de retorno inválido: última linha deveria ser Trailer de Arquivo (tipo 9), mas tipo de registro é '${linhaTrailerArquivo.charAt(7) || 'indefinido'}'`,
+      );
+    }
+    const trailerArquivo = this.processarTrailerArquivo(linhaTrailerArquivo);
+
     return {
-      numeroRetorno: numeroRetorno || `RET${Date.now()}`,
-      dataRetorno,
+      numeroRetorno: headerLote.numeroRemessaRetorno || headerArquivo.numeroSequencialArquivo || `RET${Date.now()}`,
+      dataRetorno: this.formatarData(headerArquivo.dataGeracao),
       quantidadeBoletos,
       boletosLiquidados,
       boletosRejeitados,
@@ -74,53 +153,246 @@ export class SicoobProcessadorRetorno implements BaseProcessadorRetorno {
   }
 
   /**
-   * Processa segmento T (confirmação/rejeição de pagamento)
+   * Processa Header do Arquivo de Retorno - TODOS OS CAMPOS
    */
-  private processarSegmentoT(linha: string): DetalheProcessamento {
-    // Posições do segmento T CNAB 240
-    const nossoNumero = linha.substring(37, 57).trim(); // Posições 38-57
-    const numeroDocumento = linha.substring(58, 73).trim(); // Posições 59-73
-    const codigoOcorrencia = linha.substring(15, 17).trim(); // Posições 16-17 (trim para remover espaços)
-    const dataOcorrencia = linha.substring(137, 145); // Posições 138-145 (DDMMAAAA)
-    const valorPago = linha.substring(77, 92); // Posições 78-92 (valor * 100)
-    const motivoRejeicao = linha.substring(213, 223).trim(); // Posições 214-223
-
-    // Determinar status baseado no código de ocorrência
-    let status: 'liquidado' | 'rejeitado' | 'baixado' = 'rejeitado';
-    let dataPagamento: string | undefined;
-    let valorPagoNumero: number | undefined;
-
-    // Códigos de ocorrência do Sicoob (exemplos - ajustar conforme documentação oficial)
-    // 06 = Liquidação normal
-    // 09 = Baixado
-    // 17 = Liquidado após baixa
-    // Outros = Rejeitado/Problema
-    if (['06', '17'].includes(codigoOcorrencia)) {
-      status = 'liquidado';
-      dataPagamento = this.formatarDataRetorno(dataOcorrencia);
-      valorPagoNumero = parseInt(valorPago) / 100;
-    } else if (codigoOcorrencia === '09') {
-      status = 'baixado';
-    } else {
-      status = 'rejeitado';
-    }
-
+  private processarHeaderArquivo(linha: string): HeaderArquivoRetorno {
     return {
-      nossoNumero,
-      numeroDocumento,
-      dataPagamento,
-      valorPago: valorPagoNumero,
-      status,
-      motivoRejeicao: motivoRejeicao || undefined,
-      codigoOcorrencia,
+      codigoBanco: linha.substring(0, 3), // Pos 1-3
+      loteServico: linha.substring(3, 7), // Pos 4-7
+      tipoRegistro: linha.charAt(7), // Pos 8
+      filler1: linha.substring(8, 17), // Pos 9-17
+      tipoInscricao: linha.charAt(17), // Pos 18
+      numeroInscricao: linha.substring(18, 32).trim(), // Pos 19-32
+      codigoConvenio: linha.substring(32, 52).trim(), // Pos 33-52
+      agencia: linha.substring(52, 57), // Pos 53-57
+      digitoAgencia: linha.charAt(57), // Pos 58
+      numeroConta: linha.substring(58, 70), // Pos 59-70
+      digitoConta: linha.charAt(70), // Pos 71
+      digitoAgenciaConta: linha.charAt(71), // Pos 72
+      nomeEmpresa: linha.substring(72, 102).trim(), // Pos 73-102
+      nomeBanco: linha.substring(102, 132).trim(), // Pos 103-132
+      filler2: linha.substring(132, 142), // Pos 133-142
+      codigoRemessaRetorno: linha.charAt(142), // Pos 143
+      dataGeracao: linha.substring(143, 151), // Pos 144-151 (DDMMAAAA)
+      horaGeracao: linha.substring(151, 157), // Pos 152-157 (HHMMSS)
+      numeroSequencialArquivo: linha.substring(157, 163).trim(), // Pos 158-163
+      versaoLayout: linha.substring(163, 166), // Pos 164-166
+      densidadeGravacao: linha.substring(166, 171), // Pos 167-171
+      reservadoBanco: linha.substring(171, 191).trim(), // Pos 172-191
+      reservadoEmpresa: linha.substring(191, 211).trim(), // Pos 192-211
+      filler3: linha.substring(211, 240), // Pos 212-240
     };
   }
 
   /**
-   * Extrai e formata data do formato DDMMAAAA para YYYY-MM-DD
+   * Processa Header de Lote de Retorno - TODOS OS CAMPOS
    */
-  private extrairData(dataStr: string): string {
-    if (dataStr.length !== 8) {
+  private processarHeaderLote(linha: string): HeaderLoteRetorno {
+    return {
+      codigoBanco: linha.substring(0, 3), // Pos 1-3
+      loteServico: linha.substring(3, 7), // Pos 4-7
+      tipoRegistro: linha.charAt(7), // Pos 8
+      tipoOperacao: linha.charAt(8), // Pos 9
+      tipoServico: linha.substring(9, 11), // Pos 10-11
+      filler1: linha.substring(11, 13), // Pos 12-13
+      versaoLayoutLote: linha.substring(13, 16), // Pos 14-16
+      filler2: linha.charAt(16), // Pos 17
+      tipoInscricao: linha.charAt(17), // Pos 18
+      numeroInscricao: linha.substring(18, 33).trim(), // Pos 19-33
+      codigoConvenio: linha.substring(33, 53).trim(), // Pos 34-53
+      agencia: linha.substring(53, 58), // Pos 54-58
+      digitoAgencia: linha.charAt(58), // Pos 59
+      numeroConta: linha.substring(59, 71), // Pos 60-71
+      digitoConta: linha.charAt(71), // Pos 72
+      digitoAgenciaConta: linha.charAt(72), // Pos 73
+      nomeEmpresa: linha.substring(73, 103).trim(), // Pos 74-103
+      mensagem1: linha.substring(103, 143).trim(), // Pos 104-143
+      mensagem2: linha.substring(143, 183).trim(), // Pos 144-183
+      numeroRemessaRetorno: linha.substring(183, 191).trim(), // Pos 184-191
+      dataGravacao: linha.substring(191, 199), // Pos 192-199 (DDMMAAAA)
+      dataCredito: linha.substring(199, 207), // Pos 200-207 (DDMMAAAA)
+      filler3: linha.substring(207, 240), // Pos 208-240
+    };
+  }
+
+  /**
+   * Processa segmento T (retorno de títulos)
+   */
+  private processarSegmentoT(linha: string): SegmentoT {
+    return {
+      codigoBanco: linha.substring(0, 3), // Pos 1-3
+      loteServico: linha.substring(3, 7), // Pos 4-7
+      tipoRegistro: linha.charAt(7), // Pos 8
+      numeroSequencialRegistro: linha.substring(8, 13), // Pos 9-13
+      codigoSegmento: linha.charAt(13), // Pos 14
+      filler1: linha.charAt(14), // Pos 15
+      codigoMovimentoRetorno: linha.substring(15, 17), // Pos 16-17
+      agencia: linha.substring(17, 22), // Pos 18-22
+      digitoAgencia: linha.charAt(22), // Pos 23
+      numeroConta: linha.substring(23, 35), // Pos 24-35
+      digitoConta: linha.charAt(35), // Pos 36
+      digitoAgenciaConta: linha.charAt(36), // Pos 37
+      nossoNumero: linha.substring(37, 57).trim(), // Pos 38-57
+      codigoCarteira: linha.charAt(57), // Pos 58
+      numeroDocumento: linha.substring(58, 73).trim(), // Pos 59-73
+      dataVencimento: linha.substring(73, 81), // Pos 74-81 (DDMMAAAA)
+      valorTitulo: linha.substring(81, 96), // Pos 82-96 (13 bytes com 2 decimais)
+      numeroBancoCobradorRecebedor: linha.substring(96, 99), // Pos 97-99
+      agenciaCobradora: linha.substring(99, 104), // Pos 100-104
+      digitoAgenciaCobradora: linha.charAt(104), // Pos 105
+      identificacaoTituloEmpresa: linha.substring(105, 130).trim(), // Pos 106-130
+      codigoMoeda: linha.substring(130, 132), // Pos 131-132
+      tipoInscricaoPagador: linha.charAt(132), // Pos 133
+      numeroInscricaoPagador: linha.substring(133, 148).trim(), // Pos 134-148
+      nomePagador: linha.substring(148, 188).trim(), // Pos 149-188
+      numeroContrato: linha.substring(188, 198).trim(), // Pos 189-198
+      valorTarifaCustas: linha.substring(198, 213), // Pos 199-213 (13 bytes com 2 decimais)
+      motivoOcorrencia: linha.substring(213, 223).trim(), // Pos 214-223
+      filler2: linha.substring(223, 240), // Pos 224-240
+    };
+  }
+
+  /**
+   * Processa segmento U (valores do retorno)
+   */
+  private processarSegmentoU(linha: string): SegmentoU {
+    return {
+      codigoBanco: linha.substring(0, 3), // Pos 1-3
+      loteServico: linha.substring(3, 7), // Pos 4-7
+      tipoRegistro: linha.charAt(7), // Pos 8
+      numeroSequencialRegistro: linha.substring(8, 13), // Pos 9-13
+      codigoSegmento: linha.charAt(13), // Pos 14
+      filler1: linha.charAt(14), // Pos 15
+      codigoMovimentoRetorno: linha.substring(15, 17), // Pos 16-17
+      valorJurosMultaEncargos: linha.substring(17, 32), // Pos 18-32 (13 bytes com 2 decimais)
+      valorDesconto: linha.substring(32, 47), // Pos 33-47 (13 bytes com 2 decimais)
+      valorAbatimento: linha.substring(47, 62), // Pos 48-62 (13 bytes com 2 decimais)
+      valorIOF: linha.substring(62, 77), // Pos 63-77 (13 bytes com 2 decimais)
+      valorPago: linha.substring(77, 92), // Pos 78-92 (13 bytes com 2 decimais)
+      valorLiquido: linha.substring(92, 107), // Pos 93-107 (13 bytes com 2 decimais)
+      outrasDespesas: linha.substring(107, 122), // Pos 108-122 (13 bytes com 2 decimais)
+      outrosCreditos: linha.substring(122, 137), // Pos 123-137 (13 bytes com 2 decimais)
+      dataOcorrencia: linha.substring(137, 145), // Pos 138-145 (DDMMAAAA)
+      dataCredito: linha.substring(145, 153), // Pos 146-153 (DDMMAAAA)
+      codigoOcorrenciaPagador: linha.substring(153, 157).trim(), // Pos 154-157
+      dataOcorrenciaPagador: linha.substring(157, 165), // Pos 158-165
+      valorOcorrenciaPagador: linha.substring(165, 180), // Pos 166-180 (13 bytes com 2 decimais)
+      complementoOcorrencia: linha.substring(180, 210).trim(), // Pos 181-210
+      codigoBancoCorrespondente: linha.substring(210, 213), // Pos 211-213
+      nossoNumeroBancoCorrespondente: linha.substring(213, 233).trim(), // Pos 214-233
+      filler2: linha.substring(233, 240), // Pos 234-240
+    };
+  }
+
+  /**
+   * Combina informações dos segmentos T e U em um único detalhe
+   */
+  private combinarDetalhes(segmentoT: SegmentoT, segmentoU: SegmentoU | null): DetalheProcessamento {
+    // Determinar status baseado no código de movimento retorno PRIMEIRO
+    // O status é determinado pelo Segmento T, não pelo Segmento U (que é opcional)
+    const codigoMovimento = segmentoT.codigoMovimentoRetorno;
+    let status: 'liquidado' | 'rejeitado' | 'baixado' | 'confirmado' | 'em_ser' = 'rejeitado';
+    
+    // Determinar status baseado no código de movimento retorno
+    // Códigos conforme layout oficial do Sicoob
+    switch (codigoMovimento) {
+      case '02': // Entrada Confirmada
+        status = 'confirmado';
+        break;
+      case '03': // Entrada Rejeitada
+        status = 'rejeitado';
+        break;
+      case '06': // Liquidação
+        status = 'liquidado';
+        break;
+      case '09': // Baixa
+        status = 'baixado';
+        break;
+      case '11': // Títulos em Carteira (Em Ser)
+        status = 'em_ser';
+        break;
+      case '17': // Liquidação Após Baixa ou Liquidação Título Não Registrado
+        status = 'liquidado';
+        break;
+      case '25': // Protestado e Baixado
+        status = 'baixado';
+        break;
+      default:
+        status = 'rejeitado';
+    }
+
+    // Processar valores do Segmento U se disponível
+    // NOTA: Segmento U é opcional - quando não presente, usamos valores do Segmento T como fallback
+    let dataPagamento: string | undefined;
+    let valorPago: number | undefined;
+    let valorLiquido: number | undefined;
+    let valorJurosMulta: number | undefined;
+    let valorDesconto: number | undefined;
+    let valorAbatimento: number | undefined;
+    let valorIOF: number | undefined;
+    let outrasDespesas: number | undefined;
+    let outrosCreditos: number | undefined;
+
+    if (segmentoU) {
+      valorPago = this.parseValor(segmentoU.valorPago);
+      valorLiquido = this.parseValor(segmentoU.valorLiquido);
+      valorJurosMulta = this.parseValor(segmentoU.valorJurosMultaEncargos);
+      valorDesconto = this.parseValor(segmentoU.valorDesconto);
+      valorAbatimento = this.parseValor(segmentoU.valorAbatimento);
+      valorIOF = this.parseValor(segmentoU.valorIOF);
+      outrasDespesas = this.parseValor(segmentoU.outrasDespesas);
+      outrosCreditos = this.parseValor(segmentoU.outrosCreditos);
+      dataPagamento = segmentoU.dataCredito !== '00000000' ? this.formatarData(segmentoU.dataCredito) : undefined;
+    } else {
+      // Quando não há Segmento U, usar valor do título como fallback para boletos liquidados
+      // Isso permite atualizar boletos mesmo sem informações detalhadas de pagamento
+      if (status === 'liquidado') {
+        // Para liquidação, usar valor do título como valor pago aproximado
+        const valorTitulo = this.parseValor(segmentoT.valorTitulo);
+        if (valorTitulo > 0) {
+          valorPago = valorTitulo;
+          valorLiquido = valorTitulo;
+        }
+      }
+    }
+
+    return {
+      nossoNumero: segmentoT.nossoNumero,
+      numeroDocumento: segmentoT.numeroDocumento,
+      dataPagamento,
+      valorPago,
+      valorLiquido,
+      valorJurosMulta,
+      valorDesconto,
+      valorAbatimento,
+      valorIOF,
+      outrasDespesas,
+      outrosCreditos,
+      status,
+      motivoRejeicao: segmentoT.motivoOcorrencia || undefined,
+      codigoOcorrencia: codigoMovimento,
+      dataVencimento: this.formatarData(segmentoT.dataVencimento),
+      valorTitulo: this.parseValor(segmentoT.valorTitulo),
+      nomePagador: segmentoT.nomePagador,
+      tipoInscricaoPagador: segmentoT.tipoInscricaoPagador,
+      numeroInscricaoPagador: segmentoT.numeroInscricaoPagador,
+      dataOcorrencia: segmentoU ? this.formatarData(segmentoU.dataOcorrencia) : undefined,
+    };
+  }
+
+  /**
+   * Converte valor monetário de string (centavos) para número
+   */
+  private parseValor(valorStr: string): number {
+    const valor = parseInt(valorStr.trim() || '0', 10);
+    return valor / 100; // Converter centavos para reais
+  }
+
+  /**
+   * Formata data de DDMMAAAA para YYYY-MM-DD
+   */
+  private formatarData(dataStr: string): string {
+    if (!dataStr || dataStr.length !== 8 || dataStr === '00000000') {
       return new Date().toISOString().split('T')[0];
     }
 
@@ -132,10 +404,41 @@ export class SicoobProcessadorRetorno implements BaseProcessadorRetorno {
   }
 
   /**
-   * Formata data de retorno
+   * Processa Trailer de Lote de Retorno - TODOS OS CAMPOS
    */
-  private formatarDataRetorno(dataStr: string): string {
-    return this.extrairData(dataStr);
+  private processarTrailerLote(linha: string): TrailerLoteRetorno {
+    return {
+      codigoBanco: linha.substring(0, 3), // Pos 1-3
+      loteServico: linha.substring(3, 7), // Pos 4-7
+      tipoRegistro: linha.charAt(7), // Pos 8
+      filler1: linha.substring(8, 17), // Pos 9-17
+      quantidadeRegistros: linha.substring(17, 23).trim(), // Pos 18-23
+      quantidadeTitulosCobrancaSimples: linha.substring(23, 29).trim(), // Pos 24-29
+      valorTotalTitulosCarteiraSimples: linha.substring(29, 46), // Pos 30-46 (15 bytes com 2 decimais)
+      quantidadeTitulosCobrancaVinculada: linha.substring(46, 52).trim(), // Pos 47-52
+      valorTotalTitulosCarteiraVinculada: linha.substring(52, 69), // Pos 53-69 (15 bytes com 2 decimais)
+      quantidadeTitulosCobrancaCaucionada: linha.substring(69, 75).trim(), // Pos 70-75
+      valorTotalTitulosCarteiraCaucionada: linha.substring(75, 92), // Pos 76-92 (15 bytes com 2 decimais)
+      quantidadeTitulosCobrancaDescontada: linha.substring(92, 98).trim(), // Pos 93-98
+      valorTotalTitulosCarteiraDescontada: linha.substring(98, 115), // Pos 99-115 (15 bytes com 2 decimais)
+      numeroAvisoLancamento: linha.substring(115, 123).trim(), // Pos 116-123
+      filler2: linha.substring(123, 240), // Pos 124-240
+    };
+  }
+
+  /**
+   * Processa Trailer de Arquivo de Retorno - TODOS OS CAMPOS
+   */
+  private processarTrailerArquivo(linha: string): TrailerArquivoRetorno {
+    return {
+      codigoBanco: linha.substring(0, 3), // Pos 1-3
+      loteServico: linha.substring(3, 7), // Pos 4-7
+      tipoRegistro: linha.charAt(7), // Pos 8
+      filler1: linha.substring(8, 17), // Pos 9-17
+      quantidadeLotes: linha.substring(17, 23).trim(), // Pos 18-23
+      quantidadeRegistros: linha.substring(23, 29).trim(), // Pos 24-29
+      quantidadeContasConcil: linha.substring(29, 35).trim(), // Pos 30-35
+      filler2: linha.substring(35, 240), // Pos 36-240
+    };
   }
 }
-

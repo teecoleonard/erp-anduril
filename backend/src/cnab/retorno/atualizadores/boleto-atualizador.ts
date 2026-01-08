@@ -44,12 +44,49 @@ export class BoletoAtualizador {
         }
 
         // Atualizar boleto baseado no status
-        if (detalhe.status === 'liquidado' && detalhe.dataPagamento && detalhe.valorPago) {
+        // NOTA: Segmento U é opcional - o status de liquidação é determinado pelo código de movimento retorno no Segmento T
+        // Portanto, não exigimos valorPago para atualizar boletos liquidados
+        if (detalhe.status === 'liquidado') {
+          // Atualizar com informações completas do pagamento
+          const observacoes = this.gerarObservacoesLiquidacao(detalhe);
+          
+          // Usar valor líquido se disponível, senão valor pago, senão valor do título como fallback
+          // NOTA: Usar ?? (nullish coalescing) ao invés de || para não tratar zero como falsy
+          const valorPago = detalhe.valorLiquido ?? detalhe.valorPago ?? detalhe.valorTitulo ?? null;
+          
           db.prepare(
             `UPDATE boletos 
-             SET status = ?, data_pagamento = ?, updated_at = CURRENT_TIMESTAMP 
+             SET status = ?, 
+                 data_pagamento = ?, 
+                 valor_pago = ?,
+                 observacoes = ?,
+                 updated_at = CURRENT_TIMESTAMP 
              WHERE id = ?`,
-          ).run('liquidado', detalhe.dataPagamento, boleto.id);
+          ).run(
+            'liquidado',
+            detalhe.dataPagamento ?? null, // dataPagamento pode ser undefined se não houver Segmento U
+            valorPago,
+            observacoes,
+            boleto.id,
+          );
+          atualizados++;
+        } else if (detalhe.status === 'confirmado') {
+          // Entrada confirmada - boleto aceito pelo banco
+          const observacoes = `Confirmado pelo banco (Código: ${detalhe.codigoOcorrencia})`;
+          db.prepare(
+            `UPDATE boletos 
+             SET observacoes = ?, updated_at = CURRENT_TIMESTAMP 
+             WHERE id = ?`,
+          ).run(observacoes, boleto.id);
+          atualizados++;
+        } else if (detalhe.status === 'em_ser') {
+          // Título em carteira (em ser)
+          const observacoes = `Título em carteira - Em ser (Código: ${detalhe.codigoOcorrencia})`;
+          db.prepare(
+            `UPDATE boletos 
+             SET observacoes = ?, updated_at = CURRENT_TIMESTAMP 
+             WHERE id = ?`,
+          ).run(observacoes, boleto.id);
           atualizados++;
         } else if (detalhe.status === 'rejeitado') {
           // Atualizar observações com motivo da rejeição
@@ -59,16 +96,21 @@ export class BoletoAtualizador {
 
           db.prepare(
             `UPDATE boletos 
-             SET observacoes = ?, updated_at = CURRENT_TIMESTAMP 
+             SET status = 'rejeitado',
+                 observacoes = ?, 
+                 updated_at = CURRENT_TIMESTAMP 
              WHERE id = ?`,
           ).run(observacoes, boleto.id);
           atualizados++;
         } else if (detalhe.status === 'baixado') {
+          const observacoes = `Baixado pelo banco (Código: ${detalhe.codigoOcorrencia})`;
           db.prepare(
             `UPDATE boletos 
-             SET status = 'cancelado', updated_at = CURRENT_TIMESTAMP 
+             SET status = 'cancelado', 
+                 observacoes = ?,
+                 updated_at = CURRENT_TIMESTAMP 
              WHERE id = ?`,
-          ).run(boleto.id);
+          ).run(observacoes, boleto.id);
           atualizados++;
         }
       } catch (error) {
@@ -82,6 +124,60 @@ export class BoletoAtualizador {
     }
 
     return { atualizados, naoEncontrados, erros };
+  }
+
+  /**
+   * Gera observações detalhadas para liquidação
+   */
+  private gerarObservacoesLiquidacao(detalhe: DetalheProcessamento): string {
+    const partes: string[] = [];
+    
+    if (detalhe.dataPagamento) {
+      partes.push(`Liquidado em ${detalhe.dataPagamento}`);
+    } else {
+      partes.push('Liquidado (data não informada)');
+    }
+    
+    // Usar valor líquido se disponível, senão valor pago, senão valor do título
+    // NOTA: Usar ?? (nullish coalescing) ao invés de || para não tratar zero como falsy
+    const valorPrincipal = detalhe.valorLiquido ?? detalhe.valorPago ?? detalhe.valorTitulo;
+    if (valorPrincipal !== null && valorPrincipal !== undefined) {
+      partes.push(`Valor: R$ ${valorPrincipal.toFixed(2)}`);
+    }
+    
+    if (detalhe.valorPago && detalhe.valorPago !== valorPrincipal) {
+      partes.push(`Valor Pago: R$ ${detalhe.valorPago.toFixed(2)}`);
+    }
+    
+    if (detalhe.valorLiquido && detalhe.valorLiquido !== valorPrincipal) {
+      partes.push(`Valor Líquido: R$ ${detalhe.valorLiquido.toFixed(2)}`);
+    }
+    
+    if (detalhe.valorJurosMulta && detalhe.valorJurosMulta > 0) {
+      partes.push(`Juros/Multa: R$ ${detalhe.valorJurosMulta.toFixed(2)}`);
+    }
+    
+    if (detalhe.valorDesconto && detalhe.valorDesconto > 0) {
+      partes.push(`Desconto: R$ ${detalhe.valorDesconto.toFixed(2)}`);
+    }
+    
+    if (detalhe.valorAbatimento && detalhe.valorAbatimento > 0) {
+      partes.push(`Abatimento: R$ ${detalhe.valorAbatimento.toFixed(2)}`);
+    }
+    
+    if (detalhe.outrasDespesas && detalhe.outrasDespesas > 0) {
+      partes.push(`Outras Despesas: R$ ${detalhe.outrasDespesas.toFixed(2)}`);
+    }
+    
+    if (detalhe.outrosCreditos && detalhe.outrosCreditos > 0) {
+      partes.push(`Outros Créditos: R$ ${detalhe.outrosCreditos.toFixed(2)}`);
+    }
+    
+    if (detalhe.codigoOcorrencia) {
+      partes.push(`(Código: ${detalhe.codigoOcorrencia})`);
+    }
+    
+    return partes.join(' | ');
   }
 }
 

@@ -1,7 +1,8 @@
 /**
- * Modelo de Trailer de Lote CNAB 240
+ * Modelo de Trailer de Lote CNAB 240 - Layout Sicoob
  * Registro tipo 5 - Trailer de Lote
  * Posições 1-240
+ * Conforme Layout do Arquivo de Remessa - CNAB240 (Sicoob)
  */
 export interface TrailerLote {
   // Posições 1-3: Código do banco
@@ -13,23 +14,41 @@ export interface TrailerLote {
   // Posições 8-8: Tipo de registro
   tipoRegistro: string; // '5'
 
-  // Posições 9-17: Filler (brancos)
+  // Posições 9-17: CNAB (brancos)
   filler1: string; // 9 espaços
 
   // Posições 18-23: Quantidade de registros no lote
-  quantidadeRegistrosLote: string; // 6 dígitos
+  quantidadeRegistrosLote: string; // 6 bytes
 
-  // Posições 24-41: Soma dos valores dos títulos
-  somaValoresTitulos: string; // 18 dígitos (valor * 100)
+  // Posições 24-29: Totalização da Cobrança Simples - Quantidade de Títulos em Cobrança
+  quantidadeTitulosCobrancaSimples: string; // 6 bytes
 
-  // Posições 42-59: Soma das quantidades de moedas
-  somaQuantidadesMoedas: string; // 18 dígitos
+  // Posições 30-46: Totalização da Cobrança Simples - Valor Total dos Títulos em Carteiras
+  valorTotalTitulosCarteiraSimples: string; // 15 bytes com 2 decimais
 
-  // Posições 60-65: Número de aviso de débito
-  numeroAvisoDebito: string; // 6 dígitos
+  // Posições 47-52: Totalização da Cobrança Vinculada - Quantidade de Títulos em Cobrança
+  quantidadeTitulosCobrancaVinculada: string; // 6 bytes
 
-  // Posições 66-240: Filler (brancos)
-  filler2: string; // 175 espaços
+  // Posições 53-69: Totalização da Cobrança Vinculada - Valor Total dos Títulos em Carteiras
+  valorTotalTitulosCarteiraVinculada: string; // 15 bytes com 2 decimais
+
+  // Posições 70-75: Totalização da Cobrança Caucionada - Quantidade de Títulos em Cobrança
+  quantidadeTitulosCobrancaCaucionada: string; // 6 bytes
+
+  // Posições 76-92: Totalização da Cobrança Caucionada - Valor Total dos Títulos em Carteiras
+  valorTotalTitulosCarteiraCaucionada: string; // 15 bytes com 2 decimais
+
+  // Posições 93-98: Totalização da Cobrança Descontada - Quantidade de Títulos em Cobrança
+  quantidadeTitulosCobrancaDescontada: string; // 6 bytes
+
+  // Posições 99-115: Totalização da Cobrança Descontada - Valor Total dos Títulos em Carteiras
+  valorTotalTitulosCarteiraDescontada: string; // 15 bytes com 2 decimais
+
+  // Posições 116-123: Número do Aviso de Lançamento
+  numeroAvisoLancamento: string; // 8 bytes - Preencher com espaços em branco
+
+  // Posições 124-240: CNAB (brancos)
+  filler2: string; // 117 espaços
 }
 
 /**

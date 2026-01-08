@@ -47,10 +47,10 @@ export interface SegmentoP {
   codigoCarteira: string; // '1' = Simples
 
   // Posições 59-59: Forma de cadastramento do título
-  formaCadastramento: string; // '1' = Com cadastramento
+  formaCadastramento: string; // '0' conforme layout Sicoob
 
   // Posições 60-60: Tipo de documento
-  tipoDocumento: string; // '1' = Tradicional
+  tipoDocumento: string; // 1 byte - Preencher com espaço em branco conforme layout Sicoob
 
   // Posições 61-61: Identificação da emissão do boleto
   identificacaoEmissao: string; // '2' = Cliente emite
@@ -65,7 +65,7 @@ export interface SegmentoP {
   dataVencimento: string; // Formato DDMMAAAA
 
   // Posições 86-100: Valor nominal do título
-  valorTitulo: string; // 15 dígitos (valor * 100)
+  valorTitulo: string; // 13 bytes com 2 decimais (conforme layout Sicoob)
 
   // Posições 101-105: Agência encarregada da cobrança
   agenciaCobradora: string; // 5 dígitos (00000 se não houver)
@@ -89,7 +89,7 @@ export interface SegmentoP {
   dataJurosMora: string; // Formato DDMMAAAA
 
   // Posições 127-141: Valor do juros de mora por dia/taxa
-  valorJurosMora: string; // 15 dígitos
+  valorJurosMora: string; // 13 bytes com 2 decimais (conforme layout Sicoob)
 
   // Posições 142-142: Código do desconto 1
   codigoDesconto1: string; // '0' = Sem desconto
@@ -98,13 +98,13 @@ export interface SegmentoP {
   dataDesconto1: string; // Formato DDMMAAAA
 
   // Posições 151-165: Valor/percentual do desconto 1
-  valorDesconto1: string; // 15 dígitos
+  valorDesconto1: string; // 13 bytes com 2 decimais (conforme layout Sicoob)
 
   // Posições 166-180: Valor do IOF a ser recolhido
-  valorIOF: string; // 15 dígitos
+  valorIOF: string; // 13 bytes com 2 decimais (conforme layout Sicoob)
 
   // Posições 181-195: Valor do abatimento
-  valorAbatimento: string; // 15 dígitos
+  valorAbatimento: string; // 13 bytes com 2 decimais (conforme layout Sicoob)
 
   // Posições 196-220: Identificação do título na empresa
   identificacaoTituloEmpresa: string; // 25 caracteres
@@ -116,15 +116,15 @@ export interface SegmentoP {
   numeroDiasProtesto: string; // 2 dígitos
 
   // Posições 224-224: Código para baixa/devolução
-  codigoBaixaDevolucao: string; // '1' = Baixar
+  codigoBaixaDevolucao: string; // '0' conforme layout Sicoob
 
   // Posições 225-227: Número de dias para baixa/devolução
-  numeroDiasBaixaDevolucao: string; // 3 dígitos
+  numeroDiasBaixaDevolucao: string; // 3 bytes - Preencher com espaços em branco conforme layout Sicoob
 
   // Posições 228-229: Código da moeda
   codigoMoeda: string; // '09' = Real
 
-  // Posições 230-240: Número do contrato de operação de crédito
-  numeroContratoOperacao: string; // 11 caracteres
+  // Posições 230-239: Número do contrato de operação de crédito
+  numeroContratoOperacao: string; // 10 bytes conforme layout Sicoob
 }
 

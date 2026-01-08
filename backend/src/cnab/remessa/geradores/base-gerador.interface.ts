@@ -1,5 +1,5 @@
 import { Boleto } from '../../../boletos/boletos.service';
-import { HeaderArquivo, HeaderLote, SegmentoP, SegmentoQ, TrailerLote, TrailerArquivo } from '../../models';
+import { HeaderArquivo, HeaderLote, SegmentoP, SegmentoQ, SegmentoR, SegmentoS, TrailerLote, TrailerArquivo } from '../../models';
 
 /**
  * Interface base para geradores de remessa CNAB
@@ -58,13 +58,30 @@ export interface BaseGeradorRemessa {
   gerarSegmentoQ(boleto: Boleto, numeroSequencial: number): SegmentoQ;
 
   /**
+   * Gera segmento R (descontos e multas) CNAB 240
+   * @param boleto Dados do boleto
+   * @param numeroSequencial Número sequencial do registro no lote
+   * @returns Segmento R formatado
+   */
+  gerarSegmentoR(boleto: Boleto, numeroSequencial: number): SegmentoR;
+
+  /**
+   * Gera segmento S (mensagens) CNAB 240
+   * @param boleto Dados do boleto
+   * @param numeroSequencial Número sequencial do registro no lote
+   * @returns Segmento S formatado
+   */
+  gerarSegmentoS(boleto: Boleto, numeroSequencial: number): SegmentoS;
+
+  /**
    * Gera trailer do lote CNAB 240
    * @param numeroLote Número do lote
    * @param quantidadeRegistros Quantidade de registros no lote
    * @param somaValores Soma dos valores dos títulos
+   * @param quantidadeTitulos Quantidade de títulos no lote
    * @returns Trailer do lote formatado
    */
-  gerarTrailerLote(numeroLote: number, quantidadeRegistros: number, somaValores: number): TrailerLote;
+  gerarTrailerLote(numeroLote: number, quantidadeRegistros: number, somaValores: number, quantidadeTitulos: number): TrailerLote;
 
   /**
    * Gera trailer do arquivo CNAB 240
@@ -79,7 +96,7 @@ export interface BaseGeradorRemessa {
    * @param registro Objeto com os dados do registro
    * @returns String formatada com 240 caracteres
    */
-  formatarLinha(registro: HeaderArquivo | HeaderLote | SegmentoP | SegmentoQ | TrailerLote | TrailerArquivo): string;
+  formatarLinha(registro: HeaderArquivo | HeaderLote | SegmentoP | SegmentoQ | SegmentoR | SegmentoS | TrailerLote | TrailerArquivo): string;
 }
 
 /**

@@ -1,6 +1,7 @@
 /**
- * Modelo de Header de Lote CNAB 240
+ * Modelo de Header de Lote CNAB 240 - Layout Sicoob
  * Registro tipo 1 - Posições 1-240
+ * Conforme Layout do Arquivo de Remessa - CNAB240 (Sicoob)
  */
 export interface HeaderLote {
   // Posições 1-3: Código do banco
@@ -18,46 +19,58 @@ export interface HeaderLote {
   // Posições 10-11: Tipo de serviço
   tipoServico: string; // '01' = Cobrança
 
-  // Posições 12-13: Filler (brancos)
+  // Posições 12-13: CNAB (brancos)
   filler1: string; // 2 espaços
 
   // Posições 14-16: Versão do layout do lote
   versaoLayoutLote: string; // '040' para CNAB 240
 
-  // Posições 17-17: Filler (brancos)
+  // Posições 17-17: CNAB (brancos)
   filler2: string; // 1 espaço
 
   // Posições 18-18: Tipo de inscrição da empresa
   tipoInscricao: string; // '1' = CPF, '2' = CNPJ
 
-  // Posições 19-32: Número de inscrição da empresa
-  numeroInscricao: string; // CPF/CNPJ sem formatação
+  // Posições 19-33: Número de inscrição da empresa
+  numeroInscricao: string; // CPF/CNPJ sem formatação (15 bytes)
 
-  // Posições 33-52: Código de transmissão
-  codigoTransmissao: string; // 20 caracteres
+  // Posições 34-53: Código do Convênio no Banco
+  codigoConvenio: string; // 20 bytes - Preencher com espaços em branco
 
-  // Posições 53-57: Filler (brancos)
-  filler3: string; // 5 espaços
+  // Posições 54-58: Prefixo da Cooperativa (Agência)
+  agencia: string; // 5 bytes
 
-  // Posições 58-70: Nome da empresa
-  nomeEmpresa: string; // 13 caracteres
+  // Posições 59-59: Dígito Verificador do Prefixo
+  digitoAgencia: string; // 1 byte
 
-  // Posições 71-142: Mensagens (72 caracteres no total)
-  mensagem1: string; // 72 caracteres (campo único para mensagens conforme CNAB 240)
+  // Posições 60-71: Conta Corrente
+  contaCorrente: string; // 12 bytes
 
-  // Posições 143-172: Número remessa/retorno
-  numeroRemessaRetorno: string; // 30 caracteres
+  // Posições 72-72: Dígito Verificador da Conta
+  digitoConta: string; // 1 byte
 
-  // Posições 173-177: Data de gravação remessa/retorno (DDMM)
-  dataGravacao: string; // Formato DDMM (5 caracteres)
+  // Posições 73-73: Dígito Verificador da Ag/Conta
+  digitoAgenciaConta: string; // 1 byte - Preencher com espaços em branco
 
-  // Posições 178-183: Data de crédito (DDMMAA)
-  dataCredito: string; // Formato DDMMAA (opcional)
+  // Posições 74-103: Nome da Empresa
+  nomeEmpresa: string; // 30 bytes
 
-  // Posições 184-191: Filler (brancos)
-  filler4: string; // 8 espaços
+  // Posições 104-143: Mensagem 1
+  mensagem1: string; // 40 bytes - Texto para impressão nos boletos do lote
 
-  // Posições 192-240: Filler (brancos)
-  filler5: string; // 49 espaços
+  // Posições 144-183: Mensagem 2
+  mensagem2: string; // 40 bytes - Texto para impressão nos boletos do lote
+
+  // Posições 184-191: Número Remessa/Retorno
+  numeroRemessaRetorno: string; // 8 bytes - Número adotado para identificar sequência de envio
+
+  // Posições 192-199: Data de Gravação Remessa/Retorno
+  dataGravacao: string; // 8 bytes - Formato DDMMAAAA
+
+  // Posições 200-207: Data do Crédito
+  dataCredito: string; // 8 bytes - Formato DDMMAAAA - "00000000"
+
+  // Posições 208-240: CNAB (brancos)
+  filler3: string; // 33 espaços
 }
 

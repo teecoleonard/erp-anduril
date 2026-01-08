@@ -1,7 +1,8 @@
 /**
- * Modelo de Segmento Q CNAB 240
- * Registro tipo 3 - Segmento Q (Dados do Sacado)
+ * Modelo de Segmento Q CNAB 240 - Layout Sicoob
+ * Registro tipo 3 - Segmento Q (Dados do Pagador/Sacado)
  * Posições 1-240
+ * Conforme Layout do Arquivo de Remessa - CNAB240 (Sicoob)
  */
 export interface SegmentoQ {
   // Posições 1-3: Código do banco
@@ -19,58 +20,55 @@ export interface SegmentoQ {
   // Posições 14-14: Código de segmento
   codigoSegmento: string; // 'Q'
 
-  // Posições 15-15: Filler (brancos)
+  // Posições 15-15: CNAB (brancos)
   filler1: string; // 1 espaço
 
   // Posições 16-17: Código de movimento remessa
   codigoMovimentoRemessa: string; // '01' = Entrada de título
 
-  // Posições 18-18: Tipo de inscrição do sacado
+  // Posições 18-18: Tipo de inscrição do pagador
   tipoInscricaoSacado: string; // '1' = CPF, '2' = CNPJ
 
-  // Posições 19-32: Número de inscrição do sacado
-  numeroInscricaoSacado: string; // CPF/CNPJ sem formatação
+  // Posições 19-33: Número de inscrição do pagador
+  numeroInscricaoSacado: string; // CPF/CNPJ sem formatação (15 bytes)
 
-  // Posições 33-62: Nome do sacado
-  nomeSacado: string; // 30 caracteres
+  // Posições 34-73: Nome do pagador
+  nomeSacado: string; // 40 bytes
 
-  // Posições 63-67: Endereço do sacado
-  enderecoSacado: string; // 5 caracteres (logradouro)
+  // Posições 74-113: Endereço do pagador
+  enderecoSacado: string; // 40 bytes
 
-  // Posições 68-82: Complemento do endereço
-  complementoEndereco: string; // 15 caracteres
+  // Posições 114-128: Bairro do pagador
+  bairroSacado: string; // 15 bytes
 
-  // Posições 83-97: Bairro do sacado
-  bairroSacado: string; // 15 caracteres
-
-  // Posições 98-102: CEP do sacado
+  // Posições 129-133: CEP do pagador
   cepSacado: string; // 5 dígitos
 
-  // Posições 103-105: Sufixo do CEP
+  // Posições 134-136: Sufixo do CEP
   sufixoCep: string; // 3 dígitos
 
-  // Posições 106-120: Cidade do sacado
-  cidadeSacado: string; // 15 caracteres
+  // Posições 137-151: Cidade do pagador
+  cidadeSacado: string; // 15 bytes
 
-  // Posições 121-122: UF do sacado
-  ufSacado: string; // 2 caracteres
+  // Posições 152-153: UF do pagador
+  ufSacado: string; // 2 bytes
 
-  // Posições 123-132: Tipo de inscrição do sacador/avalista
-  tipoInscricaoSacador: string; // '0' = Não informado
+  // Posições 154-154: Tipo de inscrição do sacador/avalista
+  tipoInscricaoSacador: string; // '1' = CPF, '2' = CNPJ, '0' = Não informado
 
-  // Posições 133-147: Número de inscrição do sacador/avalista
-  numeroInscricaoSacador: string; // 15 caracteres
+  // Posições 155-169: Número de inscrição do sacador/avalista
+  numeroInscricaoSacador: string; // 15 bytes
 
-  // Posições 148-177: Nome do sacador/avalista
-  nomeSacador: string; // 30 caracteres
+  // Posições 170-209: Nome do sacador/avalista
+  nomeSacador: string; // 40 bytes
 
-  // Posições 178-182: Código BCDs correspondente
-  codigoBCDs: string; // 5 dígitos
+  // Posições 210-212: Código do Banco Correspondente na Compensação
+  codigoBancoCorrespondente: string; // 3 bytes - "000" ou "001" (BB) ou "237" (Bradesco)
 
-  // Posições 183-192: Identificador de carência
-  identificadorCarencia: string; // 10 caracteres
+  // Posições 213-232: Nosso Número no Banco Correspondente
+  nossoNumeroBancoCorrespondente: string; // 20 bytes - "000" alinhado à esquerda
 
-  // Posições 193-240: Filler (brancos)
-  filler2: string; // 48 espaços
+  // Posições 233-240: CNAB (brancos)
+  filler2: string; // 8 espaços
 }
 
