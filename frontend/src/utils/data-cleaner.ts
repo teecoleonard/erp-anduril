@@ -70,8 +70,13 @@ export function prepareFormData<T extends Record<string, any>>(
   // Remove máscaras dos campos especificados
   if (options?.removeMasksFrom) {
     for (const field of options.removeMasksFrom) {
-      if (field in cleaned && typeof cleaned[field as keyof T] === 'string') {
-        (cleaned as any)[field] = removeMasks(cleaned[field as keyof T] as string);
+      if (field in cleaned) {
+        const value = cleaned[field as keyof T];
+        // Converte para string se necessário (pode vir como número do banco)
+        if (value !== null && value !== undefined) {
+          const stringValue = String(value);
+          (cleaned as any)[field] = removeMasks(stringValue);
+        }
       }
     }
   }

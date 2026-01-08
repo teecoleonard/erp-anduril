@@ -12,7 +12,9 @@ export interface Terreno {
   id: number;
   codigo: string;
   descricao?: string;
-  metros: number;
+  lote?: string;
+  quadra?: string;
+  area?: number;
   valor_bruto: number;
   valor_nominal: number;
   valor_entrada?: number;
@@ -56,15 +58,17 @@ export class TerrenosService {
     const result = db
       .prepare(
         `INSERT INTO terrenos (
-          codigo, descricao, metros, valor_bruto, valor_nominal, 
+          codigo, descricao, lote, quadra, area, valor_bruto, valor_nominal, 
           valor_entrada, quantidade_parcelas, correcao, 
           condicoes_pagamento, status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         createTerrenoDto.codigo,
         createTerrenoDto.descricao ?? null,
-        createTerrenoDto.metros,
+        createTerrenoDto.lote ?? null,
+        createTerrenoDto.quadra ?? null,
+        createTerrenoDto.area ?? null,
         createTerrenoDto.valor_bruto,
         createTerrenoDto.valor_nominal,
         createTerrenoDto.valor_entrada ?? null,
@@ -149,9 +153,17 @@ export class TerrenosService {
       fields.push('descricao = ?');
       values.push(updateTerrenoDto.descricao ?? null);
     }
-    if (updateTerrenoDto.metros !== undefined) {
-      fields.push('metros = ?');
-      values.push(updateTerrenoDto.metros);
+    if (updateTerrenoDto.lote !== undefined) {
+      fields.push('lote = ?');
+      values.push(updateTerrenoDto.lote ?? null);
+    }
+    if (updateTerrenoDto.quadra !== undefined) {
+      fields.push('quadra = ?');
+      values.push(updateTerrenoDto.quadra ?? null);
+    }
+    if (updateTerrenoDto.area !== undefined) {
+      fields.push('area = ?');
+      values.push(updateTerrenoDto.area ?? null);
     }
     if (updateTerrenoDto.valor_bruto !== undefined) {
       fields.push('valor_bruto = ?');

@@ -21,9 +21,18 @@ export class CreateTerrenoDto {
   @IsString()
   descricao?: string;
 
-  @IsNumber({}, { message: 'Metros é obrigatório e deve ser um número' })
-  @Min(0, { message: 'Metros deve ser maior ou igual a zero' })
-  metros!: number;
+  @IsOptional()
+  @IsString()
+  lote?: string;
+
+  @IsOptional()
+  @IsString()
+  quadra?: string;
+
+  @IsOptional()
+  @IsNumber({}, { message: 'Área deve ser um número' })
+  @Min(0, { message: 'Área deve ser maior ou igual a zero' })
+  area?: number;
 
   @IsNumber({}, { message: 'Valor bruto é obrigatório e deve ser um número' })
   @Min(0, { message: 'Valor bruto deve ser maior ou igual a zero' })
