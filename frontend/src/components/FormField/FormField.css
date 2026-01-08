@@ -9,11 +9,19 @@
   font-weight: 500;
   color: #2c3e50;
   font-size: 0.9rem;
+  display: block;
+  margin-bottom: 0.25rem;
 }
 
-.required {
+.form-label-text {
+  display: inline;
+  white-space: nowrap;
+}
+
+.form-label .required {
   color: #e74c3c;
   margin-left: 0.25rem;
+  display: inline;
 }
 
 .form-error {

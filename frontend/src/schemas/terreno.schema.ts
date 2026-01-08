@@ -3,7 +3,9 @@ import { z } from 'zod';
 export const terrenoSchema = z.object({
   codigo: z.string().min(1, 'Código é obrigatório'),
   descricao: z.string().optional(),
-  metros: z.number().min(0.01, 'Metros deve ser maior que zero'),
+  lote: z.string().optional(),
+  quadra: z.string().optional(),
+  area: z.number().min(0, 'Área deve ser maior ou igual a zero').optional(),
   valor_bruto: z.number().min(0, 'Valor bruto deve ser maior ou igual a zero'),
   valor_nominal: z.number().min(0, 'Valor nominal deve ser maior ou igual a zero'),
   valor_entrada: z.number().min(0, 'Valor entrada deve ser maior ou igual a zero').optional(),
@@ -14,4 +16,3 @@ export const terrenoSchema = z.object({
 });
 
 export type TerrenoFormData = z.infer<typeof terrenoSchema>;
-

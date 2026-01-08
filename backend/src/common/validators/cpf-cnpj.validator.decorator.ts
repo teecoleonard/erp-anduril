@@ -67,6 +67,16 @@ export function IsCPFouCNPJ(validationOptions?: ValidationOptions) {
           return validarCPFouCNPJ(value);
         },
         defaultMessage(args: ValidationArguments) {
+          // Detectar se é CPF ou CNPJ para mensagem específica
+          const value = args.value as string;
+          if (typeof value === 'string') {
+            const documentoLimpo = value.replace(/\D/g, '');
+            if (documentoLimpo.length === 11) {
+              return 'CPF inválido. Verifique os dígitos verificadores.';
+            } else if (documentoLimpo.length === 14) {
+              return 'CNPJ inválido. Verifique os dígitos verificadores.';
+            }
+          }
           return 'CPF ou CNPJ inválido. Verifique os dígitos verificadores.';
         },
       },

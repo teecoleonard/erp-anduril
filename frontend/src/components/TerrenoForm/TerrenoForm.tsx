@@ -23,7 +23,9 @@ export const TerrenoForm = ({ terreno, onSubmit, onCancel, isLoading }: TerrenoF
       ? {
           codigo: terreno.codigo,
           descricao: terreno.descricao || '',
-          metros: terreno.metros,
+          lote: terreno.lote || '',
+          quadra: terreno.quadra || '',
+          area: terreno.area,
           valor_bruto: terreno.valor_bruto,
           valor_nominal: terreno.valor_nominal,
           valor_entrada: terreno.valor_entrada,
@@ -52,13 +54,28 @@ export const TerrenoForm = ({ terreno, onSubmit, onCancel, isLoading }: TerrenoF
       </FormField>
 
       <div className="form-row">
-        <FormField label="Metros (m²)" error={errors.metros?.message} required>
+        <FormField label="Lote" error={errors.lote?.message}>
+          <input
+            type="text"
+            {...register('lote')}
+          />
+        </FormField>
+
+        <FormField label="Quadra" error={errors.quadra?.message}>
+          <input
+            type="text"
+            {...register('quadra')}
+          />
+        </FormField>
+      </div>
+
+      <div className="form-row">
+        <FormField label="Área (m²)" error={errors.area?.message}>
           <input
             type="number"
             step="0.01"
-            min="0.01"
-            {...register('metros', { valueAsNumber: true })}
-            className={errors.metros ? 'error' : ''}
+            min="0"
+            {...register('area', { valueAsNumber: true })}
           />
         </FormField>
 

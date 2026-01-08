@@ -13,8 +13,10 @@ export const FormField = ({ label, error, required, children, hint }: FormFieldP
   return (
     <div className="form-field">
       <label className="form-label">
-        {label}
-        {required && <span className="required">*</span>}
+        <span className="form-label-text">
+          {label}
+          {required && <span className="required">*</span>}
+        </span>
       </label>
       {children}
       {error && <span className="form-error">{error}</span>}

@@ -34,9 +34,9 @@ export const Clientes = () => {
   const { paginatedItems, currentPage, totalPages, goToPage, totalItems, itemsPerPage } =
     usePagination(filteredClientes, 10);
 
-  const editingCliente = editingId
-    ? (useFindOne(editingId).data as CadastroContratual | undefined)
-    : null;
+  const editingClienteQuery = useFindOne(editingId ?? 0);
+  const editingCliente = editingId ? (editingClienteQuery.data as CadastroContratual | undefined) : undefined;
+  const isLoadingEditing = editingClienteQuery.isLoading ?? false;
 
   const handleCreate = async (data: CadastroContratualFormData) => {
     try {
@@ -223,13 +223,19 @@ export const Clientes = () => {
         title="Editar Cliente"
         size="large"
       >
-        {editingCliente && (
+        {isLoadingEditing ? (
+          <div style={{ padding: '2rem', textAlign: 'center' }}>Carregando dados do cliente...</div>
+        ) : editingCliente ? (
           <ClienteForm
             cliente={editingCliente}
             onSubmit={handleUpdate}
             onCancel={() => setEditingId(null)}
             isLoading={updateMutation.isPending}
           />
+        ) : (
+          <div style={{ padding: '2rem', textAlign: 'center' }}>
+            Erro ao carregar dados do cliente. Tente novamente.
+          </div>
         )}
       </Modal>
 
