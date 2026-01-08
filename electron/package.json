@@ -10,10 +10,12 @@
     "dev:wait": "cross-env NODE_ENV=development tsc && wait-on http://localhost:3000 http://localhost:5173 && electron .",
     "build": "tsc",
     "build:prod": "cross-env NODE_ENV=production tsc",
-    "package": "electron-builder",
-    "package:win": "electron-builder --win",
-    "package:mac": "electron-builder --mac",
-    "package:linux": "electron-builder --linux"
+    "prepare:backend-deps": "node prepare-backend-deps.js",
+    "package": "npm run prepare:backend-deps && npx electron-builder",
+    "package:win": "npm run prepare:backend-deps && npx electron-builder --win",
+    "package:mac": "npm run prepare:backend-deps && npx electron-builder --mac",
+    "package:linux": "npm run prepare:backend-deps && npx electron-builder --linux",
+    "clean:cache": "node -e \"const fs = require('fs'); const path = require('path'); const os = require('os'); const cacheDir = process.platform === 'win32' ? path.join(os.homedir(), 'AppData', 'Local', 'electron-builder', 'Cache') : path.join(os.homedir(), '.cache', 'electron-builder'); try { fs.rmSync(cacheDir, { recursive: true, force: true }); console.log('Cache limpo com sucesso'); } catch (e) { console.log('Cache não encontrado ou já limpo'); }\""
   },
   "devDependencies": {
     "@types/node": "^20.10.0",
@@ -34,11 +36,23 @@
     "files": [
       "dist/**/*",
       "!dist/**/*.map",
-      "../backend/dist/**/*",
-      "!../backend/dist/**/*.map",
-      "../frontend/dist/**/*",
-      "!../frontend/dist/**/*.map",
+      {
+        "from": "../frontend/dist",
+        "to": "frontend/dist",
+        "filter": ["**/*", "!**/*.map"]
+      },
       "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../backend/dist",
+        "to": "backend/dist",
+        "filter": ["**/*", "!**/*.map"]
+      },
+      {
+        "from": "../backend/node_modules",
+        "to": "backend/node_modules"
+      }
     ],
     "win": {
       "target": [
@@ -48,7 +62,9 @@
         }
       ],
       "icon": "build/icon.ico",
-      "artifactName": "${productName}-${version}-${arch}.${ext}"
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
+      "signAndEditExecutable": false,
+      "signDlls": false
     },
     "nsis": {
       "oneClick": false,

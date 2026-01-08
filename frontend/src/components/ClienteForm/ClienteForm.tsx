@@ -1,9 +1,11 @@
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useState } from 'react';
 import { FormField } from '../FormField/FormField';
 import { MaskedInput } from '../MaskedInput/MaskedInput';
 import { cadastroContratualSchema, CadastroContratualFormData } from '../../schemas/cadastro-contratual.schema';
 import { CadastroContratual } from '../../types';
+import { cepService } from '../../services/cep.service';
 import './ClienteForm.css';
 
 interface ClienteFormProps {
@@ -14,10 +16,14 @@ interface ClienteFormProps {
 }
 
 export const ClienteForm = ({ cliente, onSubmit, onCancel, isLoading }: ClienteFormProps) => {
+  const [isBuscandoCEP, setIsBuscandoCEP] = useState(false);
+  
   const {
     register,
     handleSubmit,
     control,
+    setValue,
+    watch,
     formState: { errors },
   } = useForm<CadastroContratualFormData>({
     resolver: zodResolver(cadastroContratualSchema),
@@ -41,9 +47,59 @@ export const ClienteForm = ({ cliente, onSubmit, onCancel, isLoading }: ClienteF
           cep: cliente.cep || '',
           email: cliente.email || '',
           telefone: cliente.telefone || '',
+          // Dados do cônjuge
+          nome_do_conjuge: cliente.nome_do_conjuge || '',
+          data_do_casamento: cliente.data_do_casamento || '',
+          regime_de_bens: cliente.regime_de_bens || '',
+          livro_do_casamento: cliente.livro_do_casamento || '',
+          folhas: cliente.folhas || '',
+          termo_matricula: cliente.termo_matricula || '',
+          cartorio_do_casamento: cliente.cartorio_do_casamento || '',
+          regime_diferente_de_comunhao_parcial: cliente.regime_diferente_de_comunhao_parcial || '',
+          escritura_de_pacto_antenupcial: cliente.escritura_de_pacto_antenupcial || '',
+          dados_de_registro_do_pacto: cliente.dados_de_registro_do_pacto || '',
+          uniao_estavel: cliente.uniao_estavel || '',
+          dados_da_escritura_publica_de_uniao_estavel: cliente.dados_da_escritura_publica_de_uniao_estavel || '',
+          cpf_do_conjuge_companheiro: cliente.cpf_do_conjuge_companheiro || '',
+          rg_do_conjuge_companheiro: cliente.rg_do_conjuge_companheiro || '',
+          orgao_emissor_do_conjuge_companheiro: cliente.orgao_emissor_do_conjuge_companheiro || '',
+          profissao_do_conjuge_companheiro: cliente.profissao_do_conjuge_companheiro || '',
+          data_de_nascimento_do_conjuge_companheiro: cliente.data_de_nascimento_do_conjuge_companheiro || '',
+          naturalidade_do_conjuge_companheiro: cliente.naturalidade_do_conjuge_companheiro || '',
+          email_do_conjuge_companheiro: cliente.email_do_conjuge_companheiro || '',
+          telefone_do_conjuge_companheiro: cliente.telefone_do_conjuge_companheiro || '',
         }
       : undefined,
   });
+
+  const cepValue = watch('cep');
+  const estadoCivil = watch('estado_civil');
+  const mostrarCamposConjuge = estadoCivil === 'casado' || estadoCivil === 'uniao_estavel';
+
+  const handleBuscarCEP = async () => {
+    if (!cepValue || cepValue.replace(/\D/g, '').length !== 8) {
+      return;
+    }
+
+    setIsBuscandoCEP(true);
+    try {
+      const endereco = await cepService.buscarPorCEP(cepValue);
+      
+      if (endereco) {
+        setValue('endereco_completo', endereco.logradouro || '');
+        setValue('bairro', endereco.bairro || '');
+        setValue('cidade', endereco.localidade || '');
+        setValue('uf', endereco.uf || '');
+      } else {
+        alert('CEP não encontrado. Por favor, preencha o endereço manualmente.');
+      }
+    } catch (error) {
+      console.error('Erro ao buscar CEP:', error);
+      alert('Erro ao buscar CEP. Por favor, preencha o endereço manualmente.');
+    } finally {
+      setIsBuscandoCEP(false);
+    }
+  };
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="cliente-form">
@@ -132,17 +188,40 @@ export const ClienteForm = ({ cliente, onSubmit, onCancel, isLoading }: ClienteF
           </FormField>
 
           <FormField label="CEP" error={errors.cep?.message}>
-            <Controller
-              name="cep"
-              control={control}
-              render={({ field }) => (
-                <MaskedInput
-                  mask="cep"
-                  {...field}
-                  placeholder="00000-000"
-                />
-              )}
-            />
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <Controller
+                name="cep"
+                control={control}
+                render={({ field }) => (
+                  <MaskedInput
+                    mask="cep"
+                    {...field}
+                    placeholder="00000-000"
+                    onBlur={() => {
+                      field.onBlur();
+                      handleBuscarCEP();
+                    }}
+                    style={{ flex: 1 }}
+                  />
+                )}
+              />
+              <button
+                type="button"
+                onClick={handleBuscarCEP}
+                disabled={isBuscandoCEP || !cepValue || cepValue.replace(/\D/g, '').length !== 8}
+                style={{
+                  padding: '8px 16px',
+                  backgroundColor: '#007bff',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: '4px',
+                  cursor: isBuscandoCEP || !cepValue || cepValue.replace(/\D/g, '').length !== 8 ? 'not-allowed' : 'pointer',
+                  opacity: isBuscandoCEP || !cepValue || cepValue.replace(/\D/g, '').length !== 8 ? 0.6 : 1,
+                }}
+              >
+                {isBuscandoCEP ? 'Buscando...' : 'Buscar'}
+              </button>
+            </div>
           </FormField>
         </div>
       </div>
@@ -169,6 +248,99 @@ export const ClienteForm = ({ cliente, onSubmit, onCancel, isLoading }: ClienteF
           </FormField>
         </div>
       </div>
+
+      {mostrarCamposConjuge && (
+        <div className="form-section">
+          <h3>Dados do Cônjuge/Companheiro</h3>
+          <FormField 
+            label="Nome do Cônjuge/Companheiro" 
+            error={errors.nome_do_conjuge?.message}
+            required
+          >
+            <input type="text" {...register('nome_do_conjuge')} />
+          </FormField>
+
+          <div className="form-row">
+            <FormField label="CPF do Cônjuge" error={errors.cpf_do_conjuge_companheiro?.message}>
+              <Controller
+                name="cpf_do_conjuge_companheiro"
+                control={control}
+                render={({ field }) => (
+                  <MaskedInput
+                    mask="cpf"
+                    {...field}
+                    placeholder="000.000.000-00"
+                  />
+                )}
+              />
+            </FormField>
+
+            <FormField label="RG do Cônjuge" error={errors.rg_do_conjuge_companheiro?.message}>
+              <input type="text" {...register('rg_do_conjuge_companheiro')} />
+            </FormField>
+          </div>
+
+          <div className="form-row">
+            <FormField label="Data de Nascimento do Cônjuge" error={errors.data_de_nascimento_do_conjuge_companheiro?.message}>
+              <input type="date" {...register('data_de_nascimento_do_conjuge_companheiro')} />
+            </FormField>
+
+            <FormField label="Profissão do Cônjuge" error={errors.profissao_do_conjuge_companheiro?.message}>
+              <input type="text" {...register('profissao_do_conjuge_companheiro')} />
+            </FormField>
+          </div>
+
+          <div className="form-row">
+            <FormField label="Email do Cônjuge" error={errors.email_do_conjuge_companheiro?.message}>
+              <input type="email" {...register('email_do_conjuge_companheiro')} />
+            </FormField>
+
+            <FormField label="Telefone do Cônjuge" error={errors.telefone_do_conjuge_companheiro?.message}>
+              <Controller
+                name="telefone_do_conjuge_companheiro"
+                control={control}
+                render={({ field }) => (
+                  <MaskedInput
+                    mask="phone"
+                    {...field}
+                    placeholder="(00) 00000-0000"
+                  />
+                )}
+              />
+            </FormField>
+          </div>
+
+          {estadoCivil === 'casado' && (
+            <>
+              <div className="form-row">
+                <FormField label="Data do Casamento" error={errors.data_do_casamento?.message}>
+                  <input type="date" {...register('data_do_casamento')} />
+                </FormField>
+
+                <FormField label="Regime de Bens" error={errors.regime_de_bens?.message}>
+                  <input type="text" {...register('regime_de_bens')} placeholder="Ex: Comunhão Parcial" />
+                </FormField>
+              </div>
+
+              <div className="form-row">
+                <FormField label="Cartório do Casamento" error={errors.cartorio_do_casamento?.message}>
+                  <input type="text" {...register('cartorio_do_casamento')} />
+                </FormField>
+
+                <FormField label="Livro" error={errors.livro_do_casamento?.message}>
+                  <input type="text" {...register('livro_do_casamento')} />
+                </FormField>
+              </div>
+            </>
+          )}
+
+          {estadoCivil === 'uniao_estavel' && (
+            <FormField label="Dados da Escritura Pública de União Estável" error={errors.dados_da_escritura_publica_de_uniao_estavel?.message}>
+              <textarea {...register('dados_da_escritura_publica_de_uniao_estavel')} rows={3} />
+            </FormField>
+          )}
+        </div>
+      )}
 
       <div className="form-actions">
         <button type="button" className="btn-secondary" onClick={onCancel} disabled={isLoading}>

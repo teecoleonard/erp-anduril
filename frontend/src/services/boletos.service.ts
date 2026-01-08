@@ -16,5 +16,15 @@ export const boletosService = {
     const response = await api.get<Boleto[]>(`/boletos/contrato/${contratoId}`);
     return response.data;
   },
+
+  update: async (id: number, data: Partial<Boleto>): Promise<Boleto> => {
+    const response = await api.patch<Boleto>(`/boletos/${id}`, data);
+    return response.data;
+  },
+
+  gerarCodigoBarras: async (id: number): Promise<Boleto> => {
+    const response = await api.post<Boleto>(`/boletos/${id}/gerar-codigo-barras`);
+    return response.data;
+  },
 };
 

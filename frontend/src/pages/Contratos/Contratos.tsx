@@ -5,6 +5,7 @@ import { useTerrenos } from '../../hooks/useTerrenos';
 import { useSearch } from '../../hooks/useSearch';
 import { usePagination } from '../../hooks/usePagination';
 import { formatCurrency, formatDate } from '../../utils/formatters';
+import { prepareFormData } from '../../utils/data-cleaner';
 import { Modal } from '../../components/Modal/Modal';
 import { ConfirmModal } from '../../components/ConfirmModal/ConfirmModal';
 import { ContratoForm } from '../../components/ContratoForm/ContratoForm';
@@ -44,14 +45,50 @@ export const Contratos = () => {
     : null;
 
   const handleCreate = async (data: ContratoFormData) => {
-    await createMutation.mutateAsync(data);
-    setIsCreateModalOpen(false);
+    try {
+      // Limpa os dados antes de enviar (remove strings vazias, undefined, etc.)
+      const cleanedData = prepareFormData(data) as any;
+      
+      await createMutation.mutateAsync(cleanedData);
+      setIsCreateModalOpen(false);
+    } catch (error: any) {
+      let errorMessage = 'Erro ao criar contrato. Verifique os dados e tente novamente.';
+      if (error?.response?.data?.message) {
+        if (Array.isArray(error.response.data.message)) {
+          errorMessage = error.response.data.message.join(', ');
+        } else {
+          errorMessage = error.response.data.message;
+        }
+      } else if (error?.message) {
+        errorMessage = error.message;
+      }
+      alert(errorMessage);
+      console.error('Erro ao criar contrato:', error);
+    }
   };
 
   const handleUpdate = async (data: ContratoFormData) => {
     if (editingId) {
-      await updateMutation.mutateAsync({ id: editingId, data });
-      setEditingId(null);
+      try {
+        // Limpa os dados antes de enviar
+        const cleanedData = prepareFormData(data) as any;
+        
+        await updateMutation.mutateAsync({ id: editingId, data: cleanedData });
+        setEditingId(null);
+      } catch (error: any) {
+        let errorMessage = 'Erro ao atualizar contrato. Verifique os dados e tente novamente.';
+        if (error?.response?.data?.message) {
+          if (Array.isArray(error.response.data.message)) {
+            errorMessage = error.response.data.message.join(', ');
+          } else {
+            errorMessage = error.response.data.message;
+          }
+        } else if (error?.message) {
+          errorMessage = error.message;
+        }
+        alert(errorMessage);
+        console.error('Erro ao atualizar contrato:', error);
+      }
     }
   };
 
