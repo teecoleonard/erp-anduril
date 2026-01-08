@@ -142,14 +142,18 @@ describe('CadastroContratualService', () => {
       expect(result.created_at).toBeDefined();
     });
 
-    it('deve lançar BadRequestException para CPF/CNPJ inválido', async () => {
+    it('deve lançar BadRequestException para CPF inválido quando chamado diretamente', async () => {
       const createDto = {
         nome_completo: 'João Silva',
         cpf_cnpj: '12345678900', // CPF inválido (dígitos verificadores incorretos)
       };
 
+      // Nota: Este teste chama o serviço diretamente, bypassando o ValidationPipe.
+      // Em uso normal da API, o ValidationPipe validaria o DTO usando @IsCPFouCNPJ()
+      // e lançaria BadRequestException ANTES de chamar o serviço. A validação no serviço
+      // é mantida como segurança adicional para casos onde o serviço é chamado diretamente.
       await expect(service.create(createDto)).rejects.toThrow(BadRequestException);
-      await expect(service.create(createDto)).rejects.toThrow('CPF/CNPJ inválido');
+      await expect(service.create(createDto)).rejects.toThrow('CPF inválido');
     });
 
     it('deve lançar ConflictException para CPF/CNPJ duplicado', async () => {

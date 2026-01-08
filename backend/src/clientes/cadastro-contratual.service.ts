@@ -76,9 +76,19 @@ export class CadastroContratualService {
   async create(createDto: CreateCadastroContratualDto): Promise<CadastroContratual> {
     const db = this.databaseService.getDb();
 
-    // Validar CPF/CNPJ
+    // Nota: A validação de CPF/CNPJ é feita pelo ValidationPipe através do decorator @IsCPFouCNPJ()
+    // no DTO. O ValidationPipe sempre valida antes de chamar o serviço e lança BadRequestException
+    // automaticamente se a validação falhar. Em uso normal da API, CPF/CNPJ inválido nunca chegará
+    // aqui. A validação abaixo é mantida apenas como segurança adicional caso o serviço seja
+    // chamado diretamente (bypassando o ValidationPipe), mas em produção isso não deve acontecer.
     if (!validarCPFouCNPJ(createDto.cpf_cnpj)) {
-      throw new BadRequestException('CPF/CNPJ inválido. Verifique os dígitos verificadores.');
+      const documentoLimpo = createDto.cpf_cnpj.replace(/\D/g, '');
+      const mensagemErro = documentoLimpo.length === 11
+        ? 'CPF inválido. Verifique os dígitos verificadores.'
+        : documentoLimpo.length === 14
+        ? 'CNPJ inválido. Verifique os dígitos verificadores.'
+        : 'CPF ou CNPJ inválido. Verifique os dígitos verificadores.';
+      throw new BadRequestException(mensagemErro);
     }
 
     // Validar CPF/CNPJ duplicado
@@ -297,9 +307,20 @@ export class CadastroContratualService {
     const db = this.databaseService.getDb();
 
     // Se CPF/CNPJ está sendo atualizado, validar
+    // Nota: A validação de CPF/CNPJ é feita pelo ValidationPipe através do decorator @IsCPFouCNPJ()
+    // no DTO. O ValidationPipe sempre valida antes de chamar o serviço e lança BadRequestException
+    // automaticamente se a validação falhar. Em uso normal da API, CPF/CNPJ inválido nunca chegará
+    // aqui. A validação abaixo é mantida apenas como segurança adicional caso o serviço seja
+    // chamado diretamente (bypassing o ValidationPipe), mas em produção isso não deve acontecer.
     if (updateDto.cpf_cnpj) {
       if (!validarCPFouCNPJ(updateDto.cpf_cnpj)) {
-        throw new BadRequestException('CPF/CNPJ inválido. Verifique os dígitos verificadores.');
+        const documentoLimpo = updateDto.cpf_cnpj.replace(/\D/g, '');
+        const mensagemErro = documentoLimpo.length === 11
+          ? 'CPF inválido. Verifique os dígitos verificadores.'
+          : documentoLimpo.length === 14
+          ? 'CNPJ inválido. Verifique os dígitos verificadores.'
+          : 'CPF ou CNPJ inválido. Verifique os dígitos verificadores.';
+        throw new BadRequestException(mensagemErro);
       }
 
       // Validar CPF/CNPJ duplicado

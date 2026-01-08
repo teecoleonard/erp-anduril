@@ -10,51 +10,101 @@ export class ExportacaoService {
     private readonly boletosService: BoletosService,
   ) {}
 
+  /**
+   * Calcula a largura das colunas baseada no conteúdo real
+   * @param worksheet - Planilha do XLSX
+   * @param dados - Array de objetos com os dados
+   * @param minWidth - Largura mínima (padrão: 10)
+   * @param maxWidth - Largura máxima (padrão: 50)
+   */
+  private calcularLarguraColunas(
+    worksheet: XLSX.WorkSheet,
+    dados: any[],
+    minWidth: number = 10,
+    maxWidth: number = 50,
+  ): void {
+    if (!dados || dados.length === 0) return;
+
+    const colunas = Object.keys(dados[0]);
+    const larguras: { wch: number }[] = [];
+
+    colunas.forEach((coluna, index) => {
+      // Largura do cabeçalho (nome da coluna)
+      let largura = coluna.length;
+
+      // Verificar largura do conteúdo em todas as linhas
+      dados.forEach((linha) => {
+        const valor = linha[coluna];
+        if (valor !== null && valor !== undefined) {
+          const valorStr = String(valor);
+          largura = Math.max(largura, valorStr.length);
+        }
+      });
+
+      // Aplicar minWidth e maxWidth
+      largura = Math.min(maxWidth, Math.max(minWidth, largura));
+      larguras.push({ wch: largura });
+    });
+
+    worksheet['!cols'] = larguras;
+  }
+
   async exportarClientes(): Promise<Buffer> {
     const db = this.databaseService.getDb();
     const clientes = db
       .prepare('SELECT * FROM cadastro_contratual ORDER BY nome_completo ASC')
       .all() as any[];
 
+    // Usar os dados diretamente com os nomes das colunas do banco
     const dados = clientes.map((cliente) => ({
-      'ID': cliente.id,
-      'Nome Completo': cliente.nome_completo,
-      'CPF/CNPJ': cliente.cpf_cnpj,
-      'Email': cliente.email || '',
-      'Telefone': cliente.telefone || '',
-      'Endereço': cliente.endereco_completo || '',
-      'Bairro': cliente.bairro || '',
-      'Cidade': cliente.cidade || '',
-      'UF': cliente.uf || '',
-      'CEP': cliente.cep || '',
-      'Estado Civil': cliente.estado_civil || '',
-      'Profissão': cliente.profissao || '',
-      'Data de Nascimento': cliente.data_de_nascimento || '',
-      'Criado em': cliente.created_at || '',
-      'Atualizado em': cliente.updated_at || '',
+      id: cliente.id,
+      nome_completo: cliente.nome_completo,
+      nacionalidade: cliente.nacionalidade || null,
+      estado_civil: cliente.estado_civil || null,
+      profissao: cliente.profissao || null,
+      data_de_nascimento: cliente.data_de_nascimento || null,
+      naturalidade: cliente.naturalidade || null,
+      nome_do_pai: cliente.nome_do_pai || null,
+      nome_da_mae: cliente.nome_da_mae || null,
+      rg: cliente.rg || null,
+      orgao_emissor: cliente.orgao_emissor || null,
+      cpf_cnpj: cliente.cpf_cnpj,
+      endereco_completo: cliente.endereco_completo || null,
+      bairro: cliente.bairro || null,
+      cidade: cliente.cidade || null,
+      uf: cliente.uf || null,
+      cep: cliente.cep || null,
+      email: cliente.email || null,
+      telefone: cliente.telefone || null,
+      nome_do_conjuge: cliente.nome_do_conjuge || null,
+      data_do_casamento: cliente.data_do_casamento || null,
+      regime_de_bens: cliente.regime_de_bens || null,
+      livro_do_casamento: cliente.livro_do_casamento || null,
+      folhas: cliente.folhas || null,
+      termo_matricula: cliente.termo_matricula || null,
+      cartorio_do_casamento: cliente.cartorio_do_casamento || null,
+      regime_diferente_de_comunhao_parcial: cliente.regime_diferente_de_comunhao_parcial || null,
+      escritura_de_pacto_antenupcial: cliente.escritura_de_pacto_antenupcial || null,
+      dados_de_registro_do_pacto: cliente.dados_de_registro_do_pacto || null,
+      uniao_estavel: cliente.uniao_estavel || null,
+      dados_da_escritura_publica_de_uniao_estavel: cliente.dados_da_escritura_publica_de_uniao_estavel || null,
+      cpf_do_conjuge_companheiro: cliente.cpf_do_conjuge_companheiro || null,
+      rg_do_conjuge_companheiro: cliente.rg_do_conjuge_companheiro || null,
+      orgao_emissor_do_conjuge_companheiro: cliente.orgao_emissor_do_conjuge_companheiro || null,
+      profissao_do_conjuge_companheiro: cliente.profissao_do_conjuge_companheiro || null,
+      data_de_nascimento_do_conjuge_companheiro: cliente.data_de_nascimento_do_conjuge_companheiro || null,
+      naturalidade_do_conjuge_companheiro: cliente.naturalidade_do_conjuge_companheiro || null,
+      email_do_conjuge_companheiro: cliente.email_do_conjuge_companheiro || null,
+      telefone_do_conjuge_companheiro: cliente.telefone_do_conjuge_companheiro || null,
+      created_at: cliente.created_at || null,
+      updated_at: cliente.updated_at || null,
     }));
 
     const workbook = XLSX.utils.book_new();
     const worksheet = XLSX.utils.json_to_sheet(dados);
     
-    // Ajustar largura das colunas
-    worksheet['!cols'] = [
-      { wch: 5 },  // ID
-      { wch: 30 }, // Nome Completo
-      { wch: 18 }, // CPF/CNPJ
-      { wch: 30 }, // Email
-      { wch: 15 }, // Telefone
-      { wch: 40 }, // Endereço
-      { wch: 20 }, // Bairro
-      { wch: 20 }, // Cidade
-      { wch: 3 },  // UF
-      { wch: 10 }, // CEP
-      { wch: 15 }, // Estado Civil
-      { wch: 20 }, // Profissão
-      { wch: 15 }, // Data de Nascimento
-      { wch: 20 }, // Criado em
-      { wch: 20 }, // Atualizado em
-    ];
+    // Ajustar largura das colunas automaticamente baseado no conteúdo
+    this.calcularLarguraColunas(worksheet, dados);
 
     XLSX.utils.book_append_sheet(workbook, worksheet, 'Clientes');
     return XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
@@ -66,40 +116,30 @@ export class ExportacaoService {
       .prepare('SELECT * FROM terrenos ORDER BY codigo ASC')
       .all() as any[];
 
+    // Usar os dados diretamente com os nomes das colunas do banco
     const dados = terrenos.map((terreno) => ({
-      'ID': terreno.id,
-      'Código': terreno.codigo,
-      'Descrição': terreno.descricao || '',
-      'Metros (m²)': terreno.metros,
-      'Valor Bruto': terreno.valor_bruto,
-      'Valor Nominal': terreno.valor_nominal,
-      'Valor Entrada': terreno.valor_entrada || 0,
-      'Quantidade de Parcelas': terreno.quantidade_parcelas || 0,
-      'Correção (%)': terreno.correcao || 0,
-      'Condições de Pagamento': terreno.condicoes_pagamento || '',
-      'Status': terreno.status,
-      'Criado em': terreno.created_at || '',
-      'Atualizado em': terreno.updated_at || '',
+      id: terreno.id,
+      codigo: terreno.codigo,
+      descricao: terreno.descricao || null,
+      lote: terreno.lote || null,
+      quadra: terreno.quadra || null,
+      area: terreno.area ?? null,
+      valor_bruto: terreno.valor_bruto,
+      valor_nominal: terreno.valor_nominal,
+      valor_entrada: terreno.valor_entrada ?? null,
+      quantidade_parcelas: terreno.quantidade_parcelas ?? null,
+      correcao: terreno.correcao ?? null,
+      condicoes_pagamento: terreno.condicoes_pagamento || null,
+      status: terreno.status,
+      created_at: terreno.created_at || null,
+      updated_at: terreno.updated_at || null,
     }));
 
     const workbook = XLSX.utils.book_new();
     const worksheet = XLSX.utils.json_to_sheet(dados);
     
-    worksheet['!cols'] = [
-      { wch: 5 },  // ID
-      { wch: 15 }, // Código
-      { wch: 40 }, // Descrição
-      { wch: 12 }, // Metros
-      { wch: 15 }, // Valor Bruto
-      { wch: 15 }, // Valor Nominal
-      { wch: 15 }, // Valor Entrada
-      { wch: 20 }, // Quantidade de Parcelas
-      { wch: 12 }, // Correção
-      { wch: 30 }, // Condições
-      { wch: 12 }, // Status
-      { wch: 20 }, // Criado em
-      { wch: 20 }, // Atualizado em
-    ];
+    // Ajustar largura das colunas automaticamente baseado no conteúdo
+    this.calcularLarguraColunas(worksheet, dados);
 
     XLSX.utils.book_append_sheet(workbook, worksheet, 'Terrenos');
     return XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
@@ -119,54 +159,37 @@ export class ExportacaoService {
       `)
       .all() as any[];
 
+    // Usar os dados diretamente com os nomes das colunas do banco
     const dados = contratos.map((contrato) => ({
-      'ID': contrato.id,
-      'Número do Contrato': contrato.numero_contrato,
-      'Cliente': contrato.cliente_nome || '',
-      'CPF/CNPJ': contrato.cpf_cnpj || '',
-      'Data Minuta': contrato.data_minuta || '',
-      'Valor Total': contrato.valor_total,
-      'Valor Entrada': contrato.valor_entrada || 0,
-      'Saldo Financiado': contrato.saldo_financiado,
-      'Saldo Devedor': contrato.saldo_devedor,
-      'Valor da Parcela': contrato.valor_parcela,
-      'Quantidade de Parcelas': contrato.quantidade_parcelas,
-      'Prazo Nominal': contrato.prazo_nominal,
-      'Prazo': contrato.prazo,
-      'Taxa (%)': contrato.taxa || 0,
-      'Corretor': contrato.corretor || '',
-      'Vencimento': contrato.vencimento || '',
-      'Primeira Parcela': contrato.primeira_parcela || contrato.valor_parcela,
-      'Status': contrato.status,
-      'Criado em': contrato.created_at || '',
-      'Atualizado em': contrato.updated_at || '',
+      id: contrato.id,
+      cliente_id: contrato.cliente_id,
+      terreno_id: contrato.terreno_id,
+      cliente_nome: contrato.cliente_nome || null,
+      cpf_cnpj: contrato.cpf_cnpj || null,
+      numero_contrato: contrato.numero_contrato,
+      data_minuta: contrato.data_minuta || null,
+      valor_total: contrato.valor_total,
+      valor_entrada: contrato.valor_entrada ?? null,
+      saldo_financiado: contrato.saldo_financiado,
+      valor_parcela: contrato.valor_parcela,
+      corretor: contrato.corretor || null,
+      taxa: contrato.taxa ?? null,
+      prazo: contrato.prazo,
+      prazo_nominal: contrato.prazo_nominal,
+      vencimento: contrato.vencimento || null,
+      primeira_parcela: contrato.primeira_parcela ?? null,
+      saldo_devedor: contrato.saldo_devedor,
+      quantidade_parcelas: contrato.quantidade_parcelas,
+      status: contrato.status,
+      created_at: contrato.created_at || null,
+      updated_at: contrato.updated_at || null,
     }));
 
     const workbook = XLSX.utils.book_new();
     const worksheet = XLSX.utils.json_to_sheet(dados);
     
-    worksheet['!cols'] = [
-      { wch: 5 },  // ID
-      { wch: 20 }, // Número
-      { wch: 30 }, // Cliente
-      { wch: 18 }, // CPF/CNPJ
-      { wch: 12 }, // Data Minuta
-      { wch: 15 }, // Valor Total
-      { wch: 15 }, // Valor Entrada
-      { wch: 15 }, // Saldo Financiado
-      { wch: 15 }, // Saldo Devedor
-      { wch: 15 }, // Valor Parcela
-      { wch: 20 }, // Qtd Parcelas
-      { wch: 12 }, // Prazo Nominal
-      { wch: 8 },  // Prazo
-      { wch: 10 }, // Taxa
-      { wch: 20 }, // Corretor
-      { wch: 12 }, // Vencimento
-      { wch: 15 }, // Primeira Parcela
-      { wch: 12 }, // Status
-      { wch: 20 }, // Criado em
-      { wch: 20 }, // Atualizado em
-    ];
+    // Ajustar largura das colunas automaticamente baseado no conteúdo
+    this.calcularLarguraColunas(worksheet, dados);
 
     XLSX.utils.book_append_sheet(workbook, worksheet, 'Contratos');
     return XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
@@ -175,40 +198,31 @@ export class ExportacaoService {
   async exportarBoletos(filtros?: any): Promise<Buffer> {
     const boletos = await this.boletosService.findAll(filtros);
 
+    // Usar os dados diretamente com os nomes das colunas do banco
     const dados = boletos.map((boleto) => ({
-      'ID': boleto.id,
-      'Número do Boleto': boleto.numero_boleto,
-      'Nosso Número': boleto.nosso_numero || '',
-      'Parcela': boleto.parcela,
-      'Valor da Parcela': boleto.valor_parcela,
-      'Data de Vencimento': boleto.data_vencimento,
-      'Data de Pagamento': boleto.data_pagamento || '',
-      'Status': boleto.status,
-      'Código de Barras': boleto.codigo_barras || '',
-      'Linha Digitável': boleto.linha_digitavel || '',
-      'Observações': boleto.observacoes || '',
-      'Criado em': boleto.created_at,
-      'Atualizado em': boleto.updated_at,
+      id: boleto.id,
+      contrato_id: boleto.contrato_id,
+      cliente_id: boleto.cliente_id,
+      cadastro_simplificado_id: boleto.cadastro_simplificado_id ?? null,
+      numero_boleto: boleto.numero_boleto,
+      nosso_numero: boleto.nosso_numero || null,
+      parcela: boleto.parcela,
+      valor_parcela: boleto.valor_parcela,
+      data_vencimento: boleto.data_vencimento,
+      data_pagamento: boleto.data_pagamento || null,
+      status: boleto.status,
+      codigo_barras: boleto.codigo_barras || null,
+      linha_digitavel: boleto.linha_digitavel || null,
+      observacoes: boleto.observacoes || null,
+      created_at: boleto.created_at || null,
+      updated_at: boleto.updated_at || null,
     }));
 
     const workbook = XLSX.utils.book_new();
     const worksheet = XLSX.utils.json_to_sheet(dados);
     
-    worksheet['!cols'] = [
-      { wch: 5 },  // ID
-      { wch: 20 }, // Número do Boleto
-      { wch: 18 }, // Nosso Número
-      { wch: 8 },  // Parcela
-      { wch: 15 }, // Valor
-      { wch: 15 }, // Vencimento
-      { wch: 15 }, // Pagamento
-      { wch: 12 }, // Status
-      { wch: 50 }, // Código de Barras
-      { wch: 50 }, // Linha Digitável
-      { wch: 30 }, // Observações
-      { wch: 20 }, // Criado em
-      { wch: 20 }, // Atualizado em
-    ];
+    // Ajustar largura das colunas automaticamente baseado no conteúdo
+    this.calcularLarguraColunas(worksheet, dados);
 
     XLSX.utils.book_append_sheet(workbook, worksheet, 'Boletos');
     return XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
@@ -218,72 +232,144 @@ export class ExportacaoService {
     const db = this.databaseService.getDb();
     const workbook = XLSX.utils.book_new();
 
-    // Clientes
+    // Clientes - usar nomes das colunas do banco (incluindo todos os campos do cônjuge)
     const clientes = db
       .prepare('SELECT * FROM cadastro_contratual ORDER BY nome_completo ASC')
       .all() as any[];
     const clientesData = clientes.map((c) => ({
-      'ID': c.id,
-      'Nome Completo': c.nome_completo,
-      'CPF/CNPJ': c.cpf_cnpj,
-      'Email': c.email || '',
-      'Telefone': c.telefone || '',
-      'Cidade': c.cidade || '',
-      'UF': c.uf || '',
+      id: c.id,
+      nome_completo: c.nome_completo,
+      nacionalidade: c.nacionalidade || null,
+      estado_civil: c.estado_civil || null,
+      profissao: c.profissao || null,
+      data_de_nascimento: c.data_de_nascimento || null,
+      naturalidade: c.naturalidade || null,
+      nome_do_pai: c.nome_do_pai || null,
+      nome_da_mae: c.nome_da_mae || null,
+      rg: c.rg || null,
+      orgao_emissor: c.orgao_emissor || null,
+      cpf_cnpj: c.cpf_cnpj,
+      endereco_completo: c.endereco_completo || null,
+      bairro: c.bairro || null,
+      cidade: c.cidade || null,
+      uf: c.uf || null,
+      cep: c.cep || null,
+      email: c.email || null,
+      telefone: c.telefone || null,
+      nome_do_conjuge: c.nome_do_conjuge || null,
+      data_do_casamento: c.data_do_casamento || null,
+      regime_de_bens: c.regime_de_bens || null,
+      livro_do_casamento: c.livro_do_casamento || null,
+      folhas: c.folhas || null,
+      termo_matricula: c.termo_matricula || null,
+      cartorio_do_casamento: c.cartorio_do_casamento || null,
+      regime_diferente_de_comunhao_parcial: c.regime_diferente_de_comunhao_parcial || null,
+      escritura_de_pacto_antenupcial: c.escritura_de_pacto_antenupcial || null,
+      dados_de_registro_do_pacto: c.dados_de_registro_do_pacto || null,
+      uniao_estavel: c.uniao_estavel || null,
+      dados_da_escritura_publica_de_uniao_estavel: c.dados_da_escritura_publica_de_uniao_estavel || null,
+      cpf_do_conjuge_companheiro: c.cpf_do_conjuge_companheiro || null,
+      rg_do_conjuge_companheiro: c.rg_do_conjuge_companheiro || null,
+      orgao_emissor_do_conjuge_companheiro: c.orgao_emissor_do_conjuge_companheiro || null,
+      profissao_do_conjuge_companheiro: c.profissao_do_conjuge_companheiro || null,
+      data_de_nascimento_do_conjuge_companheiro: c.data_de_nascimento_do_conjuge_companheiro || null,
+      naturalidade_do_conjuge_companheiro: c.naturalidade_do_conjuge_companheiro || null,
+      email_do_conjuge_companheiro: c.email_do_conjuge_companheiro || null,
+      telefone_do_conjuge_companheiro: c.telefone_do_conjuge_companheiro || null,
+      created_at: c.created_at || null,
+      updated_at: c.updated_at || null,
     }));
     const clientesSheet = XLSX.utils.json_to_sheet(clientesData);
+    this.calcularLarguraColunas(clientesSheet, clientesData);
     XLSX.utils.book_append_sheet(workbook, clientesSheet, 'Clientes');
 
-    // Terrenos
+    // Terrenos - usar nomes das colunas do banco
     const terrenos = db
       .prepare('SELECT * FROM terrenos ORDER BY codigo ASC')
       .all() as any[];
     const terrenosData = terrenos.map((t) => ({
-      'ID': t.id,
-      'Código': t.codigo,
-      'Metros (m²)': t.metros,
-      'Valor Bruto': t.valor_bruto,
-      'Valor Nominal': t.valor_nominal,
-      'Status': t.status,
+      id: t.id,
+      codigo: t.codigo,
+      descricao: t.descricao || null,
+      lote: t.lote || null,
+      quadra: t.quadra || null,
+      area: t.area ?? null,
+      valor_bruto: t.valor_bruto,
+      valor_nominal: t.valor_nominal,
+      valor_entrada: t.valor_entrada ?? null,
+      quantidade_parcelas: t.quantidade_parcelas ?? null,
+      correcao: t.correcao ?? null,
+      condicoes_pagamento: t.condicoes_pagamento || null,
+      status: t.status,
+      created_at: t.created_at || null,
+      updated_at: t.updated_at || null,
     }));
     const terrenosSheet = XLSX.utils.json_to_sheet(terrenosData);
+    this.calcularLarguraColunas(terrenosSheet, terrenosData);
     XLSX.utils.book_append_sheet(workbook, terrenosSheet, 'Terrenos');
 
-    // Contratos
+    // Contratos - usar nomes das colunas do banco (com JOIN para obter dados do cliente)
     const contratos = db
       .prepare(`
         SELECT 
           c.*,
-          cc.nome_completo as cliente_nome
+          cc.nome_completo as cliente_nome,
+          cc.cpf_cnpj
         FROM contratos c
         INNER JOIN cadastro_contratual cc ON c.cliente_id = cc.id
         ORDER BY c.numero_contrato ASC
       `)
       .all() as any[];
     const contratosData = contratos.map((c) => ({
-      'ID': c.id,
-      'Número': c.numero_contrato,
-      'Cliente': c.cliente_nome || '',
-      'Valor Total': c.valor_total,
-      'Saldo Devedor': c.saldo_devedor,
-      'Parcelas': c.quantidade_parcelas,
-      'Status': c.status,
+      id: c.id,
+      cliente_id: c.cliente_id,
+      terreno_id: c.terreno_id,
+      cliente_nome: c.cliente_nome || null,
+      cpf_cnpj: c.cpf_cnpj || null,
+      numero_contrato: c.numero_contrato,
+      data_minuta: c.data_minuta || null,
+      valor_total: c.valor_total,
+      valor_entrada: c.valor_entrada ?? null,
+      saldo_financiado: c.saldo_financiado,
+      valor_parcela: c.valor_parcela,
+      corretor: c.corretor || null,
+      taxa: c.taxa ?? null,
+      prazo: c.prazo,
+      prazo_nominal: c.prazo_nominal,
+      vencimento: c.vencimento || null,
+      primeira_parcela: c.primeira_parcela ?? null,
+      saldo_devedor: c.saldo_devedor,
+      quantidade_parcelas: c.quantidade_parcelas,
+      status: c.status,
+      created_at: c.created_at || null,
+      updated_at: c.updated_at || null,
     }));
     const contratosSheet = XLSX.utils.json_to_sheet(contratosData);
+    this.calcularLarguraColunas(contratosSheet, contratosData);
     XLSX.utils.book_append_sheet(workbook, contratosSheet, 'Contratos');
 
-    // Boletos
+    // Boletos - usar nomes das colunas do banco
     const boletos = await this.boletosService.findAll();
     const boletosData = boletos.map((b) => ({
-      'ID': b.id,
-      'Número': b.numero_boleto,
-      'Parcela': b.parcela,
-      'Valor': b.valor_parcela,
-      'Vencimento': b.data_vencimento,
-      'Pagamento': b.data_pagamento || '',
-      'Status': b.status,
+      id: b.id,
+      contrato_id: b.contrato_id,
+      cliente_id: b.cliente_id,
+      cadastro_simplificado_id: b.cadastro_simplificado_id ?? null,
+      numero_boleto: b.numero_boleto,
+      nosso_numero: b.nosso_numero || null,
+      parcela: b.parcela,
+      valor_parcela: b.valor_parcela,
+      data_vencimento: b.data_vencimento,
+      data_pagamento: b.data_pagamento || null,
+      status: b.status,
+      codigo_barras: b.codigo_barras || null,
+      linha_digitavel: b.linha_digitavel || null,
+      observacoes: b.observacoes || null,
+      created_at: b.created_at || null,
+      updated_at: b.updated_at || null,
     }));
     const boletosSheet = XLSX.utils.json_to_sheet(boletosData);
+    this.calcularLarguraColunas(boletosSheet, boletosData);
     XLSX.utils.book_append_sheet(workbook, boletosSheet, 'Boletos');
 
     return XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });

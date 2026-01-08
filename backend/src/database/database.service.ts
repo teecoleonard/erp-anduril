@@ -124,7 +124,9 @@ export class DatabaseService implements OnModuleInit {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         codigo TEXT UNIQUE NOT NULL,
         descricao TEXT,
-        metros REAL NOT NULL,
+        lote TEXT,
+        quadra TEXT,
+        area REAL,
         valor_bruto REAL NOT NULL,
         valor_nominal REAL NOT NULL,
         valor_entrada REAL,
@@ -136,6 +138,36 @@ export class DatabaseService implements OnModuleInit {
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
       );
     `);
+
+    // Migração: Adicionar novas colunas se não existirem e remover metros se existir
+    try {
+      // Verificar se a coluna metros existe
+      const tableInfo = this.db.prepare("PRAGMA table_info(terrenos)").all() as any[];
+      const hasMetros = tableInfo.some((col) => col.name === 'metros');
+      const hasLote = tableInfo.some((col) => col.name === 'lote');
+      const hasQuadra = tableInfo.some((col) => col.name === 'quadra');
+      const hasArea = tableInfo.some((col) => col.name === 'area');
+
+      // Adicionar novas colunas se não existirem
+      if (!hasLote) {
+        this.db.exec(`ALTER TABLE terrenos ADD COLUMN lote TEXT;`);
+      }
+      if (!hasQuadra) {
+        this.db.exec(`ALTER TABLE terrenos ADD COLUMN quadra TEXT;`);
+      }
+      if (!hasArea) {
+        this.db.exec(`ALTER TABLE terrenos ADD COLUMN area REAL;`);
+        // Se metros existir, copiar valores para area
+        if (hasMetros) {
+          this.db.exec(`UPDATE terrenos SET area = metros WHERE area IS NULL;`);
+        }
+      }
+
+      // Remover coluna metros se existir (SQLite não suporta DROP COLUMN diretamente)
+      // A coluna será ignorada nas queries futuras
+    } catch (error) {
+      // Ignorar erros de migração (colunas já existem)
+    }
 
     // ============================================
     // TABELA: CONTRATOS

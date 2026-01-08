@@ -48,7 +48,9 @@ export interface Terreno {
   id: number;
   codigo: string;
   descricao?: string;
-  metros: number;
+  lote?: string;
+  quadra?: string;
+  area?: number;
   valor_bruto: number;
   valor_nominal: number;
   valor_entrada?: number;
@@ -131,7 +133,9 @@ export interface UpdateCadastroContratualDto extends Partial<CreateCadastroContr
 export interface CreateTerrenoDto {
   codigo: string;
   descricao?: string;
-  metros: number;
+  lote?: string;
+  quadra?: string;
+  area?: number;
   valor_bruto: number;
   valor_nominal: number;
   valor_entrada?: number;

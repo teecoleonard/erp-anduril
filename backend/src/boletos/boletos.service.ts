@@ -12,6 +12,7 @@ export interface Boleto {
   id: number;
   contrato_id: number;
   cliente_id: number;
+  cadastro_simplificado_id?: number;
   numero_boleto: string;
   nosso_numero?: string;
   parcela: number;

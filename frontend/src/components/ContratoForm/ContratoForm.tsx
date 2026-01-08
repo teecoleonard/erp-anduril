@@ -1,5 +1,6 @@
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useEffect } from 'react';
 import { FormField } from '../FormField/FormField';
 import { contratoSchema, ContratoFormData } from '../../schemas/contrato.schema';
 import { Contrato, CadastroContratual, Terreno } from '../../types';
@@ -26,6 +27,7 @@ export const ContratoForm = ({
     register,
     handleSubmit,
     watch,
+    setValue,
     formState: { errors },
   } = useForm<ContratoFormData>({
     resolver: zodResolver(contratoSchema),
@@ -48,11 +50,45 @@ export const ContratoForm = ({
         },
   });
 
+  const terrenoId = watch('terreno_id');
   const valorTotal = watch('valor_total');
-  const valorEntrada = watch('valor_entrada') || 0;
-  const quantidadeParcelas = watch('quantidade_parcelas') || 1;
-  const saldoFinanciado = valorTotal - valorEntrada;
-  const valorParcela = saldoFinanciado / quantidadeParcelas;
+  const valorEntrada = watch('valor_entrada');
+  const quantidadeParcelas = watch('quantidade_parcelas');
+
+  // Preencher valores do terreno quando um terreno for selecionado
+  useEffect(() => {
+    if (terrenoId && !contrato) {
+      // Só preenche automaticamente se não estiver editando um contrato existente
+      const terrenoSelecionado = terrenos.find((t) => t.id === terrenoId);
+      if (terrenoSelecionado) {
+        // Preencher valor_total com valor_nominal do terreno
+        if (terrenoSelecionado.valor_nominal) {
+          setValue('valor_total', terrenoSelecionado.valor_nominal);
+        }
+        
+        // Preencher valor_entrada se existir no terreno
+        if (terrenoSelecionado.valor_entrada) {
+          setValue('valor_entrada', terrenoSelecionado.valor_entrada);
+        }
+        
+        // Preencher quantidade_parcelas se existir no terreno
+        if (terrenoSelecionado.quantidade_parcelas) {
+          setValue('quantidade_parcelas', terrenoSelecionado.quantidade_parcelas);
+        }
+      }
+    }
+  }, [terrenoId, terrenos, setValue, contrato]);
+  
+  // Calcular apenas se os valores necessários estiverem preenchidos
+  const saldoFinanciado = 
+    valorTotal && valorEntrada !== undefined && valorEntrada !== null
+      ? Number(valorTotal) - Number(valorEntrada)
+      : null;
+  
+  const valorParcela = 
+    saldoFinanciado !== null && quantidadeParcelas && quantidadeParcelas > 0
+      ? saldoFinanciado / Number(quantidadeParcelas)
+      : null;
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="contrato-form">
@@ -83,7 +119,7 @@ export const ContratoForm = ({
               .filter((t) => t.status === 'disponivel' || t.id === contrato?.terreno_id)
               .map((terreno) => (
                 <option key={terreno.id} value={terreno.id}>
-                  {terreno.codigo} - {terreno.metros}m²
+                  {terreno.codigo} {terreno.area ? `- ${terreno.area}m²` : ''} {terreno.lote ? `- Lote ${terreno.lote}` : ''} {terreno.quadra ? `- Quadra ${terreno.quadra}` : ''}
                 </option>
               ))}
           </select>
@@ -150,7 +186,7 @@ export const ContratoForm = ({
       </div>
 
       <div className="form-row">
-        <FormField label="Corretor" error={errors.corretor?.message}>
+        <FormField label="Nome Corretor" error={errors.corretor?.message}>
           <input type="text" {...register('corretor')} />
         </FormField>
 
@@ -173,7 +209,7 @@ export const ContratoForm = ({
         </select>
       </FormField>
 
-      {valorTotal && quantidadeParcelas && (
+      {valorTotal && quantidadeParcelas && saldoFinanciado !== null && valorParcela !== null && !isNaN(saldoFinanciado) && !isNaN(valorParcela) && (
         <div className="form-calculations">
           <h4>Resumo do Financiamento</h4>
           <div className="calculation-row">
