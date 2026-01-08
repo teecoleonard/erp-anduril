@@ -55,8 +55,21 @@ export interface DetalheProcessamento {
   numeroDocumento: string;
   dataPagamento?: string;
   valorPago?: number;
-  status: 'liquidado' | 'rejeitado' | 'baixado';
+  valorLiquido?: number;
+  valorJurosMulta?: number;
+  valorDesconto?: number;
+  valorAbatimento?: number;
+  valorIOF?: number;
+  outrasDespesas?: number;
+  outrosCreditos?: number;
+  status: 'liquidado' | 'rejeitado' | 'baixado' | 'confirmado' | 'em_ser';
   motivoRejeicao?: string;
   codigoOcorrencia?: string;
+  dataVencimento?: string;
+  valorTitulo?: number;
+  nomePagador?: string;
+  tipoInscricaoPagador?: string;
+  numeroInscricaoPagador?: string;
+  dataOcorrencia?: string;
 }
 

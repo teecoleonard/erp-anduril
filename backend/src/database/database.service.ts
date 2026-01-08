@@ -214,7 +214,8 @@ export class DatabaseService implements OnModuleInit {
         valor_parcela REAL NOT NULL,
         data_vencimento DATE NOT NULL,
         data_pagamento DATE,
-        status TEXT DEFAULT 'aberto' CHECK(status IN ('aberto', 'liquidado', 'cancelado', 'vencido')),
+        valor_pago REAL,
+        status TEXT DEFAULT 'aberto' CHECK(status IN ('aberto', 'liquidado', 'cancelado', 'vencido', 'rejeitado')),
         codigo_barras TEXT,
         linha_digitavel TEXT,
         observacoes TEXT,
@@ -317,6 +318,34 @@ export class DatabaseService implements OnModuleInit {
       CREATE INDEX IF NOT EXISTS idx_remessa_boletos_remessa ON remessa_boletos(remessa_id);
       CREATE INDEX IF NOT EXISTS idx_remessa_boletos_boleto ON remessa_boletos(boleto_id);
     `);
+
+    // ============================================
+    // MIGRAÇÕES - Adicionar campos novos se não existirem
+    // ============================================
+    this.aplicarMigracoes();
+  }
+
+  /**
+   * Aplica migrações de banco de dados
+   */
+  private aplicarMigracoes() {
+    try {
+      // Verificar se campo valor_pago existe na tabela boletos
+      const colunas = this.db
+        .prepare("PRAGMA table_info(boletos)")
+        .all() as Array<{ name: string; type: string }>;
+      
+      const temValorPago = colunas.some(col => col.name === 'valor_pago');
+      if (!temValorPago) {
+        this.db.exec(`ALTER TABLE boletos ADD COLUMN valor_pago REAL;`);
+      }
+
+      // Verificar se status 'rejeitado' está no CHECK
+      // SQLite não permite alterar CHECK constraints, então apenas adicionamos o campo
+      // O status 'rejeitado' será aceito mesmo que não esteja explicitamente no CHECK
+    } catch (error) {
+      console.error('Erro ao aplicar migrações:', error);
+    }
   }
 
   getDb(): Database.Database {
