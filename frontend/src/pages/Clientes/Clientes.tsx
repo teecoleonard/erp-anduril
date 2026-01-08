@@ -3,6 +3,7 @@ import { useCadastroContratual } from '../../hooks/useCadastroContratual';
 import { useSearch } from '../../hooks/useSearch';
 import { usePagination } from '../../hooks/usePagination';
 import { formatDate, formatCPFCNPJ, formatPhone } from '../../utils/formatters';
+import { prepareFormData } from '../../utils/data-cleaner';
 import { Modal } from '../../components/Modal/Modal';
 import { ConfirmModal } from '../../components/ConfirmModal/ConfirmModal';
 import { ClienteForm } from '../../components/ClienteForm/ClienteForm';
@@ -38,14 +39,54 @@ export const Clientes = () => {
     : null;
 
   const handleCreate = async (data: CadastroContratualFormData) => {
-    await createMutation.mutateAsync(data);
-    setIsCreateModalOpen(false);
+    try {
+      // Limpa os dados antes de enviar (remove strings vazias, undefined, etc.)
+      const cleanedData = prepareFormData(data, {
+        removeMasksFrom: ['cpf_cnpj', 'cep', 'telefone', 'cpf_do_conjuge_companheiro', 'telefone_do_conjuge_companheiro'],
+      }) as any;
+      
+      await createMutation.mutateAsync(cleanedData);
+      setIsCreateModalOpen(false);
+    } catch (error: any) {
+      let errorMessage = 'Erro ao criar cliente. Verifique os dados e tente novamente.';
+      if (error?.response?.data?.message) {
+        if (Array.isArray(error.response.data.message)) {
+          errorMessage = error.response.data.message.join(', ');
+        } else {
+          errorMessage = error.response.data.message;
+        }
+      } else if (error?.message) {
+        errorMessage = error.message;
+      }
+      alert(errorMessage);
+      console.error('Erro ao criar cliente:', error);
+    }
   };
 
   const handleUpdate = async (data: CadastroContratualFormData) => {
     if (editingId) {
-      await updateMutation.mutateAsync({ id: editingId, data });
-      setEditingId(null);
+      try {
+        // Limpa os dados antes de enviar
+        const cleanedData = prepareFormData(data, {
+          removeMasksFrom: ['cpf_cnpj', 'cep', 'telefone', 'cpf_do_conjuge_companheiro', 'telefone_do_conjuge_companheiro'],
+        }) as any;
+        
+        await updateMutation.mutateAsync({ id: editingId, data: cleanedData });
+        setEditingId(null);
+      } catch (error: any) {
+        let errorMessage = 'Erro ao atualizar cliente. Verifique os dados e tente novamente.';
+        if (error?.response?.data?.message) {
+          if (Array.isArray(error.response.data.message)) {
+            errorMessage = error.response.data.message.join(', ');
+          } else {
+            errorMessage = error.response.data.message;
+          }
+        } else if (error?.message) {
+          errorMessage = error.message;
+        }
+        alert(errorMessage);
+        console.error('Erro ao atualizar cliente:', error);
+      }
     }
   };
 

@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, dialog, shell } from 'electron';
 import * as path from 'path';
 import { spawn, ChildProcess } from 'child_process';
 import * as fs from 'fs';
@@ -6,10 +6,162 @@ import * as http from 'http';
 
 let mainWindow: BrowserWindow | null = null;
 let backendProcess: ChildProcess | null = null;
+let errorWindow: BrowserWindow | null = null; // Mantém referência para evitar garbage collection
 
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
 const BACKEND_PORT = 3000;
 const FRONTEND_PORT = 5173;
+
+// Sistema de logging em arquivo
+let logDir: string = '';
+let logFile: string = '';
+let loggingInitialized = false;
+
+function initializeLogging() {
+  if (loggingInitialized) {
+    return; // Já inicializado
+  }
+
+  try {
+    // IMPORTANTE: app.getPath() deve ser chamado APÓS app.whenReady()
+    // Para produção, usa o diretório de dados do usuário do Electron (baseado no appId/name)
+    // Para desenvolvimento, usa o diretório atual
+    const userDataDir = app.getPath('userData');
+    logDir = isDev 
+      ? path.join(process.cwd(), 'electron-logs')
+      : path.join(userDataDir, 'logs');
+
+    if (!fs.existsSync(logDir)) {
+      fs.mkdirSync(logDir, { recursive: true });
+    }
+
+    logFile = path.join(logDir, `electron-${new Date().toISOString().split('T')[0]}.log`);
+    loggingInitialized = true;
+  } catch (error) {
+    // Fallback: usa diretório temporário se app.getPath() falhar
+    logDir = isDev 
+      ? path.join(process.cwd(), 'electron-logs')
+      : path.join(process.env.TEMP || process.env.TMP || process.cwd(), 'electron-logs');
+    
+    if (!fs.existsSync(logDir)) {
+      fs.mkdirSync(logDir, { recursive: true });
+    }
+    
+    logFile = path.join(logDir, `electron-${new Date().toISOString().split('T')[0]}.log`);
+    loggingInitialized = true;
+    console.error('Erro ao inicializar logging com app.getPath(), usando fallback:', error);
+  }
+}
+
+function log(message: string, level: 'info' | 'error' | 'warn' = 'info') {
+  const timestamp = new Date().toISOString();
+  const logMessage = `[${timestamp}] [${level.toUpperCase()}] ${message}\n`;
+  
+  // Log no console (visível no terminal em dev)
+  if (level === 'error') {
+    console.error(logMessage.trim());
+  } else if (level === 'warn') {
+    console.warn(logMessage.trim());
+  } else {
+    console.log(logMessage.trim());
+  }
+  
+  // Log em arquivo (apenas se logging foi inicializado)
+  if (loggingInitialized && logFile) {
+    try {
+      fs.appendFileSync(logFile, logMessage);
+    } catch (error) {
+      console.error('Erro ao escrever no log:', error);
+    }
+  }
+}
+
+/**
+ * Escapa caracteres especiais HTML para prevenir XSS
+ */
+function escapeHtml(text: string): string {
+  const map: { [key: string]: string } = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#039;',
+  };
+  return text.replace(/[&<>"']/g, (m) => map[m]);
+}
+
+function showErrorDialog(title: string, content: string, details?: string) {
+  // Garante que logFile e logDir tenham valores válidos mesmo se logging não foi inicializado
+  const safeLogFile = logFile || 'N/A (logging não inicializado)';
+  const safeLogDir = logDir || process.cwd();
+  
+  if (mainWindow) {
+    dialog.showMessageBox(mainWindow, {
+      type: 'error',
+      title,
+      message: content,
+      detail: details || `Verifique o arquivo de log: ${safeLogFile}`,
+      buttons: ['OK', 'Abrir Pasta de Logs'],
+    }).then((result) => {
+      if (result.response === 1 && safeLogDir) {
+        // Abrir pasta de logs (usa safeLogDir que tem fallback válido)
+        shell.openPath(safeLogDir);
+      }
+    });
+  } else {
+    // Se a janela ainda não existe, criar uma temporária para mostrar o erro
+    // IMPORTANTE: Usar variável de módulo para evitar garbage collection
+    if (errorWindow) {
+      errorWindow.focus();
+      return;
+    }
+    
+    errorWindow = new BrowserWindow({
+      width: 600,
+      height: 400,
+      show: false,
+    });
+    
+    // IMPORTANTE: Valores são inseridos em um template literal TypeScript e depois codificados via encodeURIComponent()
+    // 1. Escapar HTML para prevenir XSS quando o HTML for renderizado no navegador
+    // 2. NÃO precisamos de escapeJsTemplateLiteral() porque:
+    //    - O template literal TypeScript já lida corretamente com interpolação
+    //    - encodeURIComponent() codifica tudo de forma segura
+    //    - Escapar template literals causaria backslashes literais no HTML renderizado
+    const escapedTitle = escapeHtml(title);
+    const escapedContent = escapeHtml(content);
+    const escapedDetails = details ? escapeHtml(details) : '';
+    const escapedLogFile = escapeHtml(safeLogFile);
+    
+    errorWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <title>Erro - ERP Anduril</title>
+        <style>
+          body { font-family: Arial, sans-serif; padding: 20px; }
+          h1 { color: #d32f2f; }
+          pre { background: #f5f5f5; padding: 10px; border-radius: 4px; overflow: auto; }
+        </style>
+      </head>
+      <body>
+        <h1>${escapedTitle}</h1>
+        <p>${escapedContent}</p>
+        ${escapedDetails ? '<pre>' + escapedDetails + '</pre>' : ''}
+        <p><strong>Arquivo de log:</strong> ${escapedLogFile}</p>
+      </body>
+      </html>
+    `)}`);
+    
+    errorWindow.show();
+    
+    // Limpar referência quando a janela for fechada
+    errorWindow.on('closed', () => {
+      errorWindow = null;
+    });
+  }
+}
 
 /**
  * Inicia o processo do backend NestJS
@@ -49,7 +201,7 @@ function startBackend(): Promise<void> {
       
       // Verifica se o backend já está compilado
       if (!fs.existsSync(backendMainPath)) {
-        console.warn('⚠️ Backend não compilado. Verificando se está rodando separadamente...');
+        log('Backend não compilado. Verificando se está rodando separadamente...', 'warn');
         
         // Tenta verificar se o backend está rodando na porta 3000
         // Usa qualquer endpoint para verificar se o servidor está respondendo
@@ -75,15 +227,12 @@ function startBackend(): Promise<void> {
         // Verifica se o backend está rodando
         checkBackendRunning().then((isRunning) => {
           if (isRunning) {
-            console.log('✅ Backend detectado rodando separadamente');
+            log('Backend detectado rodando separadamente');
             safeResolve();
           } else {
-            console.error('❌ Backend não encontrado e não está rodando');
-            safeReject(new Error(
-              'Backend não compilado e não está rodando separadamente.\n' +
-              'Execute: cd backend && npm run build && npm run start:dev\n' +
-              'Ou inicie o backend manualmente na porta 3000.'
-            ));
+            const errorMsg = 'Backend não compilado e não está rodando separadamente.\nExecute: cd backend && npm run build && npm run start:dev\nOu inicie o backend manualmente na porta 3000.';
+            log(errorMsg, 'error');
+            safeReject(new Error(errorMsg));
           }
         });
         
@@ -97,7 +246,9 @@ function startBackend(): Promise<void> {
       });
 
       backendProcess.on('error', (error: Error) => {
-        console.error(`❌ Erro ao iniciar backend: ${error.message}`);
+        const errorMsg = `Erro ao iniciar backend: ${error.message}`;
+        log(errorMsg, 'error');
+        log(`Stack: ${error.stack}`, 'error');
         safeReject(error);
       });
 
@@ -109,12 +260,16 @@ function startBackend(): Promise<void> {
         // Mesmo código 0 é problemático se ocorrer durante a inicialização
         if (!hasResolvedOrRejected) {
           if (code !== 0 && code !== null) {
-            console.error(`❌ Backend encerrado com código ${code}`);
+            const errorMsg = `Backend encerrado com código ${code}`;
+            log(errorMsg, 'error');
             safeReject(new Error(`Backend falhou ao iniciar com código de saída ${code}`));
           } else {
-            console.error(`❌ Backend encerrado inesperadamente durante a inicialização (código ${code})`);
+            const errorMsg = `Backend encerrado inesperadamente durante a inicialização (código ${code})`;
+            log(errorMsg, 'error');
             safeReject(new Error('Backend encerrou antes de completar a inicialização'));
           }
+        } else {
+          log(`Backend encerrado com código ${code}`, 'warn');
         }
       });
 
@@ -125,32 +280,103 @@ function startBackend(): Promise<void> {
           // Verifica se o processo realmente está rodando
           try {
             // Se chegou aqui sem erro de exit, assume que está rodando
-            console.log('✅ Backend iniciado');
+            log('Backend iniciado com sucesso');
             safeResolve();
           } catch (error) {
             safeReject(error as Error);
           }
         } else {
-          safeReject(new Error('Backend não está rodando após o timeout'));
+          const errorMsg = 'Backend não está rodando após o timeout de 5 segundos';
+          log(errorMsg, 'error');
+          safeReject(new Error(errorMsg));
         }
-      }, 2000);
+      }, 5000); // Timeout de 5 segundos para dar tempo suficiente ao backend iniciar
     } else {
       // Em produção, sempre inicia o backend
-      const backendMainPath = path.join(__dirname, '../backend/dist/main.js');
+      // Em produção empacotada, os arquivos estão em resources/app.asar ou resources/app
+      // __dirname aponta para resources/app.asar/dist ou resources/app/dist
+      let backendMainPath: string;
       
-      if (!fs.existsSync(backendMainPath)) {
-        reject(new Error('Backend não encontrado. Execute o build primeiro.'));
+      // Tenta diferentes caminhos possíveis
+      // IMPORTANTE: O backend está em extraResources (fora do asar) para poder ser executado
+      const possiblePaths = [
+        path.join(__dirname, '../backend/dist/main.js'), // Desenvolvimento
+        path.join(process.resourcesPath, 'backend', 'dist', 'main.js'), // Produção - extraResources (PRIORIDADE)
+        path.join(process.resourcesPath, 'app.asar.unpacked', 'backend', 'dist', 'main.js'), // Fallback - asarUnpack
+        path.join(process.resourcesPath, 'app', 'backend', 'dist', 'main.js'), // Fallback alternativo
+        path.join(app.getAppPath(), 'backend', 'dist', 'main.js'), // Último recurso
+      ];
+      
+      log(`Procurando backend em: ${possiblePaths.join(', ')}`);
+      
+      backendMainPath = possiblePaths.find(p => fs.existsSync(p)) || '';
+      
+      if (!backendMainPath || !fs.existsSync(backendMainPath)) {
+        const errorMsg = `Backend não encontrado. Caminhos testados:\n${possiblePaths.join('\n')}\n__dirname: ${__dirname}\nprocess.resourcesPath: ${process.resourcesPath}\napp.getAppPath(): ${app.getAppPath()}`;
+        log(errorMsg, 'error');
+        reject(new Error(errorMsg));
         return;
       }
+      
+      log(`Backend encontrado em: ${backendMainPath}`);
+      
+      // Deriva o diretório raiz do backend a partir do caminho encontrado
+      // backendMainPath está em: .../backend/dist/main.js
+      // backendRoot deve ser: .../backend (diretório pai de dist/)
+      const backendDir = path.dirname(backendMainPath); // .../backend/dist
+      const backendRoot = path.dirname(backendDir); // .../backend (raiz do backend)
+      const backendNodeModules = path.join(backendRoot, 'node_modules');
+      
+      log(`Diretório raiz do backend (derivado): ${backendRoot}`);
+      log(`Diretório de trabalho do backend: ${backendDir}`);
+      log(`Node modules esperado em: ${backendNodeModules}`);
+      
+      // Verifica se node_modules existe
+      if (!fs.existsSync(backendNodeModules)) {
+        const errorMsg = `Node modules não encontrado em: ${backendNodeModules}\nCertifique-se de que as dependências do backend foram instaladas e incluídas no build.`;
+        log(errorMsg, 'error');
+        reject(new Error(errorMsg));
+        return;
+      }
+      
+      log(`Node modules encontrado: ${backendNodeModules}`);
 
+      // Captura stdout e stderr para logging
+      // IMPORTANTE: Especificar stdio como 'pipe' para capturar stdout/stderr
+      // O cwd é o diretório raiz do backend para que o Node.js encontre node_modules automaticamente
+      // NOTA: NODE_PATH não é necessário aqui porque o Node.js procura node_modules automaticamente
+      // no diretório atual (cwd) e nos diretórios pais quando cwd está correto
       backendProcess = spawn('node', [backendMainPath], {
-        cwd: path.dirname(backendMainPath),
-        stdio: 'inherit',
-        env: { ...process.env, NODE_ENV: 'production', PORT: String(BACKEND_PORT) },
+        cwd: backendRoot, // Usa o diretório raiz - Node.js procura node_modules aqui automaticamente
+        env: { 
+          ...process.env, 
+          NODE_ENV: 'production', 
+          PORT: String(BACKEND_PORT)
+          // NODE_PATH removido - não é necessário quando cwd está correto
+        },
+        stdio: ['ignore', 'pipe', 'pipe'], // stdin: ignore, stdout: pipe, stderr: pipe
       });
+      
+      log(`Backend iniciando com cwd: ${backendRoot}`);
+      
+      // Log de stdout (agora funciona porque stdio está configurado como 'pipe')
+      if (backendProcess.stdout) {
+        backendProcess.stdout.on('data', (data) => {
+          log(`Backend stdout: ${data.toString().trim()}`);
+        });
+      }
+      
+      // Log de stderr (agora funciona porque stdio está configurado como 'pipe')
+      if (backendProcess.stderr) {
+        backendProcess.stderr.on('data', (data) => {
+          log(`Backend stderr: ${data.toString().trim()}`, 'error');
+        });
+      }
 
       backendProcess.on('error', (error: Error) => {
-        console.error(`❌ Erro ao iniciar backend: ${error.message}`);
+        const errorMsg = `Erro ao iniciar backend: ${error.message}`;
+        log(errorMsg, 'error');
+        log(`Stack: ${error.stack}`, 'error');
         safeReject(error);
       });
 
@@ -162,24 +388,30 @@ function startBackend(): Promise<void> {
         // Mesmo código 0 é problemático se ocorrer durante a inicialização
         if (!hasResolvedOrRejected) {
           if (code !== 0 && code !== null) {
-            console.error(`❌ Backend encerrado com código ${code}`);
+            const errorMsg = `Backend encerrado com código ${code}`;
+            log(errorMsg, 'error');
             safeReject(new Error(`Backend falhou ao iniciar com código de saída ${code}`));
           } else {
-            console.error(`❌ Backend encerrado inesperadamente durante a inicialização (código ${code})`);
+            const errorMsg = `Backend encerrado inesperadamente durante a inicialização (código ${code})`;
+            log(errorMsg, 'error');
             safeReject(new Error('Backend encerrou antes de completar a inicialização'));
           }
+        } else {
+          log(`Backend encerrado com código ${code}`, 'warn');
         }
       });
 
       timeoutId = setTimeout(() => {
         // Verifica se o processo ainda está rodando antes de resolver
         if (backendProcess && !backendProcess.killed && backendProcess.exitCode === null) {
-          console.log('✅ Backend iniciado');
+          log('Backend iniciado com sucesso');
           safeResolve();
         } else {
-          safeReject(new Error('Backend não está rodando após o timeout'));
+          const errorMsg = 'Backend não está rodando após o timeout de 5 segundos';
+          log(errorMsg, 'error');
+          safeReject(new Error(errorMsg));
         }
-      }, 2000);
+      }, 5000); // Timeout de 5 segundos para dar tempo suficiente ao backend iniciar
     }
   });
 }
@@ -189,7 +421,7 @@ function startBackend(): Promise<void> {
  */
 function stopBackend() {
   if (backendProcess) {
-    console.log('🛑 Encerrando backend...');
+    log('Encerrando backend...');
     backendProcess.kill('SIGTERM');
     backendProcess = null;
   }
@@ -208,7 +440,7 @@ function createWindow() {
       nodeIntegration: false,
       contextIsolation: true,
       preload: path.join(__dirname, 'preload.js'),
-      webSecurity: true,
+      webSecurity: true, // Mantém segurança em produção
     },
     icon: path.join(__dirname, '../assets/icon.png'), // Opcional
     show: false, // Não mostra até carregar
@@ -219,32 +451,197 @@ function createWindow() {
     mainWindow?.show();
   });
 
+  // IMPORTANTE: Registrar event listeners ANTES de iniciar qualquer operação de carregamento
+  // para garantir que eventos rápidos sejam capturados
+  
+  // Evento quando a página termina de carregar
+  mainWindow.webContents.on('did-finish-load', () => {
+    log('Página terminou de carregar');
+    
+    // Verifica se o conteúdo foi realmente carregado e registra listeners de erro
+    if (!isDev) {
+      mainWindow?.webContents.executeJavaScript(`
+        (function() {
+          // Registra listeners de erro globalmente
+          window.addEventListener('error', (event) => {
+            console.error('Erro JavaScript:', event.error || event.message, 'em', event.filename, 'linha', event.lineno);
+          });
+          
+          window.addEventListener('unhandledrejection', (event) => {
+            console.error('Promise rejeitada:', event.reason);
+          });
+          
+          // Verifica estado da página
+          const root = document.getElementById('root');
+          const scripts = document.querySelectorAll('script[src]');
+          const styles = document.querySelectorAll('link[rel="stylesheet"]');
+          
+          // Verifica se React está funcionando
+          const reactWorking = root && root.children.length > 0;
+          
+          return {
+            rootExists: !!root,
+            rootHasContent: root ? root.innerHTML.length > 0 : false,
+            reactWorking: reactWorking,
+            scriptsCount: scripts.length,
+            stylesCount: styles.length,
+            scripts: Array.from(scripts).map(s => s.src),
+            styles: Array.from(styles).map(s => s.href),
+            bodyHTML: document.body ? document.body.innerHTML.substring(0, 200) : 'no body',
+            documentTitle: document.title,
+            windowLocation: window.location.href
+          };
+        })();
+      `).then((result: any) => {
+        log(`Estado da página após carregamento: ${JSON.stringify(result, null, 2)}`);
+        
+        // Se o root não tem conteúdo, pode ser um problema de carregamento de recursos
+        if (result && !result.rootHasContent && result.scriptsCount === 0) {
+          log('AVISO: Página carregou mas não há scripts ou conteúdo no root. Possível problema com recursos estáticos.', 'warn');
+        }
+        
+        // Se React não está funcionando, pode ser um problema de inicialização
+        if (result && result.rootHasContent && !result.reactWorking) {
+          log('AVISO: Root tem conteúdo mas React não parece estar renderizando componentes. Possível erro de JavaScript.', 'warn');
+        }
+      }).catch((error) => {
+        log(`Erro ao verificar estado da página: ${error instanceof Error ? error.message : String(error)}`, 'error');
+      });
+    }
+  });
+  
+  // Evento quando o DOM está pronto
+  mainWindow.webContents.on('dom-ready', () => {
+    log('DOM está pronto');
+  });
+  
+  // Evento quando há erros de console (JavaScript)
+  mainWindow.webContents.on('console-message', (_event, level, message, line, sourceId) => {
+    const logLevel = level === 0 ? 'info' : level === 1 ? 'warn' : 'error';
+    log(`Console [${logLevel}]: ${message} (${sourceId}:${line})`, logLevel);
+  });
+  
+  // Evento quando recursos falham ao carregar
+  mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    const errorMsg = `Erro ao carregar ${isMainFrame ? '[MAIN FRAME]' : '[SUB-RESOURCE]'}: ${errorCode} - ${errorDescription} (URL: ${validatedURL})`;
+    log(errorMsg, 'error');
+    
+    if (isMainFrame) {
+      // Erro no frame principal (a página HTML)
+      if (isDev) {
+        // IMPORTANTE: Valores são inseridos em um template literal JavaScript (backticks), então precisamos:
+        // 1. Escapar HTML para prevenir XSS quando inserido via innerHTML
+        // 2. Escapar backticks e backslashes para prevenir quebra do template literal JavaScript
+        // NOTA: A ordem é crítica - backslashes devem ser escapados ANTES de backticks para evitar duplo escape
+        const escapedErrorCode = escapeHtml(String(errorCode)).replace(/\\/g, '\\\\').replace(/`/g, '\\`');
+        const escapedErrorDescription = escapeHtml(errorDescription).replace(/\\/g, '\\\\').replace(/`/g, '\\`');
+        
+        mainWindow?.webContents.executeJavaScript(`
+          document.body.innerHTML = \`<div style="padding: 20px; font-family: Arial;">
+            <h1>Erro ao conectar ao frontend</h1>
+            <p>Certifique-se de que o Vite está rodando na porta ${FRONTEND_PORT}</p>
+            <p>Execute: cd frontend && npm run dev</p>
+            <p><strong>Erro:</strong> ${escapedErrorCode} - ${escapedErrorDescription}</p>
+          </div>\`;
+        `);
+      } else {
+        showErrorDialog(
+          'Erro ao Carregar Aplicação',
+          'Não foi possível carregar a interface do aplicativo.',
+          `Código: ${errorCode}\nDescrição: ${errorDescription}\nURL: ${validatedURL}`
+        );
+      }
+    } else {
+      // Erro em um recurso (JS, CSS, imagem, etc.)
+      log(`Recurso falhou ao carregar: ${validatedURL}`, 'warn');
+    }
+  });
+
+  // Agora inicia o carregamento APÓS registrar os event listeners
   // Em desenvolvimento: carrega do Vite
   if (isDev) {
     const viteUrl = `http://localhost:${FRONTEND_PORT}`;
-    console.log(`🔗 Carregando frontend de: ${viteUrl}`);
+    log(`Carregando frontend de: ${viteUrl}`);
     mainWindow.loadURL(viteUrl);
     mainWindow.webContents.openDevTools();
   } else {
     // Em produção: carrega arquivo estático
-    const indexPath = path.join(__dirname, '../frontend/dist/index.html');
-    console.log(`📦 Carregando frontend de: ${indexPath}`);
-    mainWindow.loadFile(indexPath);
-  }
-
-  // Tratamento de erros de carregamento
-  mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription) => {
-    console.error(`❌ Erro ao carregar: ${errorCode} - ${errorDescription}`);
-    if (isDev) {
-      mainWindow?.webContents.executeJavaScript(`
-        document.body.innerHTML = '<div style="padding: 20px; font-family: Arial;">
-          <h1>Erro ao conectar ao frontend</h1>
-          <p>Certifique-se de que o Vite está rodando na porta ${FRONTEND_PORT}</p>
-          <p>Execute: cd frontend && npm run dev</p>
-        </div>';
-      `);
+    // O frontend está dentro do .asar (arquivo compactado)
+    // app.getAppPath() retorna o caminho do .asar: resources/app.asar
+    const appPath = app.getAppPath();
+    
+    // Tenta múltiplos caminhos possíveis onde o frontend pode estar
+    // O frontend é incluído no array "files" do electron-builder como "../frontend/dist/**/*"
+    // então fica em frontend/dist/ dentro do .asar
+    const possibleFrontendPaths = [
+      path.join(appPath, 'frontend', 'dist', 'index.html'), // Caminho principal (dentro do .asar)
+      path.join(__dirname, '..', 'frontend', 'dist', 'index.html'), // Relativo ao __dirname (app.asar/dist -> app.asar/frontend/dist)
+    ];
+    
+    log(`Procurando frontend nos seguintes caminhos:`);
+    possibleFrontendPaths.forEach((p, i) => {
+      log(`  ${i + 1}. ${p}`);
+    });
+    log(`app.getAppPath(): ${appPath}`);
+    log(`__dirname: ${__dirname}`);
+    log(`process.resourcesPath: ${process.resourcesPath}`);
+    
+    // NOTA: fs.existsSync pode não funcionar corretamente com arquivos dentro do .asar
+    // O Electron tem suporte nativo para arquivos dentro do .asar, mas existsSync pode falhar
+    // A melhor abordagem é tentar carregar diretamente e deixar o did-fail-load capturar erros
+    let frontendPath: string | null = null;
+    let found = false;
+    
+    // Tenta verificar se algum caminho existe (pode falhar para arquivos dentro do .asar)
+    for (const testPath of possibleFrontendPaths) {
+      try {
+        if (fs.existsSync(testPath)) {
+          frontendPath = testPath;
+          found = true;
+          log(`Frontend encontrado via existsSync em: ${frontendPath}`);
+          break;
+        }
+      } catch (error) {
+        // Ignora erros de verificação
+        log(`Erro ao verificar caminho ${testPath}: ${error instanceof Error ? error.message : String(error)}`, 'warn');
+      }
     }
-  });
+    
+    // Se não encontrou via existsSync, usa o caminho principal
+    // O loadFile() do Electron pode funcionar mesmo que existsSync falhe para arquivos dentro do .asar
+    if (!found) {
+      frontendPath = possibleFrontendPaths[0];
+      log(`existsSync não encontrou o arquivo, tentando carregar diretamente: ${frontendPath}`);
+      log(`(loadFile() pode funcionar mesmo que existsSync falhe para arquivos dentro do .asar)`);
+    }
+    
+    // Valida que temos um caminho antes de tentar carregar
+    if (!frontendPath) {
+      const errorMsg = `Nenhum caminho válido encontrado para o frontend.\nCaminhos testados:\n${possibleFrontendPaths.join('\n')}`;
+      log(errorMsg, 'error');
+      showErrorDialog(
+        'Erro ao Carregar Frontend',
+        'Não foi possível determinar o caminho do frontend.',
+        errorMsg
+      );
+      return;
+    }
+    
+    // Tenta carregar o arquivo
+    // Se falhar, o evento did-fail-load (registrado acima) será capturado e mostrará o erro
+    try {
+      mainWindow.loadFile(frontendPath);
+      log(`Comando loadFile() executado para: ${frontendPath}`);
+    } catch (error) {
+      const errorMsg = `Erro ao executar loadFile() para: ${frontendPath}\nErro: ${error instanceof Error ? error.message : String(error)}`;
+      log(errorMsg, 'error');
+      showErrorDialog(
+        'Erro ao Carregar Frontend',
+        'Não foi possível carregar o arquivo do frontend.',
+        errorMsg
+      );
+    }
+  }
 
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -255,7 +652,7 @@ function createWindow() {
 const gotTheLock = app.requestSingleInstanceLock();
 
 if (!gotTheLock) {
-  console.log('⚠️ Outra instância já está rodando. Encerrando...');
+  log('Outra instância já está rodando. Encerrando...', 'warn');
   app.quit();
 } else {
   app.on('second-instance', () => {
@@ -270,17 +667,48 @@ if (!gotTheLock) {
 
   // Quando o app está pronto
   app.whenReady().then(async () => {
+    // IMPORTANTE: Inicializa logging APÓS app.whenReady() para garantir que app.getPath() retorne valores corretos
+    initializeLogging();
+    
+    log('Aplicação iniciando...');
+    log(`Modo: ${isDev ? 'Desenvolvimento' : 'Produção'}`);
+    log(`app.getName(): ${app.getName()}`);
+    log(`app.getPath('userData'): ${app.getPath('userData')}`);
+    log(`__dirname: ${__dirname}`);
+    log(`process.resourcesPath: ${process.resourcesPath}`);
+    log(`app.getAppPath(): ${app.getAppPath()}`);
+    log(`app.isPackaged: ${app.isPackaged}`);
+    log(`Logs salvos em: ${logFile}`);
+    
     try {
       // Inicia o backend
+      log('Iniciando backend...');
       await startBackend();
+      log('Backend iniciado com sucesso');
       
       // Aguarda um pouco para garantir que o backend está pronto
       setTimeout(() => {
+        log('Criando janela principal...');
         createWindow();
       }, 1000);
     } catch (error) {
-      console.error('❌ Erro ao iniciar aplicação:', error);
-      app.quit();
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      const errorStack = error instanceof Error ? error.stack : undefined;
+      log(`Erro ao iniciar aplicação: ${errorMsg}`, 'error');
+      if (errorStack) {
+        log(`Stack: ${errorStack}`, 'error');
+      }
+      
+      showErrorDialog(
+        'Erro ao Iniciar Aplicação',
+        'Não foi possível iniciar o aplicativo.',
+        errorMsg + (errorStack ? `\n\n${errorStack}` : '')
+      );
+      
+      // Aguarda um pouco antes de fechar para o usuário ver a mensagem
+      setTimeout(() => {
+        app.quit();
+      }, 5000);
     }
   });
 
@@ -307,10 +735,20 @@ if (!gotTheLock) {
 
   // Tratamento de erros não capturados
   process.on('uncaughtException', (error) => {
-    console.error('❌ Erro não capturado:', error);
+    log(`Erro não capturado: ${error.message}`, 'error');
+    log(`Stack: ${error.stack}`, 'error');
+    showErrorDialog(
+      'Erro Crítico',
+      'Ocorreu um erro inesperado no aplicativo.',
+      error.message + (error.stack ? `\n\n${error.stack}` : '')
+    );
   });
 
   process.on('unhandledRejection', (reason) => {
-    console.error('❌ Promise rejeitada não tratada:', reason);
+    const reasonStr = reason instanceof Error ? reason.message : String(reason);
+    log(`Promise rejeitada não tratada: ${reasonStr}`, 'error');
+    if (reason instanceof Error && reason.stack) {
+      log(`Stack: ${reason.stack}`, 'error');
+    }
   });
 }
