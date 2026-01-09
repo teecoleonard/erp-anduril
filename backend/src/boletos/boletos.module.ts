@@ -13,7 +13,7 @@ import { BancoProviderFactory } from './providers/banco-provider.factory';
     SicoobProvider,
     BancoProviderFactory,
   ],
-  exports: [BoletosService],
+  exports: [BoletosService, BancoProviderFactory],
 })
 export class BoletosModule {}
 
