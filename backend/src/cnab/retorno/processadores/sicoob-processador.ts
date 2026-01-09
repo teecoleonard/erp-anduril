@@ -356,8 +356,26 @@ export class SicoobProcessadorRetorno implements BaseProcessadorRetorno {
       }
     }
 
+    // Normalizar nosso número: extrair apenas os dígitos numéricos
+    // O nosso número pode vir com zeros à esquerda no retorno (20 caracteres)
+    // Mas no banco salvamos apenas os 8 dígitos (7 do número + 1 DV)
+    // Exemplo: "00000000000000012345678" -> "12345678"
+    // O nosso número gerado é no formato: NNNNNNN-D (8 dígitos: 7 do número + 1 DV)
+    let nossoNumeroNormalizado = segmentoT.nossoNumero.replace(/\D/g, ''); // Remove tudo que não é dígito
+    
+    // Se tiver mais de 8 dígitos, pegar apenas os últimos 8 (nosso número + DV)
+    // Isso garante que mesmo se vier com zeros à esquerda, pegamos os últimos 8
+    if (nossoNumeroNormalizado.length > 8) {
+      nossoNumeroNormalizado = nossoNumeroNormalizado.slice(-8);
+    } else if (nossoNumeroNormalizado.length < 8) {
+      // Se tiver menos de 8, preencher com zeros à esquerda
+      nossoNumeroNormalizado = nossoNumeroNormalizado.padStart(8, '0');
+    }
+    
+    const nossoNumeroFinal = nossoNumeroNormalizado;
+
     return {
-      nossoNumero: segmentoT.nossoNumero,
+      nossoNumero: nossoNumeroFinal,
       numeroDocumento: segmentoT.numeroDocumento,
       dataPagamento,
       valorPago,

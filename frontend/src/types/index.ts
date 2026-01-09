@@ -82,7 +82,7 @@ export interface Contrato {
   saldo_devedor: number;
   valor_total: number;
   quantidade_parcelas: number;
-  status: 'ativo' | 'inativo' | 'cancelado' | 'finalizado';
+  status: 'ativo' | 'inativo' | 'cancelado' | 'finalizado' | 'inadimplente';
   created_at: string;
   updated_at: string;
 }

@@ -36,6 +36,11 @@ export class BoletosService {
 
   async findAll(filters?: FilterBoletoDto): Promise<Boleto[]> {
     const db = this.databaseService.getDb();
+    
+    // Atualizar status de boletos vencidos antes de buscar
+    // IMPORTANTE: Fazer ANTES de aplicar filtros para garantir dados atualizados
+    await this.atualizarBoletosVencidos();
+    
     let query = 'SELECT * FROM boletos WHERE 1=1';
     const params: any[] = [];
 
@@ -71,7 +76,29 @@ export class BoletosService {
     return boletos;
   }
 
-  async findOne(id: number): Promise<Boleto> {
+  /**
+   * Atualiza status de boletos para 'vencido' quando a data de vencimento passou
+   * Apenas boletos com status 'aberto' são atualizados (não atualiza liquidados ou cancelados)
+   */
+  async atualizarBoletosVencidos(): Promise<void> {
+    const db = this.databaseService.getDb();
+    const hoje = new Date();
+    const hojeStr = hoje.toISOString().split('T')[0]; // YYYY-MM-DD
+
+    // Atualizar boletos abertos cuja data de vencimento já passou
+    db.prepare(
+      `UPDATE boletos 
+       SET status = 'vencido', updated_at = CURRENT_TIMESTAMP 
+       WHERE status = 'aberto' 
+         AND data_vencimento < ?`,
+    ).run(hojeStr);
+  }
+
+  /**
+   * Busca um boleto por ID sem atualizar status de vencimento
+   * Usado internamente quando já atualizamos boletos vencidos anteriormente
+   */
+  async findOneRaw(id: number): Promise<Boleto> {
     const db = this.databaseService.getDb();
     const boleto = db
       .prepare('SELECT * FROM boletos WHERE id = ?')
@@ -84,7 +111,19 @@ export class BoletosService {
     return boleto;
   }
 
+  async findOne(id: number): Promise<Boleto> {
+    // Atualizar boletos vencidos antes de buscar o boleto específico
+    // IMPORTANTE: Para operações em lote (ex: remessa com muitos boletos),
+    // chamar atualizarBoletosVencidos() uma vez ANTES do loop, não em cada findOne()
+    await this.atualizarBoletosVencidos();
+    
+    return this.findOneRaw(id);
+  }
+
   async findByContrato(contratoId: number): Promise<Boleto[]> {
+    // Atualizar boletos vencidos antes de buscar os boletos do contrato
+    await this.atualizarBoletosVencidos();
+    
     const db = this.databaseService.getDb();
     const boletos = db
       .prepare('SELECT * FROM boletos WHERE contrato_id = ? ORDER BY parcela ASC')
@@ -164,9 +203,12 @@ export class BoletosService {
     const boleto = await this.findOne(id);
     const provider = this.bancoProviderFactory.getProvider();
 
-    // Gerar nosso_numero se não existir
+    // IMPORTANTE: Nosso número só deve ser gerado quando CNAB for gerado
+    // Este método apenas gera código de barras e linha digitável se nosso número já existir
     if (!boleto.nosso_numero) {
-      boleto.nosso_numero = provider.gerarNossoNumero(boleto.id, boleto.contrato_id);
+      throw new BadRequestException(
+        'Nosso número não foi gerado. O nosso número só é gerado automaticamente quando o CNAB (remessa) é gerado.',
+      );
     }
 
     // Gerar código de barras e linha digitável usando o provider
@@ -176,11 +218,259 @@ export class BoletosService {
     // Atualizar no banco
     const db = this.databaseService.getDb();
     db.prepare(
-      'UPDATE boletos SET nosso_numero = ?, codigo_barras = ?, linha_digitavel = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-    ).run(boleto.nosso_numero, codigoBarras, linhaDigitavel, id);
+      'UPDATE boletos SET codigo_barras = ?, linha_digitavel = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+    ).run(codigoBarras, linhaDigitavel, id);
 
     // Retornar boleto atualizado
     return await this.findOne(id);
+  }
+
+  /**
+   * Gera boletos manualmente baseado em filtros
+   * @param filtros Filtros para geração (contrato_id, mes/ano, data_vencimento, etc.)
+   * @returns Número de boletos gerados
+   */
+  async gerarBoletosManualmente(filtros: {
+    contrato_id?: number;
+    contrato_ids?: number[];
+    mes?: number;
+    ano?: number;
+    data_vencimento_inicio?: string;
+    data_vencimento_fim?: string;
+  }): Promise<{ quantidadeGerados: number; boletosIds: number[] }> {
+    const db = this.databaseService.getDb();
+    const boletosIds: number[] = [];
+
+    // Se contrato_id ou contrato_ids foram fornecidos, gerar boletos para esses contratos
+    if (filtros.contrato_id || (filtros.contrato_ids && filtros.contrato_ids.length > 0)) {
+      const contratoIds = filtros.contrato_id 
+        ? [filtros.contrato_id] 
+        : (filtros.contrato_ids || []);
+
+      for (const contratoId of contratoIds) {
+        // Buscar contrato
+        const contrato = db.prepare('SELECT * FROM contratos WHERE id = ?').get(contratoId) as any;
+        if (!contrato) {
+          throw new NotFoundException(`Contrato com ID ${contratoId} não encontrado`);
+        }
+
+        // Gerar boletos para o contrato
+        // Usar a mesma lógica do ContratosService.gerarBoletosSync
+        const dataBase = new Date(contrato.data_minuta);
+        const diaBase = dataBase.getDate();
+
+        for (let parcela = 1; parcela <= contrato.quantidade_parcelas; parcela++) {
+          // Verificar se o boleto para esta parcela específica já existe
+          const boletoExistente = db
+            .prepare('SELECT id FROM boletos WHERE contrato_id = ? AND parcela = ?')
+            .get(contratoId, parcela) as { id: number } | undefined;
+
+          if (boletoExistente) {
+            // Se o boleto para esta parcela já existe, pular para a próxima
+            continue;
+          }
+          const dataVencimento = new Date(dataBase);
+          const mesBase = dataVencimento.getMonth(); // 0-11 (Janeiro = 0, Dezembro = 11)
+          const anoBase = dataVencimento.getFullYear();
+          const mesAlvo = mesBase + parcela;
+          
+          // Calcular mês final (0-11) e ano final
+          // CORREÇÃO: A primeira parcela (parcela = 1) deve ser no mesmo mês da data base
+          // Então subtraímos 1 de mesAlvo antes de calcular o módulo
+          // Exemplo: mesBase = 0 (Janeiro), parcela = 1, mesAlvo = 1 -> mesFinal = 0 (Janeiro)
+          // Exemplo: mesBase = 0 (Janeiro), parcela = 12, mesAlvo = 12 -> mesFinal = 11 (Dezembro)
+          const mesFinal = (mesAlvo - 1) % 12;
+          const anoFinal = anoBase + Math.floor((mesAlvo - 1) / 12);
+          
+          dataVencimento.setFullYear(anoFinal, mesFinal, 1);
+          const ultimoDiaDoMes = new Date(anoFinal, mesFinal + 1, 0).getDate();
+          const diaFinal = Math.min(diaBase, ultimoDiaDoMes);
+          dataVencimento.setDate(diaFinal);
+
+          const valorParcelaAtual = parcela === 1 
+            ? (contrato.primeira_parcela ?? contrato.valor_parcela) 
+            : contrato.valor_parcela;
+
+          const numeroBoleto = `BOL-${contratoId}-${parcela.toString().padStart(3, '0')}-${Date.now().toString().slice(-8)}`;
+
+          const result = db
+            .prepare(
+              `INSERT INTO boletos (
+                contrato_id, cliente_id, numero_boleto, parcela,
+                valor_parcela, data_vencimento, status
+              ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            )
+            .run(
+              contratoId,
+              contrato.cliente_id,
+              numeroBoleto,
+              parcela,
+              valorParcelaAtual,
+              dataVencimento.toISOString().split('T')[0],
+              'aberto',
+            );
+
+          boletosIds.push(result.lastInsertRowid as number);
+        }
+      }
+    } else if (filtros.mes && filtros.ano) {
+      // Gerar boletos para todos os contratos com vencimento no mês/ano especificado
+      // Buscar todos os contratos ativos (não excluir contratos que já têm boletos)
+      const contratos = db
+        .prepare(
+          `SELECT * FROM contratos WHERE status = 'ativo'`,
+        )
+        .all() as any[];
+
+      for (const contrato of contratos) {
+        const dataBase = new Date(contrato.data_minuta);
+        const diaBase = dataBase.getDate();
+
+        for (let parcela = 1; parcela <= contrato.quantidade_parcelas; parcela++) {
+          // Verificar se o boleto para esta parcela específica já existe
+          const boletoExistente = db
+            .prepare('SELECT id FROM boletos WHERE contrato_id = ? AND parcela = ?')
+            .get(contrato.id, parcela) as { id: number } | undefined;
+
+          if (boletoExistente) {
+            // Se o boleto para esta parcela já existe, pular para a próxima
+            continue;
+          }
+
+          const dataVencimento = new Date(dataBase);
+          const mesBase = dataVencimento.getMonth(); // 0-11 (Janeiro = 0, Dezembro = 11)
+          const anoBase = dataVencimento.getFullYear();
+          const mesAlvo = mesBase + parcela;
+          
+          // Calcular mês final (0-11) e ano final
+          // CORREÇÃO: A primeira parcela (parcela = 1) deve ser no mesmo mês da data base
+          // Então subtraímos 1 de mesAlvo antes de calcular o módulo
+          // Exemplo: mesBase = 0 (Janeiro), parcela = 1, mesAlvo = 1 -> mesFinal = 0 (Janeiro)
+          // Exemplo: mesBase = 0 (Janeiro), parcela = 12, mesAlvo = 12 -> mesFinal = 11 (Dezembro)
+          const mesFinal = (mesAlvo - 1) % 12;
+          const anoFinal = anoBase + Math.floor((mesAlvo - 1) / 12);
+          
+          dataVencimento.setFullYear(anoFinal, mesFinal, 1);
+          const ultimoDiaDoMes = new Date(anoFinal, mesFinal + 1, 0).getDate();
+          const diaFinal = Math.min(diaBase, ultimoDiaDoMes);
+          dataVencimento.setDate(diaFinal);
+
+          // Verificar se a data de vencimento corresponde ao mês/ano filtrado
+          if (dataVencimento.getMonth() + 1 === filtros.mes && dataVencimento.getFullYear() === filtros.ano) {
+            const valorParcelaAtual = parcela === 1 
+              ? (contrato.primeira_parcela ?? contrato.valor_parcela) 
+              : contrato.valor_parcela;
+
+            const numeroBoleto = `BOL-${contrato.id}-${parcela.toString().padStart(3, '0')}-${Date.now().toString().slice(-8)}`;
+
+            const result = db
+              .prepare(
+                `INSERT INTO boletos (
+                  contrato_id, cliente_id, numero_boleto, parcela,
+                  valor_parcela, data_vencimento, status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+              )
+              .run(
+                contrato.id,
+                contrato.cliente_id,
+                numeroBoleto,
+                parcela,
+                valorParcelaAtual,
+                dataVencimento.toISOString().split('T')[0],
+                'aberto',
+              );
+
+            boletosIds.push(result.lastInsertRowid as number);
+          }
+        }
+      }
+    } else if (filtros.data_vencimento_inicio || filtros.data_vencimento_fim) {
+      // Gerar boletos baseado em intervalo de datas de vencimento
+      // Buscar todos os contratos ativos (não excluir contratos que já têm boletos)
+      const contratos = db
+        .prepare(
+          `SELECT * FROM contratos WHERE status = 'ativo'`,
+        )
+        .all() as any[];
+
+      for (const contrato of contratos) {
+        const dataBase = new Date(contrato.data_minuta);
+        const diaBase = dataBase.getDate();
+
+        for (let parcela = 1; parcela <= contrato.quantidade_parcelas; parcela++) {
+          // Verificar se o boleto para esta parcela específica já existe
+          const boletoExistente = db
+            .prepare('SELECT id FROM boletos WHERE contrato_id = ? AND parcela = ?')
+            .get(contrato.id, parcela) as { id: number } | undefined;
+
+          if (boletoExistente) {
+            // Se o boleto para esta parcela já existe, pular para a próxima
+            continue;
+          }
+
+          const dataVencimento = new Date(dataBase);
+          const mesBase = dataVencimento.getMonth(); // 0-11 (Janeiro = 0, Dezembro = 11)
+          const anoBase = dataVencimento.getFullYear();
+          const mesAlvo = mesBase + parcela;
+          
+          // Calcular mês final (0-11) e ano final
+          // CORREÇÃO: A primeira parcela (parcela = 1) deve ser no mesmo mês da data base
+          // Então subtraímos 1 de mesAlvo antes de calcular o módulo
+          // Exemplo: mesBase = 0 (Janeiro), parcela = 1, mesAlvo = 1 -> mesFinal = 0 (Janeiro)
+          // Exemplo: mesBase = 0 (Janeiro), parcela = 12, mesAlvo = 12 -> mesFinal = 11 (Dezembro)
+          const mesFinal = (mesAlvo - 1) % 12;
+          const anoFinal = anoBase + Math.floor((mesAlvo - 1) / 12);
+          
+          dataVencimento.setFullYear(anoFinal, mesFinal, 1);
+          const ultimoDiaDoMes = new Date(anoFinal, mesFinal + 1, 0).getDate();
+          const diaFinal = Math.min(diaBase, ultimoDiaDoMes);
+          dataVencimento.setDate(diaFinal);
+
+          const dataVencimentoStr = dataVencimento.toISOString().split('T')[0];
+          
+          // Verificar se a data está no intervalo
+          const dentroIntervalo = 
+            (!filtros.data_vencimento_inicio || dataVencimentoStr >= filtros.data_vencimento_inicio) &&
+            (!filtros.data_vencimento_fim || dataVencimentoStr <= filtros.data_vencimento_fim);
+
+          if (dentroIntervalo) {
+            const valorParcelaAtual = parcela === 1 
+              ? (contrato.primeira_parcela ?? contrato.valor_parcela) 
+              : contrato.valor_parcela;
+
+            const numeroBoleto = `BOL-${contrato.id}-${parcela.toString().padStart(3, '0')}-${Date.now().toString().slice(-8)}`;
+
+            const result = db
+              .prepare(
+                `INSERT INTO boletos (
+                  contrato_id, cliente_id, numero_boleto, parcela,
+                  valor_parcela, data_vencimento, status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+              )
+              .run(
+                contrato.id,
+                contrato.cliente_id,
+                numeroBoleto,
+                parcela,
+                valorParcelaAtual,
+                dataVencimentoStr,
+                'aberto',
+              );
+
+            boletosIds.push(result.lastInsertRowid as number);
+          }
+        }
+      }
+    } else {
+      throw new BadRequestException(
+        'É necessário fornecer pelo menos um filtro: contrato_id, contrato_ids, mes/ano ou intervalo de datas',
+      );
+    }
+
+    return {
+      quantidadeGerados: boletosIds.length,
+      boletosIds,
+    };
   }
 
   /**
