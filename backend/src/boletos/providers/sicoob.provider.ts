@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { BancoProvider } from './banco-provider.interface';
 import { Boleto } from '../boletos.service';
@@ -82,7 +82,13 @@ export class SicoobProvider implements BancoProvider {
     // Posições 34-41 (8 dígitos): Nosso número do boleto (7 dígitos + 1 DV)
     // Posições 42-44 (3 dígitos): Número da parcela ("001" se parcela única)
     
-    const nossoNumero = (boleto.nosso_numero || this.gerarNossoNumero(boleto.id, boleto.contrato_id))
+    // IMPORTANTE: Nosso número deve já estar gerado (gerado no remessa.service.ts)
+    // Não gerar automaticamente aqui
+    if (!boleto.nosso_numero) {
+      throw new BadRequestException(`Boleto ${boleto.id} não possui nosso número. O nosso número só é gerado quando o CNAB (remessa) é gerado.`);
+    }
+    
+    const nossoNumero = boleto.nosso_numero
       .replace(/\D/g, '')
       .padStart(8, '0')
       .slice(0, 8); // 8 dígitos: 7 do nosso número + 1 do DV
@@ -241,6 +247,15 @@ export class SicoobProvider implements BancoProvider {
    * Sequência: Cooperativa(4) + Cliente(10) + Nosso Número(7) = 21 dígitos
    * Constante: 3197 (repetida de trás para frente)
    * 
+   * IMPORTANTE: A constante é aplicada de trás para frente na sequência
+   * Isso significa que iteramos a sequência do último dígito para o primeiro,
+   * e a constante "3197" é aplicada ciclicamente começando do último dígito da constante
+   * 
+   * Exemplo:
+   * Sequência: 000100000000190000021 (21 dígitos)
+   * Índice:    210987654321098765432 (iterando de trás para frente)
+   * Constante: 319731973197319731973 (aplicada de trás para frente)
+   * 
    * Se resto for 0 ou 1, DV = 0
    * Caso contrário, DV = 11 - resto
    */
@@ -249,6 +264,8 @@ export class SicoobProvider implements BancoProvider {
     let soma = 0;
 
     // Alinhar constante com a sequência, repetindo de trás para frente
+    // Iteramos a sequência do último dígito para o primeiro
+    // A constante "3197" é aplicada ciclicamente, começando do último dígito (7)
     for (let i = sequencia.length - 1; i >= 0; i--) {
       const digito = parseInt(sequencia[i], 10);
       const posicaoConstante = (sequencia.length - 1 - i) % constante.length;

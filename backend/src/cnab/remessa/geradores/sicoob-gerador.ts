@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { BaseGeradorRemessa, DadosEmpresa } from './base-gerador.interface';
 import { HeaderArquivo, HeaderLote, SegmentoP, SegmentoQ, SegmentoR, SegmentoS, TrailerLote, TrailerArquivo } from '../../models';
@@ -144,7 +144,11 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
   }
 
   gerarSegmentoP(boleto: Boleto, numeroSequencial: number, dadosEmpresa: DadosEmpresa): SegmentoP {
-    const nossoNumero = (boleto.nosso_numero || '').replace(/\D/g, '').padStart(20, '0').slice(0, 20);
+    // IMPORTANTE: Nosso número deve já estar gerado (gerado no remessa.service.ts antes de chamar este método)
+    if (!boleto.nosso_numero) {
+      throw new BadRequestException(`Boleto ${boleto.id} não possui nosso número. O nosso número só é gerado quando o CNAB (remessa) é gerado.`);
+    }
+    const nossoNumero = boleto.nosso_numero.replace(/\D/g, '').padStart(20, '0').slice(0, 20);
     const contaCorrente = (dadosEmpresa.contaCorrente || '').replace(/\D/g, '').padStart(9, '0').slice(0, 9);
     
     return {
