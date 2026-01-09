@@ -68,7 +68,9 @@ erDiagram
         INTEGER id PK
         TEXT codigo UK
         TEXT descricao
-        REAL metros
+        TEXT lote
+        TEXT quadra
+        REAL area
         REAL valor_bruto
         REAL valor_nominal
         REAL valor_entrada
@@ -107,12 +109,14 @@ erDiagram
         INTEGER id PK
         INTEGER contrato_id FK
         INTEGER cliente_id FK
+        INTEGER cadastro_simplificado_id FK
         TEXT numero_boleto UK
         TEXT nosso_numero
         INTEGER parcela
         REAL valor_parcela
         DATE data_vencimento
         DATE data_pagamento
+        REAL valor_pago
         TEXT status
         TEXT codigo_barras
         TEXT linha_digitavel
@@ -124,25 +128,25 @@ erDiagram
     REMESSAS_CNAB {
         INTEGER id PK
         TEXT numero_remessa UK
-        DATE data_remessa
-        TEXT banco
+        DATE data_geracao
         INTEGER quantidade_boletos
-        TEXT arquivo_path
+        REAL valor_total
         TEXT status
+        TEXT arquivo_gerado
         TEXT observacoes
         DATETIME created_at
+        DATETIME updated_at
     }
 
     RETORNOS_CNAB {
         INTEGER id PK
         INTEGER remessa_id FK
         TEXT numero_retorno UK
-        DATE data_retorno
-        TEXT banco
-        TEXT arquivo_path
-        INTEGER boletos_processados
-        INTEGER boletos_liquidados
-        INTEGER boletos_rejeitados
+        DATE data_processamento
+        INTEGER quantidade_registros
+        INTEGER quantidade_aceitos
+        INTEGER quantidade_rejeitados
+        TEXT arquivo_processado
         TEXT observacoes
         DATETIME created_at
     }
@@ -351,7 +355,9 @@ Armazena informações dos lotes/terrenos disponíveis para venda.
 | `id` | INTEGER | PRIMARY KEY, AUTOINCREMENT | Identificador único do terreno |
 | `codigo` | TEXT | UNIQUE, NOT NULL | Código identificador único do terreno (ex: "LOTE-001") |
 | `descricao` | TEXT | NULL | Descrição detalhada do terreno (características, localização, etc.) |
-| `metros` | REAL | NOT NULL | Área total do terreno em metros quadrados (obrigatório) |
+| `lote` | TEXT | NULL | Número do lote |
+| `quadra` | TEXT | NULL | Número da quadra |
+| `area` | REAL | NULL | Área total do terreno em metros quadrados |
 | `valor_bruto` | REAL | NOT NULL | Valor bruto do terreno antes de qualquer desconto/correção |
 | `valor_nominal` | REAL | NOT NULL | Valor nominal de venda do terreno |
 | `valor_entrada` | REAL | NULL | Valor sugerido para entrada (opcional) |
@@ -470,12 +476,13 @@ Armazena os boletos bancários gerados para pagamento das parcelas dos contratos
 | `cliente_id` | INTEGER | NOT NULL, FOREIGN KEY | Referência ao cadastro contratual (tabela `cadastro_contratual`) |
 | `cadastro_simplificado_id` | INTEGER | NULL, FOREIGN KEY | Referência ao cadastro simplificado (tabela `cadastro_simplificado`) - usado para dados do boleto |
 | `numero_boleto` | TEXT | UNIQUE, NOT NULL | Número único do boleto (gerado pelo sistema) |
-| `nosso_numero` | TEXT | NOT NULL | Número atribuído pelo banco (nosso número) |
+| `nosso_numero` | TEXT | NULL | Número atribuído pelo banco (nosso número) - gerado quando CNAB é criado |
 | `parcela` | INTEGER | NOT NULL | Número da parcela (1, 2, 3, ..., N) |
 | `valor_parcela` | REAL | NOT NULL | Valor da parcela a ser paga |
 | `data_vencimento` | DATE | NOT NULL | Data de vencimento do boleto |
 | `data_pagamento` | DATE | NULL | Data em que o boleto foi pago (NULL se não pago) |
-| `status` | TEXT | DEFAULT 'aberto', CHECK | Status: 'aberto', 'liquidado', 'cancelado', 'vencido' |
+| `valor_pago` | REAL | NULL | Valor efetivamente pago (pode ser diferente de valor_parcela) |
+| `status` | TEXT | DEFAULT 'aberto', CHECK | Status: 'aberto', 'liquidado', 'cancelado', 'vencido', 'rejeitado' |
 | `codigo_barras` | TEXT | NULL | Código de barras do boleto |
 | `linha_digitavel` | TEXT | NULL | Linha digitável do boleto |
 | `observacoes` | TEXT | NULL | Observações e anotações sobre o boleto |
@@ -494,6 +501,7 @@ Armazena os boletos bancários gerados para pagamento das parcelas dos contratos
 - `'liquidado'`: Boleto pago/liquidado
 - `'cancelado'`: Boleto cancelado
 - `'vencido'`: Boleto vencido (não pago)
+- `'rejeitado'`: Boleto rejeitado pelo banco no retorno CNAB
 
 ### Relacionamentos
 
@@ -514,19 +522,21 @@ Armazena informações sobre as remessas CNAB geradas para envio aos bancos.
 |-------|------|------------|-----------|
 | `id` | INTEGER | PRIMARY KEY, AUTOINCREMENT | Identificador único da remessa |
 | `numero_remessa` | TEXT | UNIQUE, NOT NULL | Número único da remessa (ex: "REM-2024-001") |
-| `data_remessa` | DATE | NOT NULL | Data em que a remessa foi gerada |
-| `banco` | TEXT | NOT NULL | Nome ou código do banco destinatário |
-| `quantidade_boletos` | INTEGER | DEFAULT 0 | Quantidade de boletos incluídos na remessa |
-| `arquivo_path` | TEXT | NULL | Caminho completo do arquivo CNAB gerado |
-| `status` | TEXT | DEFAULT 'gerada', CHECK | Status: 'gerada', 'enviada', 'processada' |
+| `data_geracao` | DATE | NOT NULL | Data em que a remessa foi gerada |
+| `quantidade_boletos` | INTEGER | NOT NULL | Quantidade de boletos incluídos na remessa |
+| `valor_total` | REAL | NOT NULL | Valor total dos boletos incluídos na remessa |
+| `status` | TEXT | DEFAULT 'pendente', CHECK | Status: 'pendente', 'enviada', 'processada', 'erro' |
+| `arquivo_gerado` | TEXT | NULL | Caminho completo do arquivo CNAB gerado |
 | `observacoes` | TEXT | NULL | Observações sobre a remessa |
 | `created_at` | DATETIME | DEFAULT CURRENT_TIMESTAMP | Data e hora de criação do registro |
+| `updated_at` | DATETIME | DEFAULT CURRENT_TIMESTAMP | Data e hora da última atualização |
 
 ### Valores Possíveis para `status`
 
-- `'gerada'`: Remessa gerada (arquivo criado)
+- `'pendente'`: Remessa gerada, aguardando envio
 - `'enviada'`: Remessa enviada ao banco
 - `'processada'`: Remessa processada pelo banco (retorno recebido)
+- `'erro'`: Erro ao processar remessa
 
 ### Relacionamentos
 
@@ -546,12 +556,11 @@ Armazena informações sobre os arquivos de retorno CNAB processados recebidos d
 | `id` | INTEGER | PRIMARY KEY, AUTOINCREMENT | Identificador único do retorno |
 | `remessa_id` | INTEGER | NULL, FOREIGN KEY | Referência à remessa original (tabela `remessas_cnab`) |
 | `numero_retorno` | TEXT | UNIQUE, NOT NULL | Número único do retorno (ex: "RET-2024-001") |
-| `data_retorno` | DATE | NOT NULL | Data do arquivo de retorno |
-| `banco` | TEXT | NOT NULL | Nome ou código do banco remetente |
-| `arquivo_path` | TEXT | NULL | Caminho completo do arquivo de retorno processado |
-| `boletos_processados` | INTEGER | DEFAULT 0 | Total de boletos processados no retorno |
-| `boletos_liquidados` | INTEGER | DEFAULT 0 | Total de boletos liquidados (pagos) |
-| `boletos_rejeitados` | INTEGER | DEFAULT 0 | Total de boletos rejeitados pelo banco |
+| `data_processamento` | DATE | NOT NULL | Data em que o arquivo de retorno foi processado |
+| `quantidade_registros` | INTEGER | NOT NULL | Total de registros processados no retorno |
+| `quantidade_aceitos` | INTEGER | DEFAULT 0 | Total de boletos aceitos/liquidados (pagos) |
+| `quantidade_rejeitados` | INTEGER | DEFAULT 0 | Total de boletos rejeitados pelo banco |
+| `arquivo_processado` | TEXT | NULL | Caminho completo do arquivo de retorno processado |
 | `observacoes` | TEXT | NULL | Observações sobre o processamento do retorno |
 | `created_at` | DATETIME | DEFAULT CURRENT_TIMESTAMP | Data e hora de criação do registro |
 
@@ -614,7 +623,7 @@ O sistema cria índices automáticos para otimizar consultas frequentes:
 - `idx_contratos_cliente`: Índice no campo `cliente_id` (join com cadastro_contratual)
 - `idx_contratos_terreno`: Índice no campo `terreno_id` (join com terrenos)
 - `idx_contratos_numero`: Índice no campo `numero_contrato` (busca por número)
-- `idx_contratos_data`: Índice no campo `data_assinatura` (filtros e ordenação por data)
+- `idx_contratos_data`: Índice no campo `data_minuta` (filtros e ordenação por data)
 - `idx_contratos_status`: Índice no campo `status` (filtros por status)
 
 ### Índices em `boletos`
@@ -623,11 +632,10 @@ O sistema cria índices automáticos para otimizar consultas frequentes:
 - `idx_boletos_cadastro_simplificado`: Índice no campo `cadastro_simplificado_id` (join com cadastro_simplificado)
 - `idx_boletos_status`: Índice no campo `status` (filtros por status)
 - `idx_boletos_vencimento`: Índice no campo `data_vencimento` (busca por vencimento)
-- `idx_boletos_numero`: Índice no campo `numero_boleto` (busca por número)
 
 ### Índices em `remessas_cnab`
-- `idx_remessas_data`: Índice no campo `data_remessa` (filtros e ordenação por data)
-- `idx_remessas_status`: Índice no campo `status` (filtros por status)
+- `idx_remessas_numero`: Índice no campo `numero_remessa` (busca por número)
+- `idx_remessas_data`: Índice no campo `data_geracao` (filtros e ordenação por data)
 
 ### Índices em `retornos_cnab`
 - `idx_retornos_remessa`: Índice no campo `remessa_id` (join com remessas)
