@@ -11,6 +11,8 @@ export const CNAB = () => {
   const [selectedBoletos, setSelectedBoletos] = useState<number[]>([]);
   const [arquivoPath, setArquivoPath] = useState('');
   const [bancoCodigo, setBancoCodigo] = useState<number | undefined>(undefined);
+  const [hasChangesRemessa, setHasChangesRemessa] = useState(false);
+  const [hasChangesRetorno, setHasChangesRetorno] = useState(false);
 
   const { gerarRemessaMutation, importarRetornoMutation } = useCNAB();
   const { listQuery } = useBoletos({ status: 'aberto' }); // Apenas boletos abertos (pendentes)
@@ -19,18 +21,22 @@ export const CNAB = () => {
   const isLoading = listQuery.isLoading;
 
   const handleToggleBoleto = (boletoId: number) => {
-    setSelectedBoletos((prev) =>
-      prev.includes(boletoId)
+    setSelectedBoletos((prev) => {
+      const newSelection = prev.includes(boletoId)
         ? prev.filter((id) => id !== boletoId)
-        : [...prev, boletoId],
-    );
+        : [...prev, boletoId];
+      setHasChangesRemessa(newSelection.length > 0 || bancoCodigo !== undefined);
+      return newSelection;
+    });
   };
 
   const handleSelectAll = () => {
     if (selectedBoletos.length === boletos.length) {
       setSelectedBoletos([]);
+      setHasChangesRemessa(bancoCodigo !== undefined);
     } else {
       setSelectedBoletos(boletos.map((b) => b.id));
+      setHasChangesRemessa(true);
     }
   };
 
@@ -56,6 +62,7 @@ export const CNAB = () => {
       setIsRemessaModalOpen(false);
       setSelectedBoletos([]);
       setBancoCodigo(undefined);
+      setHasChangesRemessa(false);
     } catch (error: any) {
       let errorMessage = 'Erro ao gerar remessa. Verifique os dados e tente novamente.';
       if (error?.response?.data?.message) {
@@ -96,6 +103,7 @@ export const CNAB = () => {
 
       setIsRetornoModalOpen(false);
       setArquivoPath('');
+      setHasChangesRetorno(false);
     } catch (error: any) {
       let errorMessage = 'Erro ao importar retorno. Verifique o arquivo e tente novamente.';
       if (error?.response?.data?.message) {
@@ -152,9 +160,19 @@ export const CNAB = () => {
           setIsRemessaModalOpen(false);
           setSelectedBoletos([]);
           setBancoCodigo(undefined);
+          setHasChangesRemessa(false);
         }}
         title="Gerar Remessa CNAB 240 (Sicoob)"
         size="large"
+        hasChanges={hasChangesRemessa}
+        onRequestClose={() => {
+          if (window.confirm('Você tem alterações não salvas. Deseja realmente fechar? O conteúdo será perdido.')) {
+            setIsRemessaModalOpen(false);
+            setSelectedBoletos([]);
+            setBancoCodigo(undefined);
+            setHasChangesRemessa(false);
+          }
+        }}
       >
         <div className="remessa-form">
           <div className="form-section">
@@ -163,9 +181,11 @@ export const CNAB = () => {
               <input
                 type="number"
                 value={bancoCodigo || ''}
-                onChange={(e) =>
-                  setBancoCodigo(e.target.value ? parseInt(e.target.value) : undefined)
-                }
+                onChange={(e) => {
+                  const newValue = e.target.value ? parseInt(e.target.value) : undefined;
+                  setBancoCodigo(newValue);
+                  setHasChangesRemessa(selectedBoletos.length > 0 || newValue !== undefined);
+                }}
                 placeholder="756 (Sicoob - padrão)"
               />
               <small>
@@ -235,6 +255,7 @@ export const CNAB = () => {
                 setIsRemessaModalOpen(false);
                 setSelectedBoletos([]);
                 setBancoCodigo(undefined);
+                setHasChangesRemessa(false);
               }}
               disabled={gerarRemessaMutation.isPending}
             >
@@ -258,9 +279,18 @@ export const CNAB = () => {
         onClose={() => {
           setIsRetornoModalOpen(false);
           setArquivoPath('');
+          setHasChangesRetorno(false);
         }}
         title="Importar Retorno CNAB 240 (Sicoob)"
         size="medium"
+        hasChanges={hasChangesRetorno}
+        onRequestClose={() => {
+          if (window.confirm('Você tem alterações não salvas. Deseja realmente fechar? O conteúdo será perdido.')) {
+            setIsRetornoModalOpen(false);
+            setArquivoPath('');
+            setHasChangesRetorno(false);
+          }
+        }}
       >
         <div className="retorno-form">
           <div className="form-section">
@@ -269,7 +299,10 @@ export const CNAB = () => {
               <input
                 type="text"
                 value={arquivoPath}
-                onChange={(e) => setArquivoPath(e.target.value)}
+                onChange={(e) => {
+                  setArquivoPath(e.target.value);
+                  setHasChangesRetorno(e.target.value.trim().length > 0);
+                }}
                 placeholder="C:\caminho\para\arquivo.txt ou /caminho/para/arquivo.txt"
                 disabled={importarRetornoMutation.isPending}
               />
@@ -286,6 +319,7 @@ export const CNAB = () => {
               onClick={() => {
                 setIsRetornoModalOpen(false);
                 setArquivoPath('');
+                setHasChangesRetorno(false);
               }}
               disabled={importarRetornoMutation.isPending}
             >

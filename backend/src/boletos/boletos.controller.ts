@@ -11,6 +11,7 @@ import {
 import { BoletosService } from './boletos.service';
 import { UpdateBoletoDto } from './dto/update-boleto.dto';
 import { FilterBoletoDto } from './dto/filter-boleto.dto';
+import { GerarBoletosDto } from './dto/gerar-boletos.dto';
 
 @Controller('boletos')
 export class BoletosController {
@@ -39,6 +40,13 @@ export class BoletosController {
     @Body() updateBoletoDto: UpdateBoletoDto,
   ) {
     return this.boletosService.update(id, updateBoletoDto);
+  }
+
+  // IMPORTANTE: Rotas com paths estáticos devem vir ANTES de rotas com parâmetros dinâmicos
+  // Caso contrário, /boletos/gerar-manualmente seria capturado por /boletos/:id/gerar-codigo-barras
+  @Post('gerar-manualmente')
+  gerarBoletosManualmente(@Body() gerarBoletosDto: GerarBoletosDto) {
+    return this.boletosService.gerarBoletosManualmente(gerarBoletosDto);
   }
 
   @Post(':id/gerar-codigo-barras')

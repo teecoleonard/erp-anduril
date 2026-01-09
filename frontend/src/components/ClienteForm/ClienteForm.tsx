@@ -1,6 +1,6 @@
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useState } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { FormField } from '../FormField/FormField';
 import { MaskedInput } from '../MaskedInput/MaskedInput';
 import { cadastroContratualSchema, CadastroContratualFormData } from '../../schemas/cadastro-contratual.schema';
@@ -13,64 +13,85 @@ interface ClienteFormProps {
   onSubmit: (data: CadastroContratualFormData) => void | Promise<void>;
   onCancel: () => void;
   isLoading?: boolean;
+  onHasChangesChange?: (hasChanges: boolean) => void; // Callback para notificar mudanças
 }
 
-export const ClienteForm = ({ cliente, onSubmit, onCancel, isLoading }: ClienteFormProps) => {
+export const ClienteForm = ({ cliente, onSubmit, onCancel, isLoading, onHasChangesChange }: ClienteFormProps) => {
   const [isBuscandoCEP, setIsBuscandoCEP] = useState(false);
   
+  // Calcular valores padrão do formulário (usar useMemo para evitar recriação desnecessária)
+  const defaultValues = useMemo<CadastroContratualFormData | undefined>(() => {
+    if (cliente) {
+      return {
+        nome_completo: cliente.nome_completo,
+        nacionalidade: cliente.nacionalidade || '',
+        estado_civil: cliente.estado_civil || '',
+        profissao: cliente.profissao || '',
+        data_de_nascimento: cliente.data_de_nascimento || '',
+        naturalidade: cliente.naturalidade || '',
+        nome_do_pai: cliente.nome_do_pai || '',
+        nome_da_mae: cliente.nome_da_mae || '',
+        rg: cliente.rg || '',
+        orgao_emissor: cliente.orgao_emissor || '',
+        cpf_cnpj: cliente.cpf_cnpj ? String(cliente.cpf_cnpj) : '',
+        endereco_completo: cliente.endereco_completo || '',
+        bairro: cliente.bairro || '',
+        cidade: cliente.cidade || '',
+        uf: cliente.uf || '',
+        cep: cliente.cep || '',
+        email: cliente.email || '',
+        telefone: cliente.telefone || '',
+        // Dados do cônjuge
+        nome_do_conjuge: cliente.nome_do_conjuge || '',
+        data_do_casamento: cliente.data_do_casamento || '',
+        regime_de_bens: cliente.regime_de_bens || '',
+        livro_do_casamento: cliente.livro_do_casamento || '',
+        folhas: cliente.folhas || '',
+        termo_matricula: cliente.termo_matricula || '',
+        cartorio_do_casamento: cliente.cartorio_do_casamento || '',
+        regime_diferente_de_comunhao_parcial: cliente.regime_diferente_de_comunhao_parcial || '',
+        escritura_de_pacto_antenupcial: cliente.escritura_de_pacto_antenupcial || '',
+        dados_de_registro_do_pacto: cliente.dados_de_registro_do_pacto || '',
+        uniao_estavel: cliente.uniao_estavel || '',
+        dados_da_escritura_publica_de_uniao_estavel: cliente.dados_da_escritura_publica_de_uniao_estavel || '',
+        cpf_do_conjuge_companheiro: cliente.cpf_do_conjuge_companheiro ? String(cliente.cpf_do_conjuge_companheiro) : '',
+        rg_do_conjuge_companheiro: cliente.rg_do_conjuge_companheiro || '',
+        orgao_emissor_do_conjuge_companheiro: cliente.orgao_emissor_do_conjuge_companheiro || '',
+        profissao_do_conjuge_companheiro: cliente.profissao_do_conjuge_companheiro || '',
+        data_de_nascimento_do_conjuge_companheiro: cliente.data_de_nascimento_do_conjuge_companheiro || '',
+        naturalidade_do_conjuge_companheiro: cliente.naturalidade_do_conjuge_companheiro || '',
+        email_do_conjuge_companheiro: cliente.email_do_conjuge_companheiro || '',
+        telefone_do_conjuge_companheiro: cliente.telefone_do_conjuge_companheiro || '',
+      };
+    }
+    return undefined;
+  }, [cliente]);
+
   const {
     register,
     handleSubmit,
     control,
     setValue,
     watch,
-    formState: { errors },
+    reset,
+    formState: { errors, isDirty },
   } = useForm<CadastroContratualFormData>({
     resolver: zodResolver(cadastroContratualSchema),
-    defaultValues: cliente
-      ? {
-          nome_completo: cliente.nome_completo,
-          nacionalidade: cliente.nacionalidade || '',
-          estado_civil: cliente.estado_civil || '',
-          profissao: cliente.profissao || '',
-          data_de_nascimento: cliente.data_de_nascimento || '',
-          naturalidade: cliente.naturalidade || '',
-          nome_do_pai: cliente.nome_do_pai || '',
-          nome_da_mae: cliente.nome_da_mae || '',
-          rg: cliente.rg || '',
-          orgao_emissor: cliente.orgao_emissor || '',
-          cpf_cnpj: cliente.cpf_cnpj ? String(cliente.cpf_cnpj) : '',
-          endereco_completo: cliente.endereco_completo || '',
-          bairro: cliente.bairro || '',
-          cidade: cliente.cidade || '',
-          uf: cliente.uf || '',
-          cep: cliente.cep || '',
-          email: cliente.email || '',
-          telefone: cliente.telefone || '',
-          // Dados do cônjuge
-          nome_do_conjuge: cliente.nome_do_conjuge || '',
-          data_do_casamento: cliente.data_do_casamento || '',
-          regime_de_bens: cliente.regime_de_bens || '',
-          livro_do_casamento: cliente.livro_do_casamento || '',
-          folhas: cliente.folhas || '',
-          termo_matricula: cliente.termo_matricula || '',
-          cartorio_do_casamento: cliente.cartorio_do_casamento || '',
-          regime_diferente_de_comunhao_parcial: cliente.regime_diferente_de_comunhao_parcial || '',
-          escritura_de_pacto_antenupcial: cliente.escritura_de_pacto_antenupcial || '',
-          dados_de_registro_do_pacto: cliente.dados_de_registro_do_pacto || '',
-          uniao_estavel: cliente.uniao_estavel || '',
-          dados_da_escritura_publica_de_uniao_estavel: cliente.dados_da_escritura_publica_de_uniao_estavel || '',
-          cpf_do_conjuge_companheiro: cliente.cpf_do_conjuge_companheiro ? String(cliente.cpf_do_conjuge_companheiro) : '',
-          rg_do_conjuge_companheiro: cliente.rg_do_conjuge_companheiro || '',
-          orgao_emissor_do_conjuge_companheiro: cliente.orgao_emissor_do_conjuge_companheiro || '',
-          profissao_do_conjuge_companheiro: cliente.profissao_do_conjuge_companheiro || '',
-          data_de_nascimento_do_conjuge_companheiro: cliente.data_de_nascimento_do_conjuge_companheiro || '',
-          naturalidade_do_conjuge_companheiro: cliente.naturalidade_do_conjuge_companheiro || '',
-          email_do_conjuge_companheiro: cliente.email_do_conjuge_companheiro || '',
-          telefone_do_conjuge_companheiro: cliente.telefone_do_conjuge_companheiro || '',
-        }
-      : undefined,
+    defaultValues,
   });
+
+  // Atualizar valores do formulário quando o cliente mudar (importante para edição)
+  // Resetar quando o cliente mudar (objeto completo, não apenas ID) para garantir que dados atualizados sejam carregados
+  useEffect(() => {
+    reset(defaultValues, { keepDefaultValues: false });
+  }, [defaultValues, reset]); // Resetar quando defaultValues mudar (que depende do cliente completo)
+
+  // Notificar mudanças no formulário
+  useEffect(() => {
+    if (onHasChangesChange) {
+      onHasChangesChange(isDirty);
+    }
+  }, [isDirty, onHasChangesChange]);
 
   const cepValue = watch('cep');
   const estadoCivil = watch('estado_civil');

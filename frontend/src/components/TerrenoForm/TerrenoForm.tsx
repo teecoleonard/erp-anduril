@@ -1,5 +1,6 @@
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useEffect, useMemo } from 'react';
 import { FormField } from '../FormField/FormField';
 import { terrenoSchema, TerrenoFormData } from '../../schemas/terreno.schema';
 import { Terreno } from '../../types';
@@ -10,34 +11,71 @@ interface TerrenoFormProps {
   onSubmit: (data: TerrenoFormData) => void | Promise<void>;
   onCancel: () => void;
   isLoading?: boolean;
+  onHasChangesChange?: (hasChanges: boolean) => void; // Callback para notificar mudanças
 }
 
-export const TerrenoForm = ({ terreno, onSubmit, onCancel, isLoading }: TerrenoFormProps) => {
+export const TerrenoForm = ({ terreno, onSubmit, onCancel, isLoading, onHasChangesChange }: TerrenoFormProps) => {
+  // Calcular valores padrão do formulário (usar useMemo para evitar recriação desnecessária)
+  const defaultValues = useMemo<TerrenoFormData>(() => {
+    if (terreno) {
+      return {
+        codigo: terreno.codigo,
+        descricao: terreno.descricao || '',
+        lote: terreno.lote || '',
+        quadra: terreno.quadra || '',
+        area: terreno.area,
+        valor_bruto: terreno.valor_bruto,
+        valor_nominal: terreno.valor_nominal,
+        valor_entrada: terreno.valor_entrada,
+        quantidade_parcelas: terreno.quantidade_parcelas,
+        correcao: terreno.correcao,
+        condicoes_pagamento: terreno.condicoes_pagamento || '',
+        status: terreno.status,
+      };
+    }
+    return {
+      status: 'disponivel',
+    } as TerrenoFormData;
+  }, [terreno]);
+
   const {
     register,
     handleSubmit,
-    formState: { errors },
+    watch,
+    reset,
+    formState: { errors, isDirty },
   } = useForm<TerrenoFormData>({
     resolver: zodResolver(terrenoSchema),
-    defaultValues: terreno
-      ? {
-          codigo: terreno.codigo,
-          descricao: terreno.descricao || '',
-          lote: terreno.lote || '',
-          quadra: terreno.quadra || '',
-          area: terreno.area,
-          valor_bruto: terreno.valor_bruto,
-          valor_nominal: terreno.valor_nominal,
-          valor_entrada: terreno.valor_entrada,
-          quantidade_parcelas: terreno.quantidade_parcelas,
-          correcao: terreno.correcao,
-          condicoes_pagamento: terreno.condicoes_pagamento || '',
-          status: terreno.status,
-        }
-      : {
-          status: 'disponivel',
-        },
+    defaultValues,
   });
+
+  // Atualizar valores do formulário quando o terreno mudar (importante para edição)
+  // Resetar quando o terreno mudar (objeto completo, não apenas ID) para garantir que dados atualizados sejam carregados
+  useEffect(() => {
+    reset(defaultValues, { keepDefaultValues: false });
+  }, [defaultValues, reset]); // Resetar quando defaultValues mudar (que depende do terreno completo)
+
+  // Notificar mudanças no formulário
+  useEffect(() => {
+    if (onHasChangesChange) {
+      onHasChangesChange(isDirty);
+    }
+  }, [isDirty, onHasChangesChange]);
+
+  const valorNominal = watch('valor_nominal');
+  const valorEntrada = watch('valor_entrada');
+  const quantidadeParcelas = watch('quantidade_parcelas');
+
+  // Calcular valores derivados em tempo real
+  const saldoFinanciado = 
+    valorNominal && valorEntrada !== undefined && valorEntrada !== null
+      ? Math.round((Number(valorNominal) - Number(valorEntrada)) * 100) / 100
+      : null;
+  
+  const valorParcelaCalculado = 
+    saldoFinanciado !== null && quantidadeParcelas && quantidadeParcelas > 0
+      ? Math.round((saldoFinanciado / Number(quantidadeParcelas)) * 100) / 100
+      : null;
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="terreno-form">
@@ -143,6 +181,40 @@ export const TerrenoForm = ({ terreno, onSubmit, onCancel, isLoading }: TerrenoF
       <FormField label="Condições de Pagamento" error={errors.condicoes_pagamento?.message}>
         <textarea {...register('condicoes_pagamento')} />
       </FormField>
+
+      {valorNominal && quantidadeParcelas && saldoFinanciado !== null && valorParcelaCalculado !== null && !isNaN(saldoFinanciado) && !isNaN(valorParcelaCalculado) && (
+        <div className="form-calculations">
+          <h4>Resumo do Financiamento</h4>
+          <div className="calculation-row">
+            <span>Valor Nominal:</span>
+            <strong>R$ {Number(valorNominal).toFixed(2)}</strong>
+          </div>
+          {valorEntrada && valorEntrada > 0 && (
+            <div className="calculation-row">
+              <span>Valor Entrada:</span>
+              <strong>R$ {Number(valorEntrada).toFixed(2)}</strong>
+            </div>
+          )}
+          <div className="calculation-row">
+            <span>Saldo Financiado:</span>
+            <strong>R$ {saldoFinanciado.toFixed(2)}</strong>
+          </div>
+          <div className="calculation-row">
+            <span>Quantidade de Parcelas:</span>
+            <strong>{quantidadeParcelas}</strong>
+          </div>
+          <div className="calculation-row">
+            <span>Valor da Parcela:</span>
+            <strong>R$ {valorParcelaCalculado.toFixed(2)}</strong>
+          </div>
+          {quantidadeParcelas && valorParcelaCalculado && (
+            <div className="calculation-row calculation-total">
+              <span>Total a Financiar:</span>
+              <strong>R$ {(valorParcelaCalculado * quantidadeParcelas).toFixed(2)}</strong>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="form-actions">
         <button type="button" className="btn-secondary" onClick={onCancel} disabled={isLoading}>

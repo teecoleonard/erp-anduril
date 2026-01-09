@@ -191,7 +191,7 @@ export class DatabaseService implements OnModuleInit {
         saldo_devedor REAL NOT NULL,
         valor_total REAL NOT NULL,
         quantidade_parcelas INTEGER NOT NULL,
-        status TEXT DEFAULT 'ativo' CHECK(status IN ('ativo', 'inativo', 'cancelado', 'finalizado')),
+        status TEXT DEFAULT 'ativo' CHECK(status IN ('ativo', 'inativo', 'cancelado', 'finalizado', 'inadimplente')),
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (cliente_id) REFERENCES cadastro_contratual(id) ON DELETE RESTRICT,
@@ -340,11 +340,104 @@ export class DatabaseService implements OnModuleInit {
         this.db.exec(`ALTER TABLE boletos ADD COLUMN valor_pago REAL;`);
       }
 
-      // Verificar se status 'rejeitado' está no CHECK
-      // SQLite não permite alterar CHECK constraints, então apenas adicionamos o campo
-      // O status 'rejeitado' será aceito mesmo que não esteja explicitamente no CHECK
+      // Migração: Adicionar 'inadimplente' ao CHECK constraint da tabela contratos
+      // SQLite não permite alterar CHECK constraints diretamente, então recriamos a tabela
+      this.migrarStatusContratos();
     } catch (error) {
       console.error('Erro ao aplicar migrações:', error);
+    }
+  }
+
+  /**
+   * Migra a tabela contratos para incluir 'inadimplente' no CHECK constraint
+   * SQLite não permite alterar CHECK constraints, então recriamos a tabela
+   */
+  private migrarStatusContratos() {
+    try {
+      // Verificar se a tabela contratos existe
+      const tabelaExiste = this.db
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='contratos'")
+        .get() as { name: string } | undefined;
+
+      if (!tabelaExiste) {
+        return; // Tabela não existe ainda, será criada com o schema correto
+      }
+
+      // Verificar o schema atual da tabela para ver se precisa migrar
+      const schemaAtual = this.db
+        .prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='contratos'")
+        .get() as { sql: string } | undefined;
+
+      if (!schemaAtual || schemaAtual.sql.includes("'inadimplente'")) {
+        return; // Já tem 'inadimplente' no CHECK constraint ou não foi possível verificar
+      }
+
+      this.logger.log('Migrando tabela contratos para incluir status "inadimplente" no CHECK constraint', 'DatabaseService');
+
+      // Usar transação para garantir atomicidade da migração
+      // Se qualquer operação falhar, todas serão revertidas automaticamente
+      const transaction = this.db.transaction(() => {
+        // Criar tabela temporária com o novo schema (incluindo 'inadimplente')
+        this.db.exec(`
+          CREATE TABLE contratos_new (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            cliente_id INTEGER NOT NULL,
+            terreno_id INTEGER NOT NULL,
+            numero_contrato TEXT UNIQUE NOT NULL,
+            data_minuta DATE NOT NULL,
+            saldo_financiado REAL NOT NULL,
+            valor_parcela REAL NOT NULL,
+            corretor TEXT,
+            taxa REAL DEFAULT 0,
+            valor_entrada REAL,
+            prazo INTEGER NOT NULL,
+            prazo_nominal INTEGER NOT NULL,
+            vencimento DATE,
+            primeira_parcela REAL,
+            saldo_devedor REAL NOT NULL,
+            valor_total REAL NOT NULL,
+            quantidade_parcelas INTEGER NOT NULL,
+            status TEXT DEFAULT 'ativo' CHECK(status IN ('ativo', 'inativo', 'cancelado', 'finalizado', 'inadimplente')),
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (cliente_id) REFERENCES cadastro_contratual(id) ON DELETE RESTRICT,
+            FOREIGN KEY (terreno_id) REFERENCES terrenos(id) ON DELETE RESTRICT
+          );
+        `);
+
+        // Copiar dados da tabela antiga para a nova
+        this.db.exec(`
+          INSERT INTO contratos_new SELECT * FROM contratos;
+        `);
+
+        // Dropar a tabela antiga (os índices serão removidos automaticamente)
+        this.db.exec(`DROP TABLE contratos;`);
+
+        // Renomear a tabela nova para o nome original
+        this.db.exec(`ALTER TABLE contratos_new RENAME TO contratos;`);
+
+        // Recriar os índices que foram removidos ao dropar a tabela antiga
+        this.db.exec(`
+          CREATE INDEX IF NOT EXISTS idx_contratos_cliente ON contratos(cliente_id);
+          CREATE INDEX IF NOT EXISTS idx_contratos_terreno ON contratos(terreno_id);
+          CREATE INDEX IF NOT EXISTS idx_contratos_numero ON contratos(numero_contrato);
+          CREATE INDEX IF NOT EXISTS idx_contratos_data ON contratos(data_minuta);
+          CREATE INDEX IF NOT EXISTS idx_contratos_status ON contratos(status);
+        `);
+      });
+
+      // Executar transação (se qualquer operação falhar, todas serão revertidas automaticamente)
+      try {
+        transaction();
+        this.logger.log('Migração da tabela contratos concluída com sucesso', 'DatabaseService');
+      } catch (transactionError) {
+        // O rollback é automático quando uma exceção é lançada dentro da transação
+        throw transactionError; // Re-lançar o erro para ser capturado pelo catch externo
+      }
+    } catch (error) {
+      this.logger.error(`Erro ao migrar tabela contratos: ${error}`, 'DatabaseService');
+      // A transação já foi revertida, então a tabela original está intacta
+      // Não é necessário fazer cleanup adicional
     }
   }
 

@@ -25,6 +25,8 @@ export const Contratos = () => {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [hasChangesCreate, setHasChangesCreate] = useState(false);
+  const [hasChangesEdit, setHasChangesEdit] = useState(false);
 
   const contratos = listQuery.data || [];
   const clientes = clientesQuery.data || [];
@@ -111,6 +113,17 @@ export const Contratos = () => {
       console.error('Erro ao exportar contratos:', error);
       alert('Erro ao exportar contratos. Tente novamente.');
     }
+  };
+
+  // Funções para fechar modais (chamam handleClose do Modal)
+  const handleCloseCreateModal = () => {
+    setIsCreateModalOpen(false);
+    setHasChangesCreate(false);
+  };
+
+  const handleCloseEditModal = () => {
+    setEditingId(null);
+    setHasChangesEdit(false);
   };
 
   if (isLoading) {
@@ -214,24 +227,37 @@ export const Contratos = () => {
 
       <Modal
         isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
+        onClose={handleCloseCreateModal}
         title="Novo Contrato"
         size="large"
+        hasChanges={hasChangesCreate}
+        onRequestClose={() => {
+          if (window.confirm('Você tem alterações não salvas. Deseja realmente fechar? O conteúdo será perdido.')) {
+            handleCloseCreateModal();
+          }
+        }}
       >
         <ContratoForm
           clientes={clientes}
           terrenos={terrenos}
           onSubmit={handleCreate}
-          onCancel={() => setIsCreateModalOpen(false)}
+          onCancel={handleCloseCreateModal}
           isLoading={createMutation.isPending}
+          onHasChangesChange={setHasChangesCreate}
         />
       </Modal>
 
       <Modal
         isOpen={editingId !== null}
-        onClose={() => setEditingId(null)}
+        onClose={handleCloseEditModal}
         title="Editar Contrato"
         size="large"
+        hasChanges={hasChangesEdit}
+        onRequestClose={() => {
+          if (window.confirm('Você tem alterações não salvas. Deseja realmente fechar? O conteúdo será perdido.')) {
+            handleCloseEditModal();
+          }
+        }}
       >
         {isLoadingEditing ? (
           <div style={{ padding: '2rem', textAlign: 'center' }}>Carregando dados do contrato...</div>
@@ -241,8 +267,9 @@ export const Contratos = () => {
             clientes={clientes}
             terrenos={terrenos}
             onSubmit={handleUpdate}
-            onCancel={() => setEditingId(null)}
+            onCancel={handleCloseEditModal}
             isLoading={updateMutation.isPending}
+            onHasChangesChange={setHasChangesEdit}
           />
         ) : (
           <div style={{ padding: '2rem', textAlign: 'center' }}>

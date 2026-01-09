@@ -7,6 +7,7 @@ import { BaseGeradorRemessa, DadosEmpresa } from './geradores/base-gerador.inter
 import { SicoobGeradorRemessa } from './geradores/sicoob-gerador';
 import { RemessaValidator } from './validators/remessa.validator';
 import { validarCPF, validarCNPJ } from '../../common/validators/cpf-cnpj.validator';
+import { BancoProviderFactory } from '../../boletos/providers/banco-provider.factory';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
@@ -27,6 +28,7 @@ export class RemessaService {
     private readonly cadastroContratualService: CadastroContratualService,
     private readonly configService: ConfigService,
     private readonly sicoobGerador: SicoobGeradorRemessa,
+    private readonly bancoProviderFactory: BancoProviderFactory,
   ) {
     // Registrar geradores disponíveis
     this.geradores = new Map();
@@ -63,16 +65,63 @@ export class RemessaService {
       );
     }
 
-    // Buscar boletos
+    // IMPORTANTE: Buscar e validar boletos ANTES de atualizar status de vencimento
+    // Isso evita race condition onde boletos selecionados como 'aberto' são marcados como 'vencido'
+    // durante o processamento e então falham na validação
     const boletos: (Boleto & { cliente?: CadastroContratual })[] = [];
+    
     for (const boletoId of boletoIds) {
-      const boleto = await this.boletosService.findOne(boletoId);
-      const cliente = await this.cadastroContratualService.findOne(boleto.cliente_id);
-      boletos.push({ ...boleto, cliente });
+      // Buscar boleto sem atualizar status (usar findOneRaw)
+      const boleto = await this.boletosService.findOneRaw(boletoId);
+      boletos.push(boleto);
     }
 
-    // Validar boletos
+    // Validar boletos ANTES de atualizar status de vencimento
+    // Isso garante que os boletos selecionados pelo usuário ainda estão válidos
+    // NOTA: Não validamos codigo_barras e linha_digitavel aqui, pois serão gerados automaticamente
     RemessaValidator.validarBoletos(boletos, codigoBancoFinal);
+
+    // IMPORTANTE: Atualizar boletos vencidos DEPOIS da validação inicial
+    // Isso evita múltiplas execuções da mesma query quando há muitos boletos (problema de performance)
+    // Mas não afeta os boletos já validados, pois já foram buscados e validados
+    await this.boletosService.atualizarBoletosVencidos();
+
+    // Processar boletos (gerar nosso número, código de barras, etc.)
+    const provider = this.bancoProviderFactory.getProvider();
+    
+    for (let i = 0; i < boletos.length; i++) {
+      const boleto = boletos[i];
+      const cliente = await this.cadastroContratualService.findOne(boleto.cliente_id);
+      
+      // Gerar nosso número se não existir (só deve ser gerado quando CNAB for gerado)
+      if (!boleto.nosso_numero) {
+        const nossoNumero = provider.gerarNossoNumero(boleto.id, boleto.contrato_id);
+        // Atualizar boleto no banco com nosso número
+        const db = this.databaseService.getDb();
+        db.prepare('UPDATE boletos SET nosso_numero = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+          .run(nossoNumero, boleto.id);
+        boleto.nosso_numero = nossoNumero;
+      }
+      
+      // Gerar código de barras e linha digitável se não existirem
+      if (!boleto.codigo_barras || !boleto.linha_digitavel) {
+        const codigoBarras = provider.calcularCodigoBarras(boleto);
+        const linhaDigitavel = provider.calcularLinhaDigitavel(codigoBarras);
+        
+        // Atualizar boleto no banco
+        const db = this.databaseService.getDb();
+        db.prepare('UPDATE boletos SET codigo_barras = ?, linha_digitavel = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+          .run(codigoBarras, linhaDigitavel, boleto.id);
+        boleto.codigo_barras = codigoBarras;
+        boleto.linha_digitavel = linhaDigitavel;
+      }
+      
+      boletos[i] = { ...boleto, cliente };
+    }
+
+    // Validar campos gerados DEPOIS da geração
+    // Isso garante que todos os campos necessários foram gerados corretamente
+    RemessaValidator.validarCamposGerados(boletos);
     RemessaValidator.validarBancoUnico(boletos, codigoBancoFinal);
 
     // Obter dados da empresa (configuráveis via env)
