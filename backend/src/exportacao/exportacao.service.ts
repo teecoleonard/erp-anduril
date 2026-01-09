@@ -11,6 +11,22 @@ export class ExportacaoService {
   ) {}
 
   /**
+   * Formata data de YYYY-MM-DD para DD/MM/YYYY (PT-BR)
+   */
+  private formatarDataPTBR(data: string | null | undefined): string | null {
+    if (!data) return null;
+    try {
+      const [ano, mes, dia] = data.split('-');
+      if (ano && mes && dia) {
+        return `${dia}/${mes}/${ano}`;
+      }
+      return data; // Retorna original se não conseguir formatar
+    } catch {
+      return data; // Retorna original em caso de erro
+    }
+  }
+
+  /**
    * Calcula a largura das colunas baseada no conteúdo real
    * @param worksheet - Planilha do XLSX
    * @param dados - Array de objetos com os dados
@@ -167,7 +183,7 @@ export class ExportacaoService {
       cliente_nome: contrato.cliente_nome || null,
       cpf_cnpj: contrato.cpf_cnpj || null,
       numero_contrato: contrato.numero_contrato,
-      data_minuta: contrato.data_minuta || null,
+      data_minuta: this.formatarDataPTBR(contrato.data_minuta),
       valor_total: contrato.valor_total,
       valor_entrada: contrato.valor_entrada ?? null,
       saldo_financiado: contrato.saldo_financiado,
@@ -208,8 +224,8 @@ export class ExportacaoService {
       nosso_numero: boleto.nosso_numero || null,
       parcela: boleto.parcela,
       valor_parcela: boleto.valor_parcela,
-      data_vencimento: boleto.data_vencimento,
-      data_pagamento: boleto.data_pagamento || null,
+      data_vencimento: this.formatarDataPTBR(boleto.data_vencimento),
+      data_pagamento: this.formatarDataPTBR(boleto.data_pagamento),
       status: boleto.status,
       codigo_barras: boleto.codigo_barras || null,
       linha_digitavel: boleto.linha_digitavel || null,
@@ -327,7 +343,7 @@ export class ExportacaoService {
       cliente_nome: c.cliente_nome || null,
       cpf_cnpj: c.cpf_cnpj || null,
       numero_contrato: c.numero_contrato,
-      data_minuta: c.data_minuta || null,
+      data_minuta: this.formatarDataPTBR(c.data_minuta),
       valor_total: c.valor_total,
       valor_entrada: c.valor_entrada ?? null,
       saldo_financiado: c.saldo_financiado,
@@ -359,8 +375,8 @@ export class ExportacaoService {
       nosso_numero: b.nosso_numero || null,
       parcela: b.parcela,
       valor_parcela: b.valor_parcela,
-      data_vencimento: b.data_vencimento,
-      data_pagamento: b.data_pagamento || null,
+      data_vencimento: this.formatarDataPTBR(b.data_vencimento),
+      data_pagamento: this.formatarDataPTBR(b.data_pagamento),
       status: b.status,
       codigo_barras: b.codigo_barras || null,
       linha_digitavel: b.linha_digitavel || null,

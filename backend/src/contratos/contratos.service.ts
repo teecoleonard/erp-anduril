@@ -69,9 +69,10 @@ export class ContratosService {
     // Calcular valores
     const valorEntrada = createContratoDto.valor_entrada || 0;
     const saldoFinanciado = createContratoDto.valor_total - valorEntrada;
-    const valorParcela = saldoFinanciado / createContratoDto.quantidade_parcelas;
+    // Arredondar valor_parcela para 2 casas decimais (moeda)
+    const valorParcela = Math.round((saldoFinanciado / createContratoDto.quantidade_parcelas) * 100) / 100;
     const prazo = createContratoDto.prazo || createContratoDto.quantidade_parcelas;
-    const primeiraParcela = createContratoDto.primeira_parcela || valorParcela;
+    const primeiraParcela = createContratoDto.primeira_parcela ?? valorParcela;
     const taxa = createContratoDto.taxa || 0;
     
     // data_minuta será a data atual (automático)
@@ -201,6 +202,12 @@ export class ContratosService {
 
   async findAll(): Promise<Contrato[]> {
     const db = this.databaseService.getDb();
+    
+    // Atualizar status para inadimplente se houver boletos vencidos há mais de 7 dias
+    // IMPORTANTE: Fazer ANTES de buscar a lista para garantir que os dados retornados estejam atualizados
+    await this.atualizarStatusInadimplente();
+
+    // Buscar contratos após atualização do status para garantir dados atualizados
     const contratos = db
       .prepare(
         `SELECT 
@@ -214,6 +221,51 @@ export class ContratosService {
       .all() as Contrato[];
 
     return contratos;
+  }
+
+  /**
+   * Atualiza status dos contratos para 'inadimplente' quando há boletos vencidos há mais de 7 dias
+   * IMPORTANTE: Primeiro atualiza o status dos boletos vencidos, depois verifica contratos inadimplentes
+   */
+  async atualizarStatusInadimplente(): Promise<void> {
+    const db = this.databaseService.getDb();
+    const hoje = new Date();
+    const hojeStr = hoje.toISOString().split('T')[0]; // YYYY-MM-DD
+    const dataLimite = new Date(hoje);
+    dataLimite.setDate(dataLimite.getDate() - 7); // 7 dias atrás
+    const dataLimiteStr = dataLimite.toISOString().split('T')[0];
+
+    // PRIMEIRO: Atualizar status de boletos abertos que já venceram para 'vencido'
+    // Isso garante que o status dos boletos esteja correto antes de verificar inadimplência
+    db.prepare(
+      `UPDATE boletos 
+       SET status = 'vencido', updated_at = CURRENT_TIMESTAMP 
+       WHERE status = 'aberto' 
+         AND data_vencimento < ?`,
+    ).run(hojeStr);
+
+    // DEPOIS: Buscar contratos com boletos vencidos há mais de 7 dias e status diferente de inadimplente
+    // Verifica diretamente a data de vencimento (mais robusto que verificar apenas status='vencido')
+    const contratosInadimplentes = db
+      .prepare(
+        `SELECT DISTINCT c.id
+        FROM contratos c
+        INNER JOIN boletos b ON c.id = b.contrato_id
+        WHERE b.data_vencimento < ?
+          AND b.status IN ('aberto', 'vencido')
+          AND c.status != 'inadimplente'
+          AND c.status != 'cancelado'
+          AND c.status != 'finalizado'`,
+      )
+      .all(dataLimiteStr) as { id: number }[];
+
+    // Atualizar status para inadimplente
+    for (const contrato of contratosInadimplentes) {
+      db.prepare('UPDATE contratos SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(
+        StatusContrato.INADIMPLENTE,
+        contrato.id,
+      );
+    }
   }
 
   async findOne(id: number): Promise<Contrato> {
@@ -241,36 +293,36 @@ export class ContratosService {
     id: number,
     updateContratoDto: UpdateContratoDto,
   ): Promise<Contrato> {
-    // Validar existência
-    await this.findOne(id);
-
     const db = this.databaseService.getDb();
 
-    // Validar cliente se fornecido
-    if (updateContratoDto.cliente_id) {
-      await this.cadastroContratualService.findOne(updateContratoDto.cliente_id);
+    // Buscar contrato atual para validar existência e verificar valores originais
+    const contratoAtual = await this.findOne(id);
+
+    // Validar que cliente_id e terreno_id não podem ser alterados após criação
+    // Esses campos são imutáveis pois definem a identidade fundamental do contrato
+    if (updateContratoDto.cliente_id !== undefined && updateContratoDto.cliente_id !== contratoAtual.cliente_id) {
+      throw new BadRequestException(
+        'O cliente associado ao contrato não pode ser alterado após a criação.',
+      );
     }
 
-    // Validar terreno se fornecido
-    if (updateContratoDto.terreno_id) {
-      await this.terrenosService.findOne(updateContratoDto.terreno_id);
+    if (updateContratoDto.terreno_id !== undefined && updateContratoDto.terreno_id !== contratoAtual.terreno_id) {
+      throw new BadRequestException(
+        'O terreno associado ao contrato não pode ser alterado após a criação.',
+      );
     }
+
+    // Validar que os IDs referenciados ainda existem (integridade referencial)
+    // Isso fornece melhor UX do que depender apenas de constraints do banco
+    await this.cadastroContratualService.findOne(contratoAtual.cliente_id);
+    await this.terrenosService.findOne(contratoAtual.terreno_id);
 
     // Construir query de atualização dinamicamente
     const fields: string[] = [];
     const values: any[] = [];
 
-    // Se cliente_id mudou, apenas atualizar cliente_id (cpf será buscado via JOIN)
-    if (updateContratoDto.cliente_id !== undefined) {
-      await this.cadastroContratualService.findOne(updateContratoDto.cliente_id);
-      fields.push('cliente_id = ?');
-      values.push(updateContratoDto.cliente_id);
-    }
-    
-    if (updateContratoDto.terreno_id !== undefined) {
-      fields.push('terreno_id = ?');
-      values.push(updateContratoDto.terreno_id);
-    }
+    // NOTA: cliente_id e terreno_id são ignorados se fornecidos (já validados acima)
+    // Isso garante que mesmo que sejam enviados com os mesmos valores, não causem problemas
     
     if (updateContratoDto.valor_total !== undefined) {
       fields.push('valor_total = ?');
@@ -323,7 +375,7 @@ export class ContratosService {
       updateContratoDto.valor_entrada !== undefined ||
       updateContratoDto.quantidade_parcelas !== undefined
     ) {
-      const contratoAtual = await this.findOne(id);
+      // Usar contratoAtual já buscado anteriormente (evita chamada duplicada)
       const valorTotal =
         updateContratoDto.valor_total ?? contratoAtual.valor_total;
       const valorEntrada =
@@ -339,7 +391,8 @@ export class ContratosService {
       }
 
       const saldoFinanciado = valorTotal - valorEntrada;
-      const novoValorParcela = saldoFinanciado / quantidadeParcelas;
+      // Arredondar valor_parcela para 2 casas decimais (moeda)
+      const novoValorParcela = Math.round((saldoFinanciado / quantidadeParcelas) * 100) / 100;
       const saldoFinanciadoAnterior = contratoAtual.saldo_financiado;
       const saldoDevedorAtual = contratoAtual.saldo_devedor;
       
@@ -533,15 +586,23 @@ export class ContratosService {
       const dataVencimento = new Date(dataBase);
 
       // Adicionar meses de forma segura
-      const mesAlvo = dataVencimento.getMonth() + parcela;
-      const anoAlvo = dataVencimento.getFullYear() + Math.floor(mesAlvo / 12);
-      const mesFinal = mesAlvo % 12;
+      const mesBase = dataVencimento.getMonth(); // 0-11 (Janeiro = 0, Dezembro = 11)
+      const anoBase = dataVencimento.getFullYear();
+      const mesAlvo = mesBase + parcela;
+      
+      // Calcular mês final (0-11) e ano final
+      // CORREÇÃO: A primeira parcela (parcela = 1) deve ser no mesmo mês da data base
+      // Então subtraímos 1 de mesAlvo antes de calcular o módulo
+      // Exemplo: mesBase = 0 (Janeiro), parcela = 1, mesAlvo = 1 -> mesFinal = 0 (Janeiro)
+      // Exemplo: mesBase = 0 (Janeiro), parcela = 12, mesAlvo = 12 -> mesFinal = 11 (Dezembro)
+      const mesFinal = (mesAlvo - 1) % 12;
+      const anoFinal = anoBase + Math.floor((mesAlvo - 1) / 12);
 
       // Criar data no primeiro dia do mês alvo
-      dataVencimento.setFullYear(anoAlvo, mesFinal, 1);
+      dataVencimento.setFullYear(anoFinal, mesFinal, 1);
 
       // Obter o último dia do mês alvo
-      const ultimoDiaDoMes = new Date(anoAlvo, mesFinal + 1, 0).getDate();
+      const ultimoDiaDoMes = new Date(anoFinal, mesFinal + 1, 0).getDate();
 
       // Usar o dia base, mas se não existir no mês alvo, usar o último dia do mês
       const diaFinal = Math.min(diaBase, ultimoDiaDoMes);

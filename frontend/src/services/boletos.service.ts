@@ -26,5 +26,20 @@ export const boletosService = {
     const response = await api.post<Boleto>(`/boletos/${id}/gerar-codigo-barras`);
     return response.data;
   },
+
+  gerarBoletosManualmente: async (filtros: {
+    contrato_id?: number;
+    contrato_ids?: number[];
+    mes?: number;
+    ano?: number;
+    data_vencimento_inicio?: string;
+    data_vencimento_fim?: string;
+  }): Promise<{ quantidadeGerados: number; boletosIds: number[] }> => {
+    const response = await api.post<{ quantidadeGerados: number; boletosIds: number[] }>(
+      '/boletos/gerar-manualmente',
+      filtros,
+    );
+    return response.data;
+  },
 };
 

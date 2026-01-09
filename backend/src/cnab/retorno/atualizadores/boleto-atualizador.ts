@@ -33,12 +33,27 @@ export class BoletoAtualizador {
 
     for (const detalhe of detalhes) {
       try {
-        // Buscar boleto pelo nosso número
+        // Normalizar nosso número para busca: remover caracteres não numéricos
+        // O nosso número pode vir em diferentes formatos do retorno
+        // O nosso número no banco está salvo como "NNNNNNN-D" (8 dígitos: 7 do número + 1 DV)
+        // Exemplo: "00012345678" -> "12345678"
+        const nossoNumeroBusca = detalhe.nossoNumero.replace(/\D/g, '');
+        
+        // Buscar boleto pelo nosso número (comparação normalizada)
+        // Remove hífens e espaços do nosso número no banco para comparação
         const boleto = db
-          .prepare('SELECT id, status FROM boletos WHERE nosso_numero = ?')
-          .get(detalhe.nossoNumero) as { id: number; status: string } | undefined;
+          .prepare(`
+            SELECT id, status 
+            FROM boletos 
+            WHERE REPLACE(REPLACE(nosso_numero, '-', ''), ' ', '') = ?
+          `)
+          .get(nossoNumeroBusca) as { id: number; status: string } | undefined;
 
         if (!boleto) {
+          this.logger.warn(
+            `Boleto não encontrado para nosso número: ${detalhe.nossoNumero} (normalizado: ${nossoNumeroBusca})`,
+            'BoletoAtualizador',
+          );
           naoEncontrados++;
           continue;
         }

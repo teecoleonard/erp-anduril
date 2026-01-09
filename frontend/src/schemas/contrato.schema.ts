@@ -11,7 +11,7 @@ export const contratoSchema = z.object({
   corretor: z.string().optional(),
   vencimento: z.string().optional(),
   primeira_parcela: z.number().min(0, 'Primeira parcela deve ser maior ou igual a zero').optional(),
-  status: z.enum(['ativo', 'inativo', 'cancelado', 'finalizado']).optional(),
+  status: z.enum(['ativo', 'inativo', 'cancelado', 'finalizado', 'inadimplente']).optional(),
 }).refine((data) => {
   if (data.valor_entrada !== undefined && data.valor_entrada >= data.valor_total) {
     return false;

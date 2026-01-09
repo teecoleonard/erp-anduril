@@ -12,11 +12,12 @@ Conforme especificação do Sicoob:
 
 **Método de cálculo do DV:**
 1. Concatenar: Cooperativa(4) + Cliente(10) + Nosso Número(7) = 21 dígitos
-2. Alinhar constante 3197 repetida de trás para frente
-3. Multiplicar cada dígito pelo correspondente da constante
-4. Somar resultados
-5. Calcular módulo 11
-6. Se resto = 0 ou 1, DV = 0; caso contrário, DV = 11 - resto
+2. Iterar a sequência de trás para frente (do último dígito para o primeiro)
+3. Alinhar constante 3197 repetida de trás para frente (começando do último dígito da constante: 7)
+4. Multiplicar cada dígito da sequência pelo correspondente da constante
+5. Somar resultados
+6. Calcular módulo 11
+7. Se resto = 0 ou 1, DV = 0; caso contrário, DV = 11 - resto
 
 **Formato final**: 8 dígitos (7 do nosso número + 1 do DV)
 
@@ -146,6 +147,9 @@ EMPRESA_NOME=EMPRESA LTDA
 2. **Nosso Número**:
    - Formato para exibição: `NNNNNNN-D` (7 dígitos + hífen + 1 DV)
    - Formato para código de barras: `NNNNNNND` (8 dígitos sem hífen)
+   - **Geração**: O nosso número é gerado **automaticamente apenas quando o arquivo CNAB (remessa) é gerado**
+   - **Regra**: O nosso número não é gerado ao criar o boleto, apenas quando a remessa CNAB é processada
+   - **Validação**: Se tentar gerar código de barras sem nosso número, o sistema lança erro informando que o nosso número só é gerado durante a geração do CNAB
 
 3. **Fator de Vencimento**:
    - Implementação automática da mudança de data base em 22/02/2025
@@ -155,15 +159,41 @@ EMPRESA_NOME=EMPRESA LTDA
    - CPF/CNPJ validado em múltiplas camadas (DTO + Service)
    - Validação de dados da empresa antes de gerar remessa CNAB
 
+5. **Cálculo de Datas de Parcelas**:
+   - **Fórmula corrigida**: Cálculo seguro de datas de vencimento para parcelas mensais
+   - **Tratamento de múltiplos de 12 meses**: Quando `mesAlvo % 12 === 0`, retorna Dezembro (mês 11) do ano seguinte
+   - **Incremento de ano**: `anoFinal = anoBase + Math.floor(mesAlvo / 12)` garante incremento correto do ano
+   - **Exemplo**: Contrato iniciado em Janeiro (mês 0), parcela 12 → Dezembro (mês 11) do ano seguinte
+   - **Dia do vencimento**: Mantém o dia da data minuta, ajustando para o último dia do mês se necessário
+
+6. **Status de Contratos**:
+   - **Status "inadimplente"**: Contratos são automaticamente marcados como inadimplentes quando possuem boletos vencidos há mais de 7 dias
+   - **Atualização automática**: O status é verificado e atualizado automaticamente ao buscar contratos
+   - **Validação no banco**: O CHECK constraint da tabela `contratos` inclui `'inadimplente'` como status válido
+
+7. **Geração Manual de Boletos**:
+   - **Endpoint**: `POST /boletos/gerar-manualmente`
+   - **Filtros disponíveis**:
+     - Por contrato específico (`contrato_id`)
+     - Por múltiplos contratos (`contrato_ids`)
+     - Por mês/ano (`mes`, `ano`)
+     - Por intervalo de datas (`data_vencimento_inicio`, `data_vencimento_fim`)
+   - **Comportamento**: Gera boletos para parcelas que correspondem aos filtros especificados
+   - **Cálculo de datas**: Usa a mesma lógica corrigida de cálculo de datas de parcelas
+
 ---
 
 ## ✅ Status
 
-- ✅ Cálculo do nosso número com constante 3197
+- ✅ Cálculo do nosso número com constante 3197 (iteração de trás para frente)
 - ✅ Fator de vencimento com data base dinâmica
 - ✅ Código de barras com campo livre correto
 - ✅ Linha digitável formatada corretamente
 - ✅ DVs calculados conforme especificação
 - ✅ Validação de CPF/CNPJ integrada
 - ✅ Estrutura extensível para outros bancos
+- ✅ Geração do nosso número apenas durante criação de remessa CNAB
+- ✅ Cálculo correto de datas de parcelas (tratamento de múltiplos de 12 meses)
+- ✅ Status "inadimplente" automático para contratos com boletos vencidos
+- ✅ Geração manual de boletos com múltiplos filtros
 
