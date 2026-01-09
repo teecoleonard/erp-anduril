@@ -8,12 +8,13 @@ import {
   Min,
 } from 'class-validator';
 
-// Validar se o status do contrato é ativo, inativo, cancelado ou finalizado.
+// Validar se o status do contrato é ativo, inativo, cancelado, finalizado ou inadimplente.
 export enum StatusContrato {
   ATIVO = 'ativo',
   INATIVO = 'inativo',
   CANCELADO = 'cancelado',
   FINALIZADO = 'finalizado',
+  INADIMPLENTE = 'inadimplente',
 }
 
 export class CreateContratoDto {

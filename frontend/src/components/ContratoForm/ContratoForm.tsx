@@ -1,6 +1,6 @@
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { FormField } from '../FormField/FormField';
 import { contratoSchema, ContratoFormData } from '../../schemas/contrato.schema';
 import { Contrato, CadastroContratual, Terreno } from '../../types';
@@ -13,6 +13,7 @@ interface ContratoFormProps {
   onSubmit: (data: ContratoFormData) => void | Promise<void>;
   onCancel: () => void;
   isLoading?: boolean;
+  onHasChangesChange?: (hasChanges: boolean) => void; // Callback para notificar mudanças
 }
 
 export const ContratoForm = ({
@@ -22,76 +23,111 @@ export const ContratoForm = ({
   onSubmit,
   onCancel,
   isLoading,
+  onHasChangesChange,
 }: ContratoFormProps) => {
+  // Calcular valores padrão do formulário (usar useMemo para evitar recriação desnecessária)
+  const defaultValues = useMemo<ContratoFormData>(() => {
+    if (contrato) {
+      return {
+        cliente_id: contrato.cliente_id,
+        terreno_id: contrato.terreno_id,
+        valor_total: contrato.valor_total,
+        valor_entrada: contrato.valor_entrada ?? undefined,
+        quantidade_parcelas: contrato.quantidade_parcelas,
+        prazo: contrato.prazo ?? undefined,
+        taxa: contrato.taxa ?? undefined,
+        corretor: contrato.corretor || '',
+        vencimento: contrato.vencimento || '',
+        primeira_parcela: contrato.primeira_parcela ?? undefined,
+        status: contrato.status || 'ativo',
+      };
+    }
+    return {
+      status: 'ativo',
+    } as ContratoFormData;
+  }, [contrato]);
+
   const {
     register,
     handleSubmit,
     watch,
+    getValues,
     setValue,
-    formState: { errors },
+    reset,
+    formState: { errors, isDirty },
   } = useForm<ContratoFormData>({
     resolver: zodResolver(contratoSchema),
-    defaultValues: contrato
-      ? {
-          cliente_id: contrato.cliente_id,
-          terreno_id: contrato.terreno_id,
-          valor_total: contrato.valor_total,
-          valor_entrada: contrato.valor_entrada,
-          quantidade_parcelas: contrato.quantidade_parcelas,
-          prazo: contrato.prazo,
-          taxa: contrato.taxa,
-          corretor: contrato.corretor || '',
-          vencimento: contrato.vencimento || '',
-          primeira_parcela: contrato.primeira_parcela,
-          status: contrato.status,
-        }
-      : {
-          status: 'ativo',
-        },
+    defaultValues,
   });
+
+  // Atualizar valores do formulário quando o contrato mudar (importante para edição)
+  // Resetar quando o contrato mudar (objeto completo, não apenas ID) para garantir que dados atualizados sejam carregados
+  useEffect(() => {
+    reset(defaultValues, { keepDefaultValues: false });
+  }, [defaultValues, reset]); // Resetar quando defaultValues mudar (que depende do contrato completo)
+
+  // Notificar mudanças no formulário
+  useEffect(() => {
+    if (onHasChangesChange) {
+      onHasChangesChange(isDirty);
+    }
+  }, [isDirty, onHasChangesChange]);
 
   const terrenoId = watch('terreno_id');
   const valorTotal = watch('valor_total');
   const valorEntrada = watch('valor_entrada');
   const quantidadeParcelas = watch('quantidade_parcelas');
+  const primeiraParcela = watch('primeira_parcela');
 
-  // Preencher valores do terreno quando um terreno for selecionado
+  // Preencher valores do terreno quando um terreno for selecionado (apenas como sugestão inicial)
+  // IMPORTANTE: Este efeito só deve rodar quando o terreno muda, não quando os valores do formulário mudam
   useEffect(() => {
     if (terrenoId && !contrato) {
-      // Só preenche automaticamente se não estiver editando um contrato existente
+      // Preenche automaticamente apenas uma vez quando o terreno é selecionado (sugestão inicial)
       const terrenoSelecionado = terrenos.find((t) => t.id === terrenoId);
       if (terrenoSelecionado) {
-        // Preencher valor_total com valor_nominal do terreno
-        if (terrenoSelecionado.valor_nominal) {
+        // Usar getValues() para obter valores atuais sem criar dependência reativa
+        const valoresAtuais = getValues();
+        
+        // Preencher apenas se o campo estiver vazio, null ou undefined (não zero, pois zero é válido)
+        if ((valoresAtuais.valor_total === undefined || valoresAtuais.valor_total === null) && terrenoSelecionado.valor_nominal) {
           setValue('valor_total', terrenoSelecionado.valor_nominal);
         }
         
-        // Preencher valor_entrada se existir no terreno
-        if (terrenoSelecionado.valor_entrada) {
+        if ((valoresAtuais.valor_entrada === undefined || valoresAtuais.valor_entrada === null) && terrenoSelecionado.valor_entrada) {
           setValue('valor_entrada', terrenoSelecionado.valor_entrada);
         }
         
-        // Preencher quantidade_parcelas se existir no terreno
-        if (terrenoSelecionado.quantidade_parcelas) {
+        if ((valoresAtuais.quantidade_parcelas === undefined || valoresAtuais.quantidade_parcelas === null) && terrenoSelecionado.quantidade_parcelas) {
           setValue('quantidade_parcelas', terrenoSelecionado.quantidade_parcelas);
         }
       }
     }
-  }, [terrenoId, terrenos, setValue, contrato]);
+    // Removidas as dependências dos valores observados para evitar loop infinito e permitir edição livre
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [terrenoId, terrenos, setValue, contrato, getValues]);
   
-  // Calcular apenas se os valores necessários estiverem preenchidos
+  // Calcular valores derivados em tempo real
   const saldoFinanciado = 
     valorTotal && valorEntrada !== undefined && valorEntrada !== null
-      ? Number(valorTotal) - Number(valorEntrada)
+      ? Math.round((Number(valorTotal) - Number(valorEntrada)) * 100) / 100
       : null;
   
-  const valorParcela = 
+  const valorParcelaCalculado = 
     saldoFinanciado !== null && quantidadeParcelas && quantidadeParcelas > 0
-      ? saldoFinanciado / Number(quantidadeParcelas)
+      ? Math.round((saldoFinanciado / Number(quantidadeParcelas)) * 100) / 100
       : null;
 
+  // Atualizar primeira_parcela automaticamente se não estiver preenchida
+  // IMPORTANTE: Verificar explicitamente undefined/null, pois 0 é um valor válido
+  useEffect(() => {
+    if (valorParcelaCalculado !== null && (primeiraParcela === undefined || primeiraParcela === null)) {
+      setValue('primeira_parcela', valorParcelaCalculado, { shouldDirty: false });
+    }
+  }, [valorParcelaCalculado, primeiraParcela, setValue]);
+
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="contrato-form">
+    <form onSubmit={handleSubmit(onSubmit as any)} className="contrato-form">
       <div className="form-row">
         <FormField label="Cliente" error={errors.cliente_id?.message} required>
           <select
@@ -206,20 +242,47 @@ export const ContratoForm = ({
           <option value="inativo">Inativo</option>
           <option value="cancelado">Cancelado</option>
           <option value="finalizado">Finalizado</option>
+          <option value="inadimplente">Inadimplente</option>
         </select>
       </FormField>
 
-      {valorTotal && quantidadeParcelas && saldoFinanciado !== null && valorParcela !== null && !isNaN(saldoFinanciado) && !isNaN(valorParcela) && (
+      {valorTotal && quantidadeParcelas && saldoFinanciado !== null && valorParcelaCalculado !== null && !isNaN(saldoFinanciado) && !isNaN(valorParcelaCalculado) && (
         <div className="form-calculations">
           <h4>Resumo do Financiamento</h4>
+          <div className="calculation-row">
+            <span>Valor Total:</span>
+            <strong>R$ {Number(valorTotal).toFixed(2)}</strong>
+          </div>
+          {valorEntrada && valorEntrada > 0 && (
+            <div className="calculation-row">
+              <span>Valor Entrada:</span>
+              <strong>R$ {Number(valorEntrada).toFixed(2)}</strong>
+            </div>
+          )}
           <div className="calculation-row">
             <span>Saldo Financiado:</span>
             <strong>R$ {saldoFinanciado.toFixed(2)}</strong>
           </div>
           <div className="calculation-row">
-            <span>Valor da Parcela:</span>
-            <strong>R$ {valorParcela.toFixed(2)}</strong>
+            <span>Quantidade de Parcelas:</span>
+            <strong>{quantidadeParcelas}</strong>
           </div>
+          <div className="calculation-row">
+            <span>Valor da Parcela (calculado):</span>
+            <strong>R$ {valorParcelaCalculado.toFixed(2)}</strong>
+          </div>
+          {primeiraParcela && primeiraParcela !== valorParcelaCalculado && (
+            <div className="calculation-row">
+              <span>Primeira Parcela (personalizada):</span>
+              <strong>R$ {Number(primeiraParcela).toFixed(2)}</strong>
+            </div>
+          )}
+          {quantidadeParcelas && valorParcelaCalculado && saldoFinanciado !== null && (
+            <div className="calculation-row calculation-total">
+              <span>Total a Financiar:</span>
+              <strong>R$ {saldoFinanciado.toFixed(2)}</strong>
+            </div>
+          )}
         </div>
       )}
 

@@ -25,26 +25,8 @@ export class RemessaValidator {
         );
       }
 
-      // Validar nosso número
-      if (!boleto.nosso_numero || boleto.nosso_numero.trim() === '') {
-        throw new BadRequestException(
-          `Boleto ${boleto.id} não possui nosso número gerado. Gere o código de barras antes de criar a remessa.`,
-        );
-      }
-
-      // Validar código de barras
-      if (!boleto.codigo_barras || boleto.codigo_barras.length !== 44) {
-        throw new BadRequestException(
-          `Boleto ${boleto.id} não possui código de barras válido. Gere o código de barras antes de criar a remessa.`,
-        );
-      }
-
-      // Validar linha digitável
-      if (!boleto.linha_digitavel || boleto.linha_digitavel.trim() === '') {
-        throw new BadRequestException(
-          `Boleto ${boleto.id} não possui linha digitável. Gere o código de barras antes de criar a remessa.`,
-        );
-      }
+      // Validar nosso número (será gerado automaticamente se não existir)
+      // Não validamos aqui porque será gerado durante o processamento se não existir
 
       // Validar valor
       if (!boleto.valor_parcela || boleto.valor_parcela <= 0) {
@@ -84,6 +66,37 @@ export class RemessaValidator {
             `Boleto ${boleto.id} pertence ao banco ${codigoBancoBoleto}, mas a remessa é para o banco ${codigoBancoEsperado}`,
           );
         }
+      }
+    }
+  }
+
+  /**
+   * Valida campos gerados automaticamente (codigo_barras, linha_digitavel, nosso_numero)
+   * Deve ser chamado DEPOIS da geração desses campos
+   * @param boletos Lista de boletos já processados
+   * @throws BadRequestException se algum campo gerado for inválido
+   */
+  static validarCamposGerados(boletos: Boleto[]): void {
+    for (const boleto of boletos) {
+      // Validar nosso número (deve ter sido gerado)
+      if (!boleto.nosso_numero || boleto.nosso_numero.trim() === '') {
+        throw new BadRequestException(
+          `Boleto ${boleto.id} não possui nosso número gerado após processamento.`,
+        );
+      }
+
+      // Validar código de barras (deve ter sido gerado)
+      if (!boleto.codigo_barras || boleto.codigo_barras.length !== 44) {
+        throw new BadRequestException(
+          `Boleto ${boleto.id} não possui código de barras válido após processamento. Código de barras deve ter 44 caracteres, mas tem ${boleto.codigo_barras?.length || 0}.`,
+        );
+      }
+
+      // Validar linha digitável (deve ter sido gerada)
+      if (!boleto.linha_digitavel || boleto.linha_digitavel.trim() === '') {
+        throw new BadRequestException(
+          `Boleto ${boleto.id} não possui linha digitável após processamento.`,
+        );
       }
     }
   }
