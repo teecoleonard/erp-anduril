@@ -59,7 +59,7 @@ export const Modal = ({
   if (!isOpen) return null;
 
   return (
-    <div className="modal-overlay" onClick={handleClose}>
+    <div className="modal-overlay" onClick={handleClose} >
       {/* Clique no overlay fecha o modal (com confirmação se houver mudanças não salvas) */}
       <div
         className={`modal-content modal-${size}`}
