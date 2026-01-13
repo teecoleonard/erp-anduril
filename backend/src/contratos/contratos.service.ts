@@ -177,18 +177,8 @@ export class ContratosService {
         );
       }
 
-      // Gerar boletos automaticamente dentro da transação
-      // Usar data_minuta como base para cálculo de vencimentos
-      // Usar primeira_parcela para o valor da primeira parcela, depois valor_parcela
-      this.gerarBoletosSync(
-        db,
-        contratoId,
-        createContratoDto.cliente_id,
-        dataMinuta,
-        createContratoDto.quantidade_parcelas,
-        valorParcela,
-        primeiraParcela,
-      );
+      // Boletos não são mais gerados automaticamente
+      // Devem ser gerados manualmente através da interface de boletos
 
       return contratoId;
     });
@@ -550,94 +540,4 @@ export class ContratosService {
     return `${ano}-${timestampFallback}-${sequencial.toString().padStart(4, '0')}`;
   }
 
-  /**
-   * Gera boletos automaticamente para um contrato
-   */
-  private async gerarBoletos(
-    contratoId: number,
-    clienteId: number,
-    dataMinuta: string,
-    quantidadeParcelas: number,
-    valorParcela: number,
-    primeiraParcela: number,
-  ): Promise<void> {
-    const db = this.databaseService.getDb();
-    this.gerarBoletosSync(db, contratoId, clienteId, dataMinuta, quantidadeParcelas, valorParcela, primeiraParcela);
-  }
-
-  /**
-   * Versão síncrona de gerarBoletos para uso dentro de transações
-   */
-  private gerarBoletosSync(
-    db: ReturnType<typeof this.databaseService.getDb>,
-    contratoId: number,
-    clienteId: number,
-    dataMinuta: string,
-    quantidadeParcelas: number,
-    valorParcela: number,
-    primeiraParcela: number,
-  ): void {
-    const dataBase = new Date(dataMinuta);
-    const diaBase = dataBase.getDate(); // Dia do mês da data minuta
-
-    for (let parcela = 1; parcela <= quantidadeParcelas; parcela++) {
-      // Calcular data de vencimento (mensal a partir da data minuta)
-      // Usar uma abordagem segura que evita overflow de datas
-      const dataVencimento = new Date(dataBase);
-
-      // Adicionar meses de forma segura
-      const mesBase = dataVencimento.getMonth(); // 0-11 (Janeiro = 0, Dezembro = 11)
-      const anoBase = dataVencimento.getFullYear();
-      const mesAlvo = mesBase + parcela;
-      
-      // Calcular mês final (0-11) e ano final
-      // CORREÇÃO: A primeira parcela (parcela = 1) deve ser no mesmo mês da data base
-      // Então subtraímos 1 de mesAlvo antes de calcular o módulo
-      // Exemplo: mesBase = 0 (Janeiro), parcela = 1, mesAlvo = 1 -> mesFinal = 0 (Janeiro)
-      // Exemplo: mesBase = 0 (Janeiro), parcela = 12, mesAlvo = 12 -> mesFinal = 11 (Dezembro)
-      const mesFinal = (mesAlvo - 1) % 12;
-      const anoFinal = anoBase + Math.floor((mesAlvo - 1) / 12);
-
-      // Criar data no primeiro dia do mês alvo
-      dataVencimento.setFullYear(anoFinal, mesFinal, 1);
-
-      // Obter o último dia do mês alvo
-      const ultimoDiaDoMes = new Date(anoFinal, mesFinal + 1, 0).getDate();
-
-      // Usar o dia base, mas se não existir no mês alvo, usar o último dia do mês
-      const diaFinal = Math.min(diaBase, ultimoDiaDoMes);
-
-      dataVencimento.setDate(diaFinal);
-
-      // Usar primeira_parcela para a primeira parcela, depois valor_parcela
-      const valorParcelaAtual = parcela === 1 ? primeiraParcela : valorParcela;
-
-      // Gerar número de boleto único
-      const numeroBoleto = this.gerarNumeroBoleto(contratoId, parcela);
-
-      // Inserir boleto
-      db.prepare(
-        `INSERT INTO boletos (
-          contrato_id, cliente_id, numero_boleto, parcela,
-          valor_parcela, data_vencimento, status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        contratoId,
-        clienteId,
-        numeroBoleto,
-        parcela,
-        valorParcelaAtual,
-        dataVencimento.toISOString().split('T')[0],
-        'aberto',
-      );
-    }
-  }
-
-  /**
-   * Gera número de boleto único
-   */
-  private gerarNumeroBoleto(contratoId: number, parcela: number): string {
-    const timestamp = Date.now().toString().slice(-8);
-    return `BOL-${contratoId}-${parcela.toString().padStart(3, '0')}-${timestamp}`;
-  }
 }
