@@ -7,6 +7,9 @@ import {
   Query,
   ParseIntPipe,
   Post,
+  Delete,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import { BoletosService } from './boletos.service';
 import { UpdateBoletoDto } from './dto/update-boleto.dto';
@@ -52,5 +55,11 @@ export class BoletosController {
   @Post(':id/gerar-codigo-barras')
   gerarCodigoBarras(@Param('id', ParseIntPipe) id: number) {
     return this.boletosService.gerarCodigoBarras(id);
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  remove(@Param('id', ParseIntPipe) id: number) {
+    return this.boletosService.remove(id);
   }
 }

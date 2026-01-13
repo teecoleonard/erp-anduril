@@ -48,7 +48,7 @@ export type CreateRemessaPayload = z.infer<typeof CreateRemessaSchema>;
 // ============================================================================
 
 export const UpdateBoletoSchema = z.object({
-  status: z.enum(['aberto', 'liquidado', 'cancelado', 'vencido']).optional(),
+  status: z.enum(['aberto', 'liquidado', 'baixado', 'cancelado', 'vencido']).optional(),
   observacoes: z.string().optional(),
 });
 
@@ -122,7 +122,7 @@ export const ExportarBoletosSchema = z.object({
   formato: z.enum(['xlsx', 'csv']),
   filtros: z
     .object({
-      status: z.enum(['aberto', 'liquidado', 'cancelado', 'vencido']).optional(),
+      status: z.enum(['aberto', 'liquidado', 'baixado', 'cancelado', 'vencido']).optional(),
       data_inicio: z.string().optional(),
       data_fim: z.string().optional(),
     })

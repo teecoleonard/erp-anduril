@@ -72,11 +72,8 @@ erDiagram
         TEXT lote
         TEXT quadra
         REAL area
-        REAL valor_bruto
-        REAL valor_nominal
-        REAL valor_entrada
-        INTEGER quantidade_parcelas
-        REAL correcao
+        TEXT logradouro
+        REAL preco
         TEXT condicoes_pagamento
         TEXT status
         DATETIME created_at
@@ -359,15 +356,17 @@ Armazena informações dos lotes/terrenos disponíveis para venda.
 | `lote` | TEXT | NULL | Número do lote |
 | `quadra` | TEXT | NULL | Número da quadra |
 | `area` | REAL | NULL | Área total do terreno em metros quadrados |
-| `valor_bruto` | REAL | NOT NULL | Valor bruto do terreno antes de qualquer desconto/correção |
-| `valor_nominal` | REAL | NOT NULL | Valor nominal de venda do terreno |
-| `valor_entrada` | REAL | NULL | Valor sugerido para entrada (opcional) |
-| `quantidade_parcelas` | INTEGER | NULL | Quantidade sugerida de parcelas (opcional) |
-| `correcao` | REAL | DEFAULT 0 | Percentual ou valor de correção monetária aplicado |
+| `logradouro` | TEXT | NULL | Endereço/logradouro do terreno |
+| `preco` | REAL | NOT NULL | Preço base/sugerido do terreno |
 | `condicoes_pagamento` | TEXT | NULL | Condições de pagamento em texto livre |
 | `status` | TEXT | DEFAULT 'disponivel', CHECK | Status do terreno: 'disponivel', 'reservado', 'vendido' |
 | `created_at` | DATETIME | DEFAULT CURRENT_TIMESTAMP | Data e hora de criação do registro |
 | `updated_at` | DATETIME | DEFAULT CURRENT_TIMESTAMP | Data e hora da última atualização |
+
+### Observações Importantes
+
+- **`preco`**: Preço base/sugerido do terreno. Os valores finais negociados (valor_total, valor_entrada, parcelas, taxa) são definidos no **contrato**, não no terreno.
+- **Campos removidos**: Os campos `valor_bruto`, `valor_nominal`, `valor_entrada`, `quantidade_parcelas` e `correcao` foram removidos do terreno, pois pertencem ao contrato. Valores existentes foram migrados para `preco` durante a atualização.
 
 ### Valores Possíveis para `status`
 

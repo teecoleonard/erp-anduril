@@ -1,14 +1,35 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Inject, OnModuleInit } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { BoletosService } from '../boletos/boletos.service';
+import { ConfigService } from '../config/config.service';
+import { LoggerService } from '../common/logger/logger.service';
 import * as XLSX from 'xlsx';
+import * as fs from 'fs';
+import * as fsPromises from 'fs/promises';
+import * as path from 'path';
 
 @Injectable()
-export class ExportacaoService {
+export class ExportacaoService implements OnModuleInit {
+  private ultimaAtualizacao: Map<string, number> = new Map();
+
   constructor(
     private readonly databaseService: DatabaseService,
     private readonly boletosService: BoletosService,
+    @Inject(ConfigService)
+    private readonly configService: ConfigService,
+    @Inject(LoggerService)
+    private readonly logger: LoggerService,
   ) {}
+
+  async onModuleInit() {
+    // Inicializar exportação automática se pasta estiver configurada
+    const pasta = this.configService.getExportacaoPasta();
+    if (pasta) {
+      this.logger.log(`Exportação automática ativada. Pasta: ${pasta}`, 'ExportacaoService');
+      // Fazer exportação inicial
+      await this.exportarTodosAutomaticamente();
+    }
+  }
 
   /**
    * Formata data de YYYY-MM-DD para DD/MM/YYYY (PT-BR)
@@ -140,11 +161,8 @@ export class ExportacaoService {
       lote: terreno.lote || null,
       quadra: terreno.quadra || null,
       area: terreno.area ?? null,
-      valor_bruto: terreno.valor_bruto,
-      valor_nominal: terreno.valor_nominal,
-      valor_entrada: terreno.valor_entrada ?? null,
-      quantidade_parcelas: terreno.quantidade_parcelas ?? null,
-      correcao: terreno.correcao ?? null,
+      logradouro: terreno.logradouro || null,
+      preco: terreno.preco ?? null,
       condicoes_pagamento: terreno.condicoes_pagamento || null,
       status: terreno.status,
       created_at: terreno.created_at || null,
@@ -310,11 +328,8 @@ export class ExportacaoService {
       lote: t.lote || null,
       quadra: t.quadra || null,
       area: t.area ?? null,
-      valor_bruto: t.valor_bruto,
-      valor_nominal: t.valor_nominal,
-      valor_entrada: t.valor_entrada ?? null,
-      quantidade_parcelas: t.quantidade_parcelas ?? null,
-      correcao: t.correcao ?? null,
+      logradouro: t.logradouro || null,
+      preco: t.preco,
       condicoes_pagamento: t.condicoes_pagamento || null,
       status: t.status,
       created_at: t.created_at || null,
@@ -389,5 +404,179 @@ export class ExportacaoService {
     XLSX.utils.book_append_sheet(workbook, boletosSheet, 'Boletos');
 
     return XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+  }
+
+  /**
+   * Salva arquivo Excel automaticamente na pasta configurada
+   */
+  private async salvarArquivoExcel(nomeArquivo: string, buffer: Buffer): Promise<void> {
+    const pasta = this.configService.getExportacaoPasta();
+    if (!pasta) {
+      return; // Pasta não configurada, não salva
+    }
+
+    try {
+      // Garantir que a pasta existe
+      if (!fs.existsSync(pasta)) {
+        await fsPromises.mkdir(pasta, { recursive: true });
+      }
+
+      const caminhoArquivo = path.join(pasta, nomeArquivo);
+      await fsPromises.writeFile(caminhoArquivo, buffer);
+      this.logger.log(`Arquivo Excel salvo: ${caminhoArquivo}`, 'ExportacaoService');
+    } catch (error) {
+      this.logger.error(
+        `Erro ao salvar arquivo Excel: ${error instanceof Error ? error.message : String(error)}`,
+        'ExportacaoService',
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Verifica se precisa atualizar o arquivo baseado na última modificação
+   */
+  private precisaAtualizar(tipo: string): boolean {
+    const pasta = this.configService.getExportacaoPasta();
+    if (!pasta) {
+      return false;
+    }
+
+    const nomeArquivo = this.getNomeArquivo(tipo);
+    const caminhoArquivo = path.join(pasta, nomeArquivo);
+
+    try {
+      if (!fs.existsSync(caminhoArquivo)) {
+        return true; // Arquivo não existe, precisa criar
+      }
+
+      const stats = fs.statSync(caminhoArquivo);
+      const ultimaModificacao = stats.mtimeMs;
+      const ultimaAtualizacao = this.ultimaAtualizacao.get(tipo) || 0;
+
+      // Atualizar se arquivo foi modificado externamente ou se nunca foi atualizado
+      if (ultimaModificacao > ultimaAtualizacao) {
+        return true;
+      }
+
+      return false;
+    } catch (error) {
+      // Em caso de erro, tenta atualizar
+      return true;
+    }
+  }
+
+  /**
+   * Obtém o nome do arquivo para cada tipo de exportação
+   */
+  private getNomeArquivo(tipo: string): string {
+    const data = new Date().toISOString().split('T')[0];
+    const nomes: Record<string, string> = {
+      clientes: `clientes_${data}.xlsx`,
+      terrenos: `terrenos_${data}.xlsx`,
+      contratos: `contratos_${data}.xlsx`,
+      boletos: `boletos_${data}.xlsx`,
+      relatorio_completo: `relatorio_completo_${data}.xlsx`,
+    };
+    return nomes[tipo] || `${tipo}_${data}.xlsx`;
+  }
+
+  /**
+   * Exporta todos os arquivos automaticamente
+   */
+  async exportarTodosAutomaticamente(): Promise<void> {
+    const pasta = this.configService.getExportacaoPasta();
+    if (!pasta) {
+      return; // Pasta não configurada
+    }
+
+    try {
+      // Exportar cada tipo
+      await this.exportarClientesAutomatico();
+      await this.exportarTerrenosAutomatico();
+      await this.exportarContratosAutomatico();
+      await this.exportarBoletosAutomatico();
+      await this.exportarRelatorioCompletoAutomatico();
+
+      this.logger.log('Exportação automática concluída', 'ExportacaoService');
+    } catch (error) {
+      this.logger.error(
+        `Erro na exportação automática: ${error instanceof Error ? error.message : String(error)}`,
+        'ExportacaoService',
+      );
+    }
+  }
+
+  /**
+   * Exporta clientes automaticamente
+   */
+  async exportarClientesAutomatico(): Promise<void> {
+    if (!this.precisaAtualizar('clientes')) {
+      return;
+    }
+
+    const buffer = await this.exportarClientes();
+    await this.salvarArquivoExcel(this.getNomeArquivo('clientes'), buffer);
+    this.ultimaAtualizacao.set('clientes', Date.now());
+  }
+
+  /**
+   * Exporta terrenos automaticamente
+   */
+  async exportarTerrenosAutomatico(): Promise<void> {
+    if (!this.precisaAtualizar('terrenos')) {
+      return;
+    }
+
+    const buffer = await this.exportarTerrenos();
+    await this.salvarArquivoExcel(this.getNomeArquivo('terrenos'), buffer);
+    this.ultimaAtualizacao.set('terrenos', Date.now());
+  }
+
+  /**
+   * Exporta contratos automaticamente
+   */
+  async exportarContratosAutomatico(): Promise<void> {
+    if (!this.precisaAtualizar('contratos')) {
+      return;
+    }
+
+    const buffer = await this.exportarContratos();
+    await this.salvarArquivoExcel(this.getNomeArquivo('contratos'), buffer);
+    this.ultimaAtualizacao.set('contratos', Date.now());
+  }
+
+  /**
+   * Exporta boletos automaticamente
+   */
+  async exportarBoletosAutomatico(): Promise<void> {
+    if (!this.precisaAtualizar('boletos')) {
+      return;
+    }
+
+    const buffer = await this.exportarBoletos();
+    await this.salvarArquivoExcel(this.getNomeArquivo('boletos'), buffer);
+    this.ultimaAtualizacao.set('boletos', Date.now());
+  }
+
+  /**
+   * Exporta relatório completo automaticamente
+   */
+  async exportarRelatorioCompletoAutomatico(): Promise<void> {
+    if (!this.precisaAtualizar('relatorio_completo')) {
+      return;
+    }
+
+    const buffer = await this.exportarRelatorioCompleto();
+    await this.salvarArquivoExcel(this.getNomeArquivo('relatorio_completo'), buffer);
+    this.ultimaAtualizacao.set('relatorio_completo', Date.now());
+  }
+
+  /**
+   * Força atualização de todos os arquivos
+   */
+  async forcarAtualizacao(): Promise<void> {
+    this.ultimaAtualizacao.clear();
+    await this.exportarTodosAutomaticamente();
   }
 }

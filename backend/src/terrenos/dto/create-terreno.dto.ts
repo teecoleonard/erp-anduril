@@ -34,31 +34,13 @@ export class CreateTerrenoDto {
   @Min(0, { message: 'Área deve ser maior ou igual a zero' })
   area?: number;
 
-  @IsNumber({}, { message: 'Valor bruto é obrigatório e deve ser um número' })
-  @Min(0, { message: 'Valor bruto deve ser maior ou igual a zero' })
-  valor_bruto!: number;
-
-  @IsNumber(
-    {},
-    { message: 'Valor nominal é obrigatório e deve ser um número' },
-  )
-  @Min(0, { message: 'Valor nominal deve ser maior ou igual a zero' })
-  valor_nominal!: number;
-
   @IsOptional()
-  @IsNumber({}, { message: 'Valor entrada deve ser um número' })
-  @Min(0, { message: 'Valor entrada deve ser maior ou igual a zero' })
-  valor_entrada?: number;
+  @IsString()
+  logradouro?: string;
 
-  @IsOptional()
-  @IsInt({ message: 'Quantidade de parcelas deve ser um número inteiro' })
-  @Min(1, { message: 'Quantidade de parcelas deve ser maior que zero' })
-  quantidade_parcelas?: number;
-
-  @IsOptional()
-  @IsNumber({}, { message: 'Correção deve ser um número' })
-  @Min(0, { message: 'Correção deve ser maior ou igual a zero' })
-  correcao?: number;
+  @IsNumber({}, { message: 'Preço é obrigatório e deve ser um número' })
+  @Min(0, { message: 'Preço deve ser maior ou igual a zero' })
+  preco!: number;
 
   @IsOptional()
   @IsString()

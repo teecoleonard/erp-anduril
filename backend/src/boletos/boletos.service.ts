@@ -50,6 +50,16 @@ export class BoletosService {
       params.push(filters.status);
     }
 
+    if (filters?.contrato_id) {
+      query += ' AND contrato_id = ?';
+      params.push(filters.contrato_id);
+    }
+
+    if (filters?.cliente_id) {
+      query += ' AND cliente_id = ?';
+      params.push(filters.cliente_id);
+    }
+
     if (filters?.data_vencimento_inicio) {
       query += ' AND data_vencimento >= ?';
       params.push(filters.data_vencimento_inicio);
@@ -78,7 +88,7 @@ export class BoletosService {
 
   /**
    * Atualiza status de boletos para 'vencido' quando a data de vencimento passou
-   * Apenas boletos com status 'aberto' são atualizados (não atualiza liquidados ou cancelados)
+   * Apenas boletos com status 'aberto' são atualizados (não atualiza liquidados, baixados ou cancelados)
    */
   async atualizarBoletosVencidos(): Promise<void> {
     const db = this.databaseService.getDb();
@@ -207,9 +217,10 @@ export class BoletosService {
       this.validarTransicaoStatus(boletoAtual.status, updateBoletoDto.status);
     }
 
-    // Se status mudou para liquidado, definir data_pagamento se não fornecida
+    // Se status mudou para baixado (liquidação manual), definir data_pagamento se não fornecida
+    // NOTA: "liquidado" é apenas para retorno CNAB, não deve ser usado em liquidação manual
     if (
-      updateBoletoDto.status === StatusBoleto.LIQUIDADO &&
+      updateBoletoDto.status === StatusBoleto.BAIXADO &&
       !updateBoletoDto.data_pagamento
     ) {
       updateBoletoDto.data_pagamento = new Date()
@@ -546,13 +557,14 @@ export class BoletosService {
   ): void {
     const transicoesPermitidas: Record<StatusBoleto, StatusBoleto[]> = {
       [StatusBoleto.ABERTO]: [
-        StatusBoleto.LIQUIDADO,
+        StatusBoleto.BAIXADO, // Liquidação manual
         StatusBoleto.CANCELADO,
         StatusBoleto.VENCIDO,
       ],
-      [StatusBoleto.LIQUIDADO]: [StatusBoleto.CANCELADO],
-      [StatusBoleto.CANCELADO]: [],
-      [StatusBoleto.VENCIDO]: [StatusBoleto.LIQUIDADO, StatusBoleto.CANCELADO],
+      [StatusBoleto.LIQUIDADO]: [StatusBoleto.CANCELADO], // Apenas retorno CNAB pode marcar como liquidado
+      [StatusBoleto.BAIXADO]: [StatusBoleto.CANCELADO], // Baixado (manual) pode ser cancelado
+      [StatusBoleto.CANCELADO]: [], // Sem transição permitida
+      [StatusBoleto.VENCIDO]: [StatusBoleto.BAIXADO, StatusBoleto.CANCELADO], // Vencido pode ser baixado manualmente
     };
 
     if (!transicoesPermitidas[statusAtual]?.includes(novoStatus)) {
@@ -560,6 +572,27 @@ export class BoletosService {
         `Transição de status inválida: não é possível alterar de '${statusAtual}' para '${novoStatus}'`,
       );
     }
+  }
+
+  async remove(id: number): Promise<void> {
+    // Validar existência
+    await this.findOne(id);
+
+    const db = this.databaseService.getDb();
+
+    // Verificar se o boleto está em alguma remessa CNAB
+    const remessaBoleto = db
+      .prepare('SELECT remessa_id FROM remessa_boletos WHERE boleto_id = ?')
+      .get(id) as { remessa_id: number } | undefined;
+
+    if (remessaBoleto) {
+      throw new BadRequestException(
+        'Não é possível excluir boleto que já foi incluído em uma remessa CNAB',
+      );
+    }
+
+    // Excluir do banco
+    db.prepare('DELETE FROM boletos WHERE id = ?').run(id);
   }
 
 }

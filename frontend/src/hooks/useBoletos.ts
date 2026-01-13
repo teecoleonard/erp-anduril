@@ -1,6 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, UseQueryResult, UseMutationResult } from '@tanstack/react-query';
 import { boletosService } from '../services/boletos.service';
-import { FilterBoletoDto } from '../types';
+import { Boleto, FilterBoletoDto } from '../types';
+import { notificationService } from '../services/notification.service';
 
 const QUERY_KEYS = {
   all: ['boletos'] as const,
@@ -11,7 +12,14 @@ const QUERY_KEYS = {
   byContrato: (contratoId: number) => [...QUERY_KEYS.all, 'contrato', contratoId] as const,
 };
 
-export const useBoletos = (filters?: FilterBoletoDto) => {
+export const useBoletos = (filters?: FilterBoletoDto): {
+  listQuery: UseQueryResult<Boleto[], Error>;
+  useFindOne: (id: number) => UseQueryResult<Boleto, Error>;
+  useFindByContrato: (contratoId: number) => UseQueryResult<Boleto[], Error>;
+  removeMutation: UseMutationResult<void, Error, number>;
+} => {
+  const queryClient = useQueryClient();
+
   // Listar todos (com filtros opcionais)
   const listQuery = useQuery({
     queryKey: QUERY_KEYS.list(filters),
@@ -36,10 +44,24 @@ export const useBoletos = (filters?: FilterBoletoDto) => {
     });
   };
 
+  // Remover boleto
+  const removeMutation = useMutation({
+    mutationFn: (id: number) => boletosService.remove(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.all });
+      notificationService.success('✓ Boleto excluído', 'Boleto excluído com sucesso');
+    },
+    onError: (error: any) => {
+      const errorMessage = error?.response?.data?.message || 'Erro ao excluir boleto';
+      notificationService.error('Erro ao excluir boleto', errorMessage);
+    },
+  });
+
   return {
     listQuery,
     useFindOne,
     useFindByContrato,
+    removeMutation,
   };
 };
 

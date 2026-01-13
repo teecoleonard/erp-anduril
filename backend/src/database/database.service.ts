@@ -161,11 +161,8 @@ export class DatabaseService implements OnModuleInit {
         lote TEXT,
         quadra TEXT,
         area REAL,
-        valor_bruto REAL NOT NULL,
-        valor_nominal REAL NOT NULL,
-        valor_entrada REAL,
-        quantidade_parcelas INTEGER,
-        correcao REAL DEFAULT 0,
+        logradouro TEXT,
+        preco REAL NOT NULL,
         condicoes_pagamento TEXT,
         status TEXT DEFAULT 'disponivel' CHECK(status IN ('disponivel', 'reservado', 'vendido')),
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -173,14 +170,17 @@ export class DatabaseService implements OnModuleInit {
       );
     `);
 
-    // Migração: Adicionar novas colunas se não existirem e remover metros se existir
+    // Migração: Adicionar novas colunas e migrar dados
     try {
-      // Verificar se a coluna metros existe
       const tableInfo = this.db.prepare("PRAGMA table_info(terrenos)").all() as any[];
       const hasMetros = tableInfo.some((col) => col.name === 'metros');
       const hasLote = tableInfo.some((col) => col.name === 'lote');
       const hasQuadra = tableInfo.some((col) => col.name === 'quadra');
       const hasArea = tableInfo.some((col) => col.name === 'area');
+      const hasLogradouro = tableInfo.some((col) => col.name === 'logradouro');
+      const hasPreco = tableInfo.some((col) => col.name === 'preco');
+      const hasValorBruto = tableInfo.some((col) => col.name === 'valor_bruto');
+      const hasValorNominal = tableInfo.some((col) => col.name === 'valor_nominal');
 
       // Adicionar novas colunas se não existirem
       if (!hasLote) {
@@ -196,9 +196,25 @@ export class DatabaseService implements OnModuleInit {
           this.db.exec(`UPDATE terrenos SET area = metros WHERE area IS NULL;`);
         }
       }
+      if (!hasLogradouro) {
+        this.db.exec(`ALTER TABLE terrenos ADD COLUMN logradouro TEXT;`);
+      }
+      if (!hasPreco) {
+        this.db.exec(`ALTER TABLE terrenos ADD COLUMN preco REAL;`);
+        // Migrar dados: preco = valor_nominal (ou valor_bruto como fallback)
+        if (hasValorNominal || hasValorBruto) {
+          this.db.exec(`
+            UPDATE terrenos 
+            SET preco = COALESCE(valor_nominal, valor_bruto, 0)
+            WHERE preco IS NULL
+          `);
+        }
+      }
 
-      // Remover coluna metros se existir (SQLite não suporta DROP COLUMN diretamente)
-      // A coluna será ignorada nas queries futuras
+      // NOTA: SQLite não suporta DROP COLUMN diretamente
+      // Os campos antigos (valor_bruto, valor_nominal, valor_entrada, quantidade_parcelas, correcao)
+      // permanecerão no banco mas não serão mais usados pelo código
+      // Podem ser removidos manualmente em uma migração futura se necessário
     } catch (error) {
       // Ignorar erros de migração (colunas já existem)
     }
@@ -249,7 +265,7 @@ export class DatabaseService implements OnModuleInit {
         data_vencimento DATE NOT NULL,
         data_pagamento DATE,
         valor_pago REAL,
-        status TEXT DEFAULT 'aberto' CHECK(status IN ('aberto', 'liquidado', 'cancelado', 'vencido', 'rejeitado')),
+        status TEXT DEFAULT 'aberto' CHECK(status IN ('aberto', 'liquidado', 'baixado', 'cancelado', 'vencido', 'rejeitado')),
         codigo_barras TEXT,
         linha_digitavel TEXT,
         observacoes TEXT,
@@ -421,6 +437,10 @@ export class DatabaseService implements OnModuleInit {
       // Migração: Adicionar 'inadimplente' ao CHECK constraint da tabela contratos
       // SQLite não permite alterar CHECK constraints diretamente, então recriamos a tabela
       this.migrarStatusContratos();
+
+      // Migração: Adicionar 'baixado' ao CHECK constraint da tabela boletos
+      // SQLite não permite alterar CHECK constraints diretamente, então recriamos a tabela
+      this.migrarStatusBoletos();
     } catch (error) {
       console.error('Erro ao aplicar migrações:', error);
     }
@@ -514,6 +534,97 @@ export class DatabaseService implements OnModuleInit {
       }
     } catch (error) {
       this.logger.error(`Erro ao migrar tabela contratos: ${error}`, 'DatabaseService');
+      // A transação já foi revertida, então a tabela original está intacta
+      // Não é necessário fazer cleanup adicional
+    }
+  }
+
+  /**
+   * Migra a tabela boletos para incluir 'baixado' no CHECK constraint
+   * SQLite não permite alterar CHECK constraints, então recriamos a tabela
+   */
+  private migrarStatusBoletos() {
+    try {
+      // Verificar se a tabela boletos existe
+      const tabelaExiste = this.db
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='boletos'")
+        .get() as { name: string } | undefined;
+
+      if (!tabelaExiste) {
+        return; // Tabela não existe ainda, será criada com o schema correto
+      }
+
+      // Verificar o schema atual da tabela para ver se precisa migrar
+      const schemaAtual = this.db
+        .prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='boletos'")
+        .get() as { sql: string } | undefined;
+
+      if (!schemaAtual || schemaAtual.sql.includes("'baixado'")) {
+        return; // Já tem 'baixado' no CHECK constraint ou não foi possível verificar
+      }
+
+      this.logger.log('Migrando tabela boletos para incluir status "baixado" no CHECK constraint', 'DatabaseService');
+
+      // Usar transação para garantir atomicidade da migração
+      // Se qualquer operação falhar, todas serão revertidas automaticamente
+      const transaction = this.db.transaction(() => {
+        // Criar tabela temporária com o novo schema (incluindo 'baixado')
+        this.db.exec(`
+          CREATE TABLE boletos_new (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            contrato_id INTEGER NOT NULL,
+            cliente_id INTEGER NOT NULL,
+            cadastro_simplificado_id INTEGER,
+            numero_boleto TEXT UNIQUE NOT NULL,
+            nosso_numero TEXT,
+            parcela INTEGER NOT NULL,
+            valor_parcela REAL NOT NULL,
+            data_vencimento DATE NOT NULL,
+            data_pagamento DATE,
+            valor_pago REAL,
+            status TEXT DEFAULT 'aberto' CHECK(status IN ('aberto', 'liquidado', 'baixado', 'cancelado', 'vencido', 'rejeitado')),
+            codigo_barras TEXT,
+            linha_digitavel TEXT,
+            observacoes TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (contrato_id) REFERENCES contratos(id) ON DELETE CASCADE,
+            FOREIGN KEY (cliente_id) REFERENCES cadastro_contratual(id) ON DELETE RESTRICT,
+            FOREIGN KEY (cadastro_simplificado_id) REFERENCES cadastro_simplificado(id) ON DELETE SET NULL
+          );
+        `);
+
+        // Copiar dados da tabela antiga para a nova
+        this.db.exec(`
+          INSERT INTO boletos_new SELECT * FROM boletos;
+        `);
+
+        // Dropar a tabela antiga (os índices serão removidos automaticamente)
+        this.db.exec(`DROP TABLE boletos;`);
+
+        // Renomear a tabela nova para o nome original
+        this.db.exec(`ALTER TABLE boletos_new RENAME TO boletos;`);
+
+        // Recriar os índices que foram removidos ao dropar a tabela antiga
+        this.db.exec(`
+          CREATE INDEX IF NOT EXISTS idx_boletos_contrato ON boletos(contrato_id);
+          CREATE INDEX IF NOT EXISTS idx_boletos_cliente ON boletos(cliente_id);
+          CREATE INDEX IF NOT EXISTS idx_boletos_cadastro_simplificado ON boletos(cadastro_simplificado_id);
+          CREATE INDEX IF NOT EXISTS idx_boletos_status ON boletos(status);
+          CREATE INDEX IF NOT EXISTS idx_boletos_vencimento ON boletos(data_vencimento);
+        `);
+      });
+
+      // Executar transação (se qualquer operação falhar, todas serão revertidas automaticamente)
+      try {
+        transaction();
+        this.logger.log('Migração da tabela boletos concluída com sucesso', 'DatabaseService');
+      } catch (transactionError) {
+        // O rollback é automático quando uma exceção é lançada dentro da transação
+        throw transactionError; // Re-lançar o erro para ser capturado pelo catch externo
+      }
+    } catch (error) {
+      this.logger.error(`Erro ao migrar tabela boletos: ${error}`, 'DatabaseService');
       // A transação já foi revertida, então a tabela original está intacta
       // Não é necessário fazer cleanup adicional
     }

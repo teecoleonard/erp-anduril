@@ -69,24 +69,30 @@
   text-transform: capitalize;
 }
 
-.status-ativo {
-  background-color: #d4edda;
-  color: #155724;
+/* Contratos - Cores dos Status */
+.status-badge.status-ativo {
+  background-color: #d4edda !important; /* Verde */
+  color: #155724 !important;
 }
 
-.status-inativo {
-  background-color: #fff3cd;
-  color: #856404;
+.status-badge.status-inativo {
+  background-color: #e9ecef !important; /* Cinza */
+  color: #495057 !important;
 }
 
-.status-cancelado {
-  background-color: #f8d7da;
-  color: #721c24;
+.status-badge.status-cancelado {
+  background-color: #f8d7da !important; /* Vermelho */
+  color: #721c24 !important;
 }
 
-.status-finalizado {
-  background-color: #d1ecf1;
-  color: #0c5460;
+.status-badge.status-finalizado {
+  background-color: #e2d9f3 !important; /* Roxo */
+  color: #6f42c1 !important;
+}
+
+.status-badge.status-inadimplente {
+  background-color: #fff3cd !important; /* Amarelo */
+  color: #856404 !important;
 }
 
 .action-buttons {
@@ -94,3 +100,49 @@
   gap: 0.5rem;
 }
 
+.filters-section {
+  background: white;
+  padding: 1.5rem;
+  border-radius: 8px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  margin-bottom: 2rem;
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+
+.filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.filter-group label {
+  font-size: 0.9rem;
+  color: #495057;
+  font-weight: 500;
+}
+
+.filter-group select {
+  padding: 0.5rem;
+  border: 1px solid #dee2e6;
+  border-radius: 4px;
+  font-size: 0.9rem;
+}
+
+.btn-secondary {
+  background-color: #95a5a6;
+  color: white;
+  border: none;
+  padding: 0.5rem 1rem;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  transition: background-color 0.2s;
+  height: fit-content;
+}
+
+.btn-secondary:hover {
+  background-color: #7f8c8d;
+}

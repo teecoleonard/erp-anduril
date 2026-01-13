@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 export const contratoSchema = z.object({
+  numero_contrato: z.string().min(1, 'Número do contrato é obrigatório'),
   cliente_id: z.number().int().min(1, 'Cliente é obrigatório'),
   terreno_id: z.number().int().min(1, 'Terreno é obrigatório'),
   valor_total: z.number().min(0.01, 'Valor total deve ser maior que zero'),

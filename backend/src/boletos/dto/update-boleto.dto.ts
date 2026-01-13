@@ -7,7 +7,8 @@ import {
 
 export enum StatusBoleto {
   ABERTO = 'aberto',
-  LIQUIDADO = 'liquidado',
+  LIQUIDADO = 'liquidado', // Apenas para liquidação via retorno CNAB
+  BAIXADO = 'baixado', // Para liquidação manual
   CANCELADO = 'cancelado',
   VENCIDO = 'vencido',
 }
@@ -15,7 +16,7 @@ export enum StatusBoleto {
 export class UpdateBoletoDto {
   @IsOptional()
   @IsEnum(StatusBoleto, {
-    message: 'Status deve ser: aberto, liquidado, cancelado ou vencido',
+    message: 'Status deve ser: aberto, liquidado, baixado, cancelado ou vencido',
   })
   status?: StatusBoleto;
 

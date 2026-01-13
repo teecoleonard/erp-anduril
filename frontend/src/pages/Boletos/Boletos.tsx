@@ -6,11 +6,11 @@ import { FilterBoletoDto, Boleto, Contrato } from '../../types';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { SearchBar } from '../../components/SearchBar/SearchBar';
 import { Pagination } from '../../components/Pagination/Pagination';
-import { exportacaoService } from '../../services/exportacao.service';
 import { boletosService } from '../../services/boletos.service';
 import { Modal } from '../../components/Modal/Modal';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNotification } from '../../hooks/useNotification';
+import { ConfirmModal } from '../../components/ConfirmModal/ConfirmModal';
 import './Boletos.css';
 
 export const Boletos = () => {
@@ -46,8 +46,9 @@ export const Boletos = () => {
   const [boletosContrato, setBoletosContrato] = useState<Boleto[]>([]);
   const [isLoadingBoletosContrato, setIsLoadingBoletosContrato] = useState(false);
   const [isLiquidando, setIsLiquidando] = useState(false);
+  const [deleteId, setDeleteId] = useState<number | null>(null);
   
-  const { listQuery } = useBoletos(filters);
+  const { listQuery, removeMutation } = useBoletos(filters);
   const { listQuery: contratosQuery } = useContratos();
   const queryClient = useQueryClient();
 
@@ -69,22 +70,31 @@ export const Boletos = () => {
     usePagination(filteredBoletos, 20);
 
   const handleFilterChange = (key: keyof FilterBoletoDto, value: string) => {
-    setFilters((prev) => ({
-      ...prev,
-      [key]: value || undefined,
-    }));
+    setFilters((prev) => {
+      const newFilters = { ...prev };
+      if (value) {
+        if (key === 'contrato_id' || key === 'cliente_id') {
+          newFilters[key] = Number(value) as any;
+        } else {
+          newFilters[key] = value as any;
+        }
+      } else {
+        delete newFilters[key];
+      }
+      return newFilters;
+    });
   };
 
-  const handleExport = async () => {
-    try {
-      const blob = await exportacaoService.exportarBoletos(filters);
-      const filename = `boletos_${new Date().toISOString().split('T')[0]}.xlsx`;
-      exportacaoService.downloadBlob(blob, filename);
-      success('Exportação concluída', 'Arquivo baixado com sucesso');
-    } catch (errorObj) {
-      error('Erro ao exportar boletos', 'Verifique os dados e tente novamente');
+  const handleDelete = () => {
+    if (deleteId) {
+      removeMutation.mutate(deleteId, {
+        onSuccess: () => {
+          setDeleteId(null);
+        },
+      });
     }
   };
+
 
   const handleGerarBoletos = async () => {
     try {
@@ -401,8 +411,8 @@ export const Boletos = () => {
   }, [contratoSelecionado, periodoInicio, periodoFim, carregarBoletosContrato]);
 
   const handleOpenLiquidarModal = (boleto: Boleto) => {
-    if (boleto.status === 'liquidado') {
-      error('Boleto liquidado', 'Este boleto já está liquidado.');
+    if (boleto.status === 'liquidado' || boleto.status === 'baixado') {
+      error('Boleto já pago', 'Este boleto já foi liquidado ou baixado.');
       return;
     }
     if (boleto.status === 'cancelado') {
@@ -434,12 +444,12 @@ export const Boletos = () => {
     try {
       setIsLiquidando(true);
       await boletosService.update(boletoParaLiquidar.id, {
-        status: 'liquidado',
+        status: 'baixado',
         data_pagamento: dataPagamento || undefined,
         observacoes: observacoes || undefined,
       });
 
-      success('✓ Boleto liquidado', 'Boleto liquidado com sucesso!');
+      success('✓ Boleto baixado', 'Boleto baixado com sucesso!');
       queryClient.invalidateQueries({ queryKey: ['boletos'] });
       handleCloseLiquidarModal();
     } catch (errorObj: any) {
@@ -459,9 +469,6 @@ export const Boletos = () => {
       <div className="page-header">
         <h1>Boletos</h1>
         <div className="page-header-actions">
-          <button className="btn-secondary" onClick={handleExport}>
-            Exportar Excel
-          </button>
           <button className="btn-primary" onClick={() => setIsGerarModalOpen(true)}>
             Gerar Boletos
           </button>
@@ -477,9 +484,40 @@ export const Boletos = () => {
           >
             <option value="">Todos</option>
             <option value="aberto">Aberto</option>
-            <option value="liquidado">Liquidado</option>
+            <option value="liquidado">Liquidado (CNAB)</option>
+            <option value="baixado">Baixado (Manual)</option>
             <option value="cancelado">Cancelado</option>
             <option value="vencido">Vencido</option>
+          </select>
+        </div>
+        <div className="filter-group">
+          <label>Contrato:</label>
+          <select
+            value={filters.contrato_id || ''}
+            onChange={(e) => handleFilterChange('contrato_id', e.target.value)}
+          >
+            <option value="">Todos</option>
+            {contratos.map((contrato) => (
+              <option key={contrato.id} value={contrato.id}>
+                {contrato.numero_contrato} - {contrato.cliente_nome || 'Sem nome'}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="filter-group">
+          <label>Cliente:</label>
+          <select
+            value={filters.cliente_id || ''}
+            onChange={(e) => handleFilterChange('cliente_id', e.target.value)}
+          >
+            <option value="">Todos</option>
+            {contratos
+              .filter((c, index, self) => self.findIndex((t) => t.cliente_id === c.cliente_id) === index)
+              .map((contrato) => (
+                <option key={contrato.cliente_id} value={contrato.cliente_id}>
+                  {contrato.cliente_nome || `Cliente ${contrato.cliente_id}`}
+                </option>
+              ))}
           </select>
         </div>
         <div className="filter-group">
@@ -496,6 +534,22 @@ export const Boletos = () => {
             type="date"
             value={filters.data_vencimento_fim || ''}
             onChange={(e) => handleFilterChange('data_vencimento_fim', e.target.value)}
+          />
+        </div>
+        <div className="filter-group">
+          <label>Pagamento Início:</label>
+          <input
+            type="date"
+            value={filters.data_pagamento_inicio || ''}
+            onChange={(e) => handleFilterChange('data_pagamento_inicio', e.target.value)}
+          />
+        </div>
+        <div className="filter-group">
+          <label>Pagamento Fim:</label>
+          <input
+            type="date"
+            value={filters.data_pagamento_fim || ''}
+            onChange={(e) => handleFilterChange('data_pagamento_fim', e.target.value)}
           />
         </div>
         <button
@@ -550,7 +604,7 @@ export const Boletos = () => {
                   </td>
                   <td>
                     <div className="table-actions">
-                      {boleto.status !== 'liquidado' && boleto.status !== 'cancelado' && (
+                      {boleto.status !== 'liquidado' && boleto.status !== 'baixado' && boleto.status !== 'cancelado' && (
                         <button
                           className="btn-action btn-liquidar"
                           onClick={() => handleOpenLiquidarModal(boleto)}
@@ -559,8 +613,25 @@ export const Boletos = () => {
                           Liquidar
                         </button>
                       )}
-                      {boleto.status === 'liquidado' && (
-                        <span className="text-muted">Liquidado</span>
+                      {!boleto.nosso_numero && (
+                        <button
+                          className="btn-action btn-delete"
+                          onClick={() => setDeleteId(boleto.id)}
+                          title="Excluir boleto"
+                          disabled={removeMutation.isPending}
+                        >
+                          Excluir
+                        </button>
+                      )}
+                      {boleto.nosso_numero && (
+                        <span className="text-muted" title="Boleto não pode ser excluído pois já foi incluído em uma remessa CNAB">
+                          CNAB
+                        </span>
+                      )}
+                      {(boleto.status === 'liquidado' || boleto.status === 'baixado') && (
+                        <span className="text-muted">
+                          {boleto.status === 'liquidado' ? 'Liquidado (CNAB)' : 'Baixado (Manual)'}
+                        </span>
                       )}
                       {boleto.status === 'cancelado' && (
                         <span className="text-muted">Cancelado</span>
@@ -1079,6 +1150,19 @@ export const Boletos = () => {
           </div>
         )}
       </Modal>
+
+      {/* Modal Confirmar Exclusão */}
+      <ConfirmModal
+        isOpen={deleteId !== null}
+        title="Excluir Boleto"
+        message={`Tem certeza que deseja excluir o boleto ${deleteId}? Esta ação não pode ser desfeita.`}
+        confirmText="Excluir"
+        cancelText="Cancelar"
+        onConfirm={handleDelete}
+        onClose={() => setDeleteId(null)}
+        variant="danger"
+        isLoading={removeMutation.isPending}
+      />
     </div>
   );
 };

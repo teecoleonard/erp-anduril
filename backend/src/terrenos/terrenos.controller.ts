@@ -29,6 +29,13 @@ export class TerrenosController {
     return this.terrenosService.findAll();
   }
 
+  // IMPORTANTE: Rotas específicas devem vir ANTES de rotas genéricas com parâmetros
+  // Caso contrário, /terrenos/alertas/reservados seria capturado por /terrenos/:id
+  @Get('alertas/reservados')
+  buscarTerrenosReservadosAlerta() {
+    return this.terrenosService.buscarTerrenosReservadosAlerta();
+  }
+
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.terrenosService.findOne(id);
