@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, shell } from 'electron';
+import { app, BrowserWindow, dialog, shell, ipcMain } from 'electron';
 import * as path from 'path';
 import { spawn, ChildProcess } from 'child_process';
 import * as fs from 'fs';
@@ -164,8 +164,86 @@ function showErrorDialog(title: string, content: string, details?: string) {
 }
 
 /**
- * Inicia o processo do backend NestJS
+ * Registra handlers IPC para comunicação com o frontend
  */
+function registerIpcHandlers() {
+  // Dialog: Abrir diálogo de save (salvar arquivo)
+  ipcMain.handle('dialog:showSaveDialog', async (_event, options) => {
+    if (!mainWindow) {
+      throw new Error('Janela principal não inicializada');
+    }
+    
+    const result = await dialog.showSaveDialog(mainWindow, options);
+    return result;
+  });
+
+  // Dialog: Abrir diálogo de open (selecionar arquivo)
+  ipcMain.handle('dialog:showOpenDialog', async (_event, options) => {
+    if (!mainWindow) {
+      throw new Error('Janela principal não inicializada');
+    }
+    
+    const result = await dialog.showOpenDialog(mainWindow, options);
+    return result;
+  });
+
+  // File: Salvar arquivo no sistema de arquivos
+  ipcMain.handle('file:save', async (_event, { filePath, data }) => {
+    try {
+      // Importar validações
+      const { validateFilePath, ALLOWED_EXTENSIONS } = await import('./src/utils/file-validation');
+      
+      // Validar path para segurança
+      const filename = path.basename(filePath);
+      const pathErrors = validateFilePath(filePath, filename);
+      
+      if (pathErrors.length > 0) {
+        const errorMsg = pathErrors.join('; ');
+        log(`Validação de path falhou: ${errorMsg}`, 'error');
+        throw new Error(`Caminho de arquivo inválido: ${errorMsg}`);
+      }
+
+      // Validar extensão (permitir extensões comuns de CNAB)
+      const ext = path.extname(filename).toLowerCase();
+      const allowedExts = [
+        ...ALLOWED_EXTENSIONS.CNAB,
+        ...ALLOWED_EXTENSIONS.RETORNO,
+        ...ALLOWED_EXTENSIONS.BACKUP,
+      ] as string[];
+      
+      if (!allowedExts.includes(ext)) {
+        const exts = allowedExts.join(', ');
+        throw new Error(`Extensão não permitida: ${ext}. Permitidas: ${exts}`);
+      }
+
+      // Validar tamanho (limite 50MB)
+      const maxSize = 50 * 1024 * 1024;
+      if (data.length > maxSize) {
+        throw new Error(`Arquivo muito grande. Máximo: 50MB. Atual: ${(data.length / 1024 / 1024).toFixed(2)}MB`);
+      }
+
+      // Garante que o diretório existe
+      const dirPath = path.dirname(filePath);
+      if (!fs.existsSync(dirPath)) {
+        fs.mkdirSync(dirPath, { recursive: true });
+      }
+
+      // Salva o arquivo (usar promises para não bloquear event loop)
+      const fsPromises = require('fs/promises');
+      await fsPromises.writeFile(filePath, data, 'utf-8');
+      
+      log(`Arquivo salvo com sucesso: ${filePath}`);
+      return { success: true, filePath };
+    } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      log(`Erro ao salvar arquivo: ${errorMsg}`, 'error');
+      throw error;
+    }
+  });
+
+  log('IPC handlers registrados com sucesso');
+}
+
 function startBackend(): Promise<void> {
   return new Promise((resolve, reject) => {
     let timeoutId: NodeJS.Timeout | null = null;
@@ -669,6 +747,9 @@ if (!gotTheLock) {
   app.whenReady().then(async () => {
     // IMPORTANTE: Inicializa logging APÓS app.whenReady() para garantir que app.getPath() retorne valores corretos
     initializeLogging();
+    
+    // Registra handlers IPC ANTES de criar a janela
+    registerIpcHandlers();
     
     log('Aplicação iniciando...');
     log(`Modo: ${isDev ? 'Desenvolvimento' : 'Produção'}`);

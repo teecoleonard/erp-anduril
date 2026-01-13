@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException, Inject, forwardRef } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
 import { BoletosService, Boleto } from '../../boletos/boletos.service';
 import { CadastroContratualService, CadastroContratual } from '../../clientes/cadastro-contratual.service';
@@ -8,12 +8,19 @@ import { SicoobGeradorRemessa } from './geradores/sicoob-gerador';
 import { RemessaValidator } from './validators/remessa.validator';
 import { validarCPF, validarCNPJ } from '../../common/validators/cpf-cnpj.validator';
 import { BancoProviderFactory } from '../../boletos/providers/banco-provider.factory';
+import { EmpresaService } from '../../empresa/empresa.service';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 
 /**
  * Service para geração de remessas CNAB
+ * 
+ * PADRÃO DE DATA:
+ * - Todas as datas usam formato YYYY-MM-DD (ISO 8601 date only, sem timezone)
+ * - Representa data local sem timezone (evita problemas com UTC offset)
+ * - Frontend e backend devem usar o mesmo padrão para garantir consistência
+ * - Comparações de data usam string comparison direto (lexicographically safe)
  * 
  * NOTA: Por enquanto, apenas o Sicoob está implementado.
  * A estrutura permite adicionar outros bancos no futuro.
@@ -29,6 +36,8 @@ export class RemessaService {
     private readonly configService: ConfigService,
     private readonly sicoobGerador: SicoobGeradorRemessa,
     private readonly bancoProviderFactory: BancoProviderFactory,
+    @Inject(forwardRef(() => EmpresaService))
+    private readonly empresaService: EmpresaService,
   ) {
     // Registrar geradores disponíveis
     this.geradores = new Map();
@@ -46,9 +55,21 @@ export class RemessaService {
    * Gera arquivo de remessa CNAB 240
    * @param boletoIds Lista de IDs de boletos
    * @param codigoBanco Código do banco (opcional, usa env se não fornecido)
+   * @param dataInicial Data inicial para documentação (opcional)
+   * @param dataFinal Data final para documentação (opcional)
+   * @param serieTitulos Série dos títulos para identificação (opcional)
+   * @param nomeArquivo Nome sugerido para o arquivo (opcional, será usado se fornecido)
    * @returns Caminho do arquivo gerado e dados da remessa
    */
-  async gerarRemessa(boletoIds: number[], codigoBanco?: string): Promise<{
+  async gerarRemessa(
+    boletoIds: number[],
+    codigoBanco?: string,
+    dataInicial?: string,
+    dataFinal?: string,
+    serieTitulos?: string,
+    nomeArquivo?: string,
+    extensaoArquivo?: 'txt' | 'REM',
+  ): Promise<{
     remessaId: number;
     numeroRemessa: string;
     arquivoPath: string;
@@ -65,26 +86,29 @@ export class RemessaService {
       );
     }
 
-    // IMPORTANTE: Buscar e validar boletos ANTES de atualizar status de vencimento
-    // Isso evita race condition onde boletos selecionados como 'aberto' são marcados como 'vencido'
-    // durante o processamento e então falham na validação
-    const boletos: (Boleto & { cliente?: CadastroContratual })[] = [];
-    
-    for (const boletoId of boletoIds) {
-      // Buscar boleto sem atualizar status (usar findOneRaw)
-      const boleto = await this.boletosService.findOneRaw(boletoId);
-      boletos.push(boleto);
+    // Deduplicar IDs de boletos: remove duplicatas mantendo ordem
+    // Isso evita validações inconsistentes e melhora performance
+    const boletoIdsUnicos = Array.from(new Set(boletoIds));
+    if (boletoIdsUnicos.length !== boletoIds.length) {
+      // Log para observabilidade: detectar se há duplicatas
+      const duplicatas = boletoIds.length - boletoIdsUnicos.length;
+      console.warn(`Removidas ${duplicatas} IDs de boletos duplicados na remessa`);
     }
 
-    // Validar boletos ANTES de atualizar status de vencimento
-    // Isso garante que os boletos selecionados pelo usuário ainda estão válidos
+    // IMPORTANTE: Atualizar boletos vencidos ANTES da validação
+    // Isso garante que o status está correto no momento da validação
+    // Evita race condition onde boletos selecionados como 'aberto' são marcados como 'vencido'
+    // durante o processamento e então falham na validação
+    await this.boletosService.atualizarBoletosVencidos();
+    
+    // Buscar todos os boletos em uma única query (evita N+1)
+    // Muito mais eficiente que buscar um por um em um loop
+    const boletos: (Boleto & { cliente?: CadastroContratual })[] = 
+      await this.boletosService.findByIds(boletoIdsUnicos);
+
+    // Validar boletos com status atualizado
     // NOTA: Não validamos codigo_barras e linha_digitavel aqui, pois serão gerados automaticamente
     RemessaValidator.validarBoletos(boletos, codigoBancoFinal);
-
-    // IMPORTANTE: Atualizar boletos vencidos DEPOIS da validação inicial
-    // Isso evita múltiplas execuções da mesma query quando há muitos boletos (problema de performance)
-    // Mas não afeta os boletos já validados, pois já foram buscados e validados
-    await this.boletosService.atualizarBoletosVencidos();
 
     // Processar boletos (gerar nosso número, código de barras, etc.)
     const provider = this.bancoProviderFactory.getProvider();
@@ -124,36 +148,86 @@ export class RemessaService {
     RemessaValidator.validarCamposGerados(boletos);
     RemessaValidator.validarBancoUnico(boletos, codigoBancoFinal);
 
-    // Obter dados da empresa (configuráveis via env)
-    const tipoInscricao = this.configService.get<'1' | '2'>('EMPRESA_TIPO_INSCRICAO', '2'); // 2 = CNPJ por padrão
-    const numeroInscricao = this.configService.get<string>('EMPRESA_NUMERO_INSCRICAO', '00000000000000');
+    // Obter dados da empresa do banco de dados
+    let dadosEmpresaDb;
+    try {
+      dadosEmpresaDb = await this.empresaService.findOne();
+      // Validação adicional: garantir que os dados não são nulos
+      if (!dadosEmpresaDb) {
+        throw new Error('Dados da empresa retornaram nulo');
+      }
+    } catch (error) {
+      // Se não encontrar dados da empresa, usar valores padrão do .env como fallback
+      const tipoInscricao = this.configService.get<'1' | '2'>('EMPRESA_TIPO_INSCRICAO', '2');
+      const numeroInscricao = this.configService.get<string>('EMPRESA_NUMERO_INSCRICAO', '00000000000000');
+      const codigoTransmissao = this.configService.get<string>('EMPRESA_CODIGO_TRANSMISSAO', '00000000000000000000') || '00000000000000000000';
+      const nomeEmpresa = (this.configService.get<string>('EMPRESA_NOME', 'EMPRESA LTDA') || 'EMPRESA LTDA').substring(0, 30);
+      const agencia = this.configService.get<string>('SICOOB_AGENCIA', '00000') || '00000';
+      const digitoAgencia = this.configService.get<string>('SICOOB_DIGITO_AGENCIA', '') || '';
+      const contaCorrente = this.configService.get<string>('SICOOB_CONTA_CORRENTE', '000000000') || '000000000';
+      const digitoConta = this.configService.get<string>('SICOOB_DIGITO_CONTA', '') || '';
+      const carteira = this.configService.get<string>('SICOOB_CARTEIRA', '01') || '01';
 
-    // Validar CPF/CNPJ da empresa
-    if (tipoInscricao === '1') {
-      if (!validarCPF(numeroInscricao)) {
+      // Validar CPF/CNPJ da empresa
+      if (tipoInscricao === '1') {
+        if (!validarCPF(numeroInscricao)) {
+          throw new BadRequestException(
+            'CPF da empresa inválido. Configure os dados da empresa no sistema ou verifique a configuração EMPRESA_NUMERO_INSCRICAO no .env',
+          );
+        }
+      } else if (tipoInscricao === '2') {
+        if (!validarCNPJ(numeroInscricao)) {
+          throw new BadRequestException(
+            'CNPJ da empresa inválido. Configure os dados da empresa no sistema ou verifique a configuração EMPRESA_NUMERO_INSCRICAO no .env',
+          );
+        }
+      }
+
+      // Validação de campos obrigatórios antes de usar fallback
+      // Isso garante que todos os campos mínimos estão preenchidos
+      if (!nomeEmpresa || nomeEmpresa.trim().length === 0) {
         throw new BadRequestException(
-          'CPF da empresa inválido. Verifique a configuração EMPRESA_NUMERO_INSCRICAO no .env',
+          'Nome da empresa não pode estar vazio. Configure EMPRESA_NOME no .env'
         );
       }
-    } else if (tipoInscricao === '2') {
-      if (!validarCNPJ(numeroInscricao)) {
+
+      if (!numeroInscricao || numeroInscricao.trim().length === 0) {
         throw new BadRequestException(
-          'CNPJ da empresa inválido. Verifique a configuração EMPRESA_NUMERO_INSCRICAO no .env',
+          'Número de inscrição (CPF/CNPJ) não pode estar vazio. Configure EMPRESA_NUMERO_INSCRICAO no .env'
         );
       }
+
+      dadosEmpresaDb = {
+        tipo_inscricao: tipoInscricao,
+        numero_inscricao: numeroInscricao,
+        codigo_transmissao: codigoTransmissao,
+        nome_empresa: nomeEmpresa,
+        agencia: agencia,
+        digito_agencia: digitoAgencia,
+        conta_corrente: contaCorrente,
+        digito_conta: digitoConta,
+        carteira: carteira,
+      };
     }
 
+    // Validar que todos os campos obrigatórios estão preenchidos
+    if (!dadosEmpresaDb.tipo_inscricao || !dadosEmpresaDb.numero_inscricao || !dadosEmpresaDb.nome_empresa) {
+      throw new BadRequestException(
+        'Dados da empresa incompletos. Verifique se todos os campos obrigatórios estão preenchidos.'
+      );
+    }
+
+    // Converter dados do banco para formato esperado pelo gerador
     const dadosEmpresa: DadosEmpresa = {
-      tipoInscricao,
-      numeroInscricao,
-      codigoTransmissao: this.configService.get<string>('EMPRESA_CODIGO_TRANSMISSAO', '00000000000000000000'),
-      // NOTA: Layout CNAB 240 Sicoob requer 30 bytes para nomeEmpresa (posições 73-102 no Header Arquivo e 74-103 no Header Lote)
-      nomeEmpresa: this.configService.get<string>('EMPRESA_NOME', 'EMPRESA LTDA').substring(0, 30),
-      agencia: this.configService.get<string>('SICOOB_AGENCIA', '00000'),
-      digitoAgencia: this.configService.get<string>('SICOOB_DIGITO_AGENCIA', ''),
-      contaCorrente: this.configService.get<string>('SICOOB_CONTA_CORRENTE', '000000000'),
-      digitoConta: this.configService.get<string>('SICOOB_DIGITO_CONTA', ''),
-      carteira: this.configService.get<string>('SICOOB_CARTEIRA', '01'),
+      tipoInscricao: dadosEmpresaDb.tipo_inscricao as '1' | '2',
+      numeroInscricao: dadosEmpresaDb.numero_inscricao,
+      codigoTransmissao: dadosEmpresaDb.codigo_transmissao || '00000000000000000000',
+      nomeEmpresa: (dadosEmpresaDb.nome_empresa || 'EMPRESA LTDA').substring(0, 30),
+      agencia: dadosEmpresaDb.agencia || '00000',
+      digitoAgencia: dadosEmpresaDb.digito_agencia || '',
+      contaCorrente: dadosEmpresaDb.conta_corrente || '000000000',
+      digitoConta: dadosEmpresaDb.digito_conta || '',
+      carteira: dadosEmpresaDb.carteira || '01',
     };
 
     // Gerar número de remessa único
@@ -219,8 +293,8 @@ export class RemessaService {
     const trailerArquivo = gerador.gerarTrailerArquivo(1, quantidadeRegistrosArquivo);
     linhas.push(gerador.formatarLinha(trailerArquivo));
 
-    // Salvar arquivo
-    const arquivoPath = await this.salvarArquivo(linhas, numeroRemessa);
+    // Salvar arquivo (usa nome fornecido ou gera automaticamente)
+    const arquivoPath = await this.salvarArquivo(linhas, numeroRemessa, nomeArquivo, extensaoArquivo);
 
     // Registrar remessa no banco
     const remessaId = await this.registrarRemessa(
@@ -230,6 +304,9 @@ export class RemessaService {
       somaValores,
       arquivoPath,
       boletoIds,
+      dataInicial,
+      dataFinal,
+      serieTitulos,
     );
 
     return {
@@ -238,6 +315,66 @@ export class RemessaService {
       arquivoPath,
       quantidadeBoletos: boletos.length,
     };
+  }
+
+  /**
+   * Windows reserved device names que não podem ser usados como nomes de arquivo
+   * Fonte: https://docs.microsoft.com/en-us/windows/win32/fileio/naming-a-file
+   */
+  private readonly WINDOWS_RESERVED_NAMES = new Set([
+    'CON', 'PRN', 'AUX', 'NUL',
+    'COM1', 'COM2', 'COM3', 'COM4', 'COM5', 'COM6', 'COM7', 'COM8', 'COM9',
+    'LPT1', 'LPT2', 'LPT3', 'LPT4', 'LPT5', 'LPT6', 'LPT7', 'LPT8', 'LPT9',
+  ]);
+
+  /**
+   * Valida e sanitiza nome do arquivo para prevenir path traversal e caracteres inválidos
+   * @param nomeArquivoSugerido Nome sugerido pelo usuário
+   * @param extensaoArquivo Extensão do arquivo validada (txt ou REM)
+   * @returns Nome sanitizado ou null se inválido após sanitização
+   */
+  private sanitizarNomeArquivo(nomeArquivoSugerido: string, extensaoArquivo: 'txt' | 'REM'): string | null {
+    if (!nomeArquivoSugerido || !nomeArquivoSugerido.trim()) {
+      return null;
+    }
+
+    let nomeSanitizado = nomeArquivoSugerido.trim();
+    
+    // Remover path traversal sequences (../, ..\\, etc.)
+    nomeSanitizado = nomeSanitizado.replace(/\.\./g, '');
+    
+    // Remover separadores de caminho (/, \\)
+    nomeSanitizado = nomeSanitizado.replace(/[/\\]/g, '');
+    
+    // Remover caracteres de controle e caracteres especiais perigosos
+    nomeSanitizado = nomeSanitizado.replace(/[<>:"|?*\x00-\x1f]/g, '');
+    
+    // Trim pontos e espaços no início e fim (Windows)
+    nomeSanitizado = nomeSanitizado.replace(/^[\s.]+/, '').replace(/[\s.]+$/, '');
+    
+    // Garantir que não está vazio após sanitização
+    if (!nomeSanitizado || nomeSanitizado.length === 0) {
+      return null;
+    }
+
+    // Limitar tamanho do nome (máximo 100 caracteres antes da extensão)
+    if (nomeSanitizado.length > 100) {
+      nomeSanitizado = nomeSanitizado.substring(0, 100);
+    }
+    
+    // Remove extensão se fornecida e adiciona a extensão validada (enum enforced)
+    const nomeSemExtensao = nomeSanitizado.replace(/\.(txt|rem|TXT|REM)$/i, '');
+    
+    // Validar contra nomes de dispositivos Windows reservados
+    const nomeBase = nomeSemExtensao.toUpperCase();
+    if (this.WINDOWS_RESERVED_NAMES.has(nomeBase)) {
+      throw new BadRequestException(
+        `Nome de arquivo inválido: "${nomeSemExtensao}" é um nome de dispositivo reservado do Windows. ` +
+        `Escolha um nome diferente.`
+      );
+    }
+    
+    return `${nomeSemExtensao}.${extensaoArquivo}`;
   }
 
   /**
@@ -273,8 +410,12 @@ export class RemessaService {
 
   /**
    * Salva arquivo de remessa no sistema de arquivos
+   * @param linhas Linhas do arquivo CNAB
+   * @param numeroRemessa Número da remessa
+   * @param nomeArquivoSugerido Nome sugerido pelo usuário (opcional)
+   * @param extensaoArquivo Extensão do arquivo: 'txt' ou 'REM' (padrão: 'txt')
    */
-  private async salvarArquivo(linhas: string[], numeroRemessa: string): Promise<string> {
+  private async salvarArquivo(linhas: string[], numeroRemessa: string, nomeArquivoSugerido?: string, extensaoArquivo?: 'txt' | 'REM'): Promise<string> {
     const data = new Date();
     const ano = data.getFullYear();
     const mes = String(data.getMonth() + 1).padStart(2, '0');
@@ -296,9 +437,48 @@ export class RemessaService {
       fs.mkdirSync(subDir, { recursive: true });
     }
 
-    // Nome do arquivo
-    const nomeArquivo = `${numeroRemessa}_${ano}${mes}${dia}.txt`;
+    // Determinar extensão do arquivo (padrão: 'txt')
+    // Enum enforcement: apenas 'txt' ou 'REM' são permitidos (validado no DTO)
+    const ext = extensaoArquivo === 'REM' ? 'REM' : 'txt';
+    
+    // Nome do arquivo: usa o sugerido pelo usuário ou gera automaticamente
+    let nomeArquivo: string;
+    const nomeArquivoSanitizado = nomeArquivoSugerido ? this.sanitizarNomeArquivo(nomeArquivoSugerido, ext) : null;
+    
+    if (nomeArquivoSanitizado) {
+      nomeArquivo = nomeArquivoSanitizado;
+    } else {
+      // Se sanitização retornou null ou não foi fornecido, gera nome automático
+      nomeArquivo = `${numeroRemessa}_${ano}${mes}${dia}.${ext}`;
+    }
+    
+    // Garantir que o caminho final está dentro do diretório permitido
     const arquivoPath = path.join(subDir, nomeArquivo);
+    
+    // Validação adicional: garantir que o caminho resolvido está dentro do subDir
+    // Usa path.relative() para evitar ataques de colisão de nome de diretório e path traversal
+    const resolvedPath = path.resolve(arquivoPath);
+    const resolvedSubDir = path.resolve(subDir);
+    const relativePath = path.relative(resolvedSubDir, resolvedPath);
+    
+    // Verificar se o caminho relativo não contém path traversal (..) ou está fora do diretório
+    // Se começar com .. ou contiver .., significa que está tentando sair do diretório permitido
+    if (relativePath.startsWith('..') || relativePath.includes('..')) {
+      throw new BadRequestException('Nome do arquivo inválido: tentativa de path traversal detectada');
+    }
+    
+    // Verificar também que o caminho não está vazio (caso edge onde resolvedPath === resolvedSubDir)
+    // Isso indicaria que não há nome de arquivo válido
+    if (relativePath === '') {
+      throw new BadRequestException('Nome do arquivo inválido: caminho inválido detectado');
+    }
+    
+    // Proteção adicional contra double extensions: validar extensão final
+    const fileExtension = path.extname(nomeArquivo).toLowerCase();
+    const validExtensions = ['.txt', '.rem'];
+    if (!validExtensions.includes(fileExtension)) {
+      throw new BadRequestException(`Extensão de arquivo inválida: ${fileExtension}. Use apenas .txt ou .rem`);
+    }
 
     // Salvar arquivo
     const conteudo = linhas.join('\r\n'); // CNAB usa CRLF
@@ -317,16 +497,32 @@ export class RemessaService {
     valorTotal: number,
     arquivoPath: string,
     boletoIds: number[],
+    dataInicial?: string,
+    dataFinal?: string,
+    serieTitulos?: string,
   ): Promise<number> {
     const dataGeracao = new Date().toISOString().split('T')[0];
+
+    // Preparar observações com dados adicionais (data_inicial, data_final, serie_titulos)
+    const observacoes: string[] = [];
+    if (dataInicial) {
+      observacoes.push(`Data Inicial: ${dataInicial}`);
+    }
+    if (dataFinal) {
+      observacoes.push(`Data Final: ${dataFinal}`);
+    }
+    if (serieTitulos) {
+      observacoes.push(`Série dos Títulos: ${serieTitulos}`);
+    }
+    const observacoesStr = observacoes.length > 0 ? observacoes.join(' | ') : null;
 
     // Inserir remessa
     const result = db
       .prepare(
         `INSERT INTO remessas_cnab (
           numero_remessa, data_geracao, quantidade_boletos, valor_total,
-          arquivo_gerado, status
-        ) VALUES (?, ?, ?, ?, ?, ?)`,
+          arquivo_gerado, status, observacoes
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         numeroRemessa,
@@ -335,6 +531,7 @@ export class RemessaService {
         valorTotal,
         arquivoPath,
         'pendente',
+        observacoesStr,
       );
 
     const remessaId = result.lastInsertRowid as number;

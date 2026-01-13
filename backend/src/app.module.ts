@@ -9,6 +9,7 @@ import { ExportacaoModule } from './exportacao/exportacao.module';
 import { ConfigModule } from '@nestjs/config';
 import { LoggerModule } from './common/logger/logger.module';
 import { BackupModule } from './backup/backup.module';
+import { EmpresaModule } from './empresa/empresa.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { BackupModule } from './backup/backup.module';
     CnabModule,
     ExportacaoModule,
     BackupModule,
+    EmpresaModule,
   ],
 })
 export class AppModule {}

@@ -121,12 +121,22 @@ Seguir o mesmo padrão:
 - Validar se terreno existe e está disponível
 - Gerar número de contrato único (sequencial ou baseado em timestamp)
 - Atualizar status do terreno para 'vendido'
-- Gerar boletos automaticamente após criação do contrato
+- **IMPORTANTE**: Boletos NÃO são gerados automaticamente. Devem ser gerados manualmente através da interface de boletos
 
-**Passo 3**: Geração automática de boletos
-- Criar registros na tabela `boletos` baseado em `numero_parcelas`
-- Calcular valor de cada parcela: `(valor_total - valor_entrada) / numero_parcelas`
-- Definir datas de vencimento (ex: mensal a partir da data_contrato)
+**Passo 3**: Geração manual de boletos (via interface)
+- Os boletos são gerados manualmente através do endpoint `POST /boletos/gerar-manualmente`
+- Pode ser gerado por contrato específico, múltiplos contratos, mês/ano ou intervalo de datas
+- Criar registros na tabela `boletos` baseado em `numero_parcelas` do contrato
+- Calcular valor de cada parcela: usar `primeira_parcela` para a primeira parcela, depois `valor_parcela`
+- Definir datas de vencimento (mensal a partir da `data_minuta` do contrato)
+
+**Passo 4**: Liquidação manual de boletos (via interface)
+- Interface para liquidar boletos manualmente através do endpoint `PATCH /boletos/:id`
+- Permite atualizar status para `liquidado` com data de pagamento e observações
+- Validações: apenas boletos com status `aberto` ou `vencido` podem ser liquidados
+- Boletos com status `cancelado` não podem ser liquidados
+- Se `data_pagamento` não for fornecida, usa a data atual automaticamente
+- Atualiza `updated_at` automaticamente
 
 ---
 
@@ -260,7 +270,7 @@ Estrutura do módulo CNAB:
 - Retornar caminho do arquivo gerado e informações da remessa
 - **Comentários adicionados** no código indicando onde adicionar geradores de outros bancos
 
-**Passo 3**: Criar endpoint POST /cnab/remessa/gerar que recebe lista de IDs de boletos
+**Passo 4**: Criar endpoint POST /cnab/remessa/gerar que recebe lista de IDs de boletos
 - **DTO**: `GerarRemessaDto` com `boleto_ids` (array de números) e `banco_codigo` (opcional)
 - Por padrão, usar o banco configurado em `BANCO_CODIGO` (Sicoob)
 - Validar que todos os boletos pertencem ao mesmo banco

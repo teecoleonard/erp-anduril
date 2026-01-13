@@ -27,44 +27,22 @@ Arquivo enviado ao banco contendo informações dos boletos que devem ser regist
 
 #### Estrutura do Arquivo de Remessa:
 
-```
-┌─────────────────────────────────────────────────────────┐
-│ LINHA 1: Header Arquivo (Registro tipo 0)              │
-│   - Informações da empresa e banco                      │
-│   - Data/hora de geração                                │
-│   - Número sequencial do arquivo                        │
-└─────────────────────────────────────────────────────────┘
-┌─────────────────────────────────────────────────────────┐
-│ LINHA 2: Header Lote (Registro tipo 1)                 │
-│   - Informações do lote (agrupamento de boletos)        │
-│   - Número da remessa                                   │
-│   - Dados da empresa                                    │
-└─────────────────────────────────────────────────────────┘
-┌─────────────────────────────────────────────────────────┐
-│ LINHA 3: Segmento P - Boleto 1 (Registro tipo 3, P)    │
-│   - Nosso número, valor, vencimento                      │
-│   - Juros, descontos, código de barras                  │
-└─────────────────────────────────────────────────────────┘
-┌─────────────────────────────────────────────────────────┐
-│ LINHA 4: Segmento Q - Cliente 1 (Registro tipo 3, Q)   │
-│   - CPF/CNPJ, nome, endereço do sacado                  │
-│   - Cidade, UF, CEP                                     │
-└─────────────────────────────────────────────────────────┘
-┌─────────────────────────────────────────────────────────┐
-│ LINHA 5: Segmento P - Boleto 2                          │
-│ LINHA 6: Segmento Q - Cliente 2                          │
-│ ... (repetir para cada boleto)                          │
-└─────────────────────────────────────────────────────────┘
-┌─────────────────────────────────────────────────────────┐
-│ LINHA N-1: Trailer Lote (Registro tipo 5)               │
-│   - Quantidade de registros no lote                     │
-│   - Soma dos valores dos títulos                        │
-└─────────────────────────────────────────────────────────┘
-┌─────────────────────────────────────────────────────────┐
-│ LINHA N: Trailer Arquivo (Registro tipo 9)              │
-│   - Quantidade de lotes no arquivo                      │
-│   - Total de registros                                  │
-└─────────────────────────────────────────────────────────┘
+```mermaid
+graph TD
+    A[LINHA 1: Header Arquivo<br/>Registro tipo 0<br/>- Informações da empresa e banco<br/>- Data/hora de geração<br/>- Número sequencial do arquivo] --> B[LINHA 2: Header Lote<br/>Registro tipo 1<br/>- Informações do lote<br/>- Número da remessa<br/>- Dados da empresa]
+    B --> C[LINHA 3: Segmento P - Boleto 1<br/>Registro tipo 3, P<br/>- Nosso número, valor, vencimento<br/>- Juros, descontos, código de barras]
+    C --> D[LINHA 4: Segmento Q - Cliente 1<br/>Registro tipo 3, Q<br/>- CPF/CNPJ, nome, endereço<br/>- Cidade, UF, CEP]
+    D --> E[LINHA 5: Segmento P - Boleto 2<br/>LINHA 6: Segmento Q - Cliente 2<br/>... repetir para cada boleto]
+    E --> F[LINHA N-1: Trailer Lote<br/>Registro tipo 5<br/>- Quantidade de registros<br/>- Soma dos valores]
+    F --> G[LINHA N: Trailer Arquivo<br/>Registro tipo 9<br/>- Quantidade de lotes<br/>- Total de registros]
+    
+    style A fill:#e1f5ff
+    style B fill:#d1e5ff
+    style C fill:#ffe1f5
+    style D fill:#f5ffe1
+    style E fill:#fff4e1
+    style F fill:#f5e1ff
+    style G fill:#ffe1e1
 ```
 
 #### Fluxo de Geração:
@@ -111,16 +89,21 @@ Um lote é um agrupamento de boletos dentro de uma remessa. No CNAB 240:
 
 #### Estrutura de um Lote:
 
-```
-Header Lote (tipo 1)
-  ↓
-Segmento P (boleto 1)
-Segmento Q (cliente 1)
-Segmento P (boleto 2)
-Segmento Q (cliente 2)
-...
-  ↓
-Trailer Lote (tipo 5)
+```mermaid
+graph TD
+    A[Header Lote<br/>tipo 1] --> B[Segmento P<br/>boleto 1]
+    B --> C[Segmento Q<br/>cliente 1]
+    C --> D[Segmento P<br/>boleto 2]
+    D --> E[Segmento Q<br/>cliente 2]
+    E --> F[... mais boletos]
+    F --> G[Trailer Lote<br/>tipo 5]
+    
+    style A fill:#4a90e2,color:#fff
+    style G fill:#e74c3c,color:#fff
+    style B fill:#50c878
+    style C fill:#f5a623
+    style D fill:#50c878
+    style E fill:#f5a623
 ```
 
 #### Informações do Lote:
@@ -141,29 +124,20 @@ Arquivo enviado pelo banco informando o resultado do processamento dos boletos (
 
 #### Estrutura do Arquivo de Retorno:
 
-```
-┌─────────────────────────────────────────────────────────┐
-│ LINHA 1: Header Arquivo (Registro tipo 0)              │
-│   - Identifica o banco e data do retorno                │
-└─────────────────────────────────────────────────────────┘
-┌─────────────────────────────────────────────────────────┐
-│ LINHA 2: Header Lote (Registro tipo 1)                 │
-│   - Informações do lote processado                      │
-└─────────────────────────────────────────────────────────┘
-┌─────────────────────────────────────────────────────────┐
-│ LINHA 3: Segmento T - Boleto 1 (Registro tipo 3, T)    │
-│   - Nosso número, código de ocorrência                  │
-│   - Data de pagamento, valor pago                       │
-│   - Motivo de rejeição (se houver)                      │
-└─────────────────────────────────────────────────────────┘
-┌─────────────────────────────────────────────────────────┐
-│ LINHA 4: Segmento T - Boleto 2                          │
-│ ... (um segmento T para cada boleto)                    │
-└─────────────────────────────────────────────────────────┘
-┌─────────────────────────────────────────────────────────┐
-│ LINHA N-1: Trailer Lote (Registro tipo 5)               │
-│ LINHA N: Trailer Arquivo (Registro tipo 9)               │
-└─────────────────────────────────────────────────────────┘
+```mermaid
+graph TD
+    A[LINHA 1: Header Arquivo<br/>Registro tipo 0<br/>- Identifica o banco<br/>- Data do retorno] --> B[LINHA 2: Header Lote<br/>Registro tipo 1<br/>- Informações do lote processado]
+    B --> C[LINHA 3: Segmento T - Boleto 1<br/>Registro tipo 3, T<br/>- Nosso número, código de ocorrência<br/>- Data de pagamento, valor pago<br/>- Motivo de rejeição se houver]
+    C --> D[LINHA 4: Segmento T - Boleto 2<br/>... um segmento T para cada boleto]
+    D --> E[LINHA N-1: Trailer Lote<br/>Registro tipo 5]
+    E --> F[LINHA N: Trailer Arquivo<br/>Registro tipo 9]
+    
+    style A fill:#e1f5ff
+    style B fill:#d1e5ff
+    style C fill:#ffe1f5
+    style D fill:#fff4e1
+    style E fill:#f5e1ff
+    style F fill:#ffe1e1
 ```
 
 #### Fluxo de Processamento:
@@ -219,44 +193,54 @@ POST /cnab/retorno/importar
 
 ### Ciclo Completo:
 
-```
-1. GERAR REMESSA
-   ↓
-   Arquivo criado: remessas/2026/01/REM20260115_001.txt
-   Registro no banco: remessas_cnab (id=1)
-   ↓
-2. ENVIAR AO BANCO
-   (processo manual/externo)
-   ↓
-3. BANCO PROCESSA
-   (processo interno do banco)
-   ↓
-4. RECEBER RETORNO
-   ↓
-   Arquivo recebido: retornos/2026/01/retorno_20260115.txt
-   Processamento automático
-   ↓
-5. ATUALIZAÇÃO AUTOMÁTICA
-   Boletos atualizados no banco:
-   - Status alterado
-   - Data de pagamento registrada
-   - Observações atualizadas
-   ↓
-6. REGISTRO DO RETORNO
-   Registro no banco: retornos_cnab (id=1)
-   Relacionamento opcional: remessa_id = 1
+```mermaid
+flowchart TD
+    A[1. GERAR REMESSA] --> B[Arquivo criado:<br/>remessas/2026/01/REM20260115_001.txt<br/>Registro: remessas_cnab id=1]
+    B --> C[2. ENVIAR AO BANCO<br/>processo manual/externo]
+    C --> D[3. BANCO PROCESSA<br/>processo interno do banco]
+    D --> E[4. RECEBER RETORNO<br/>Arquivo: retornos/2026/01/retorno_20260115.txt<br/>Processamento automático]
+    E --> F[5. ATUALIZAÇÃO AUTOMÁTICA<br/>Boletos atualizados:<br/>- Status alterado<br/>- Data de pagamento<br/>- Observações]
+    F --> G[6. REGISTRO DO RETORNO<br/>Registro: retornos_cnab id=1<br/>Relacionamento: remessa_id = 1]
+    
+    style A fill:#4a90e2,color:#fff
+    style B fill:#5ba0f2,color:#fff
+    style C fill:#f5a623,color:#fff
+    style D fill:#f5a623,color:#fff
+    style E fill:#50c878,color:#fff
+    style F fill:#7b68ee,color:#fff
+    style G fill:#9b59b6,color:#fff
 ```
 
 ### Tabelas Relacionadas:
 
-```
-remessas_cnab (1) ──┐
-                     │
-                     ├──> remessa_boletos (N:N)
-                     │
-boletos (N) ─────────┘
-
-retornos_cnab (1) ──> remessas_cnab (FK opcional)
+```mermaid
+erDiagram
+    REMESSAS_CNAB ||--o{ REMESSA_BOLETOS : "inclui"
+    BOLETOS ||--o{ REMESSA_BOLETOS : "incluido_em"
+    REMESSAS_CNAB ||--o| RETORNOS_CNAB : "tem_retorno_opcional"
+    
+    REMESSAS_CNAB {
+        INTEGER id PK
+        TEXT numero_remessa
+        DATE data_geracao
+    }
+    
+    BOLETOS {
+        INTEGER id PK
+        TEXT nosso_numero
+        TEXT status
+    }
+    
+    REMESSA_BOLETOS {
+        INTEGER remessa_id FK
+        INTEGER boleto_id FK
+    }
+    
+    RETORNOS_CNAB {
+        INTEGER id PK
+        INTEGER remessa_id FK
+        TEXT numero_retorno
+    }
 ```
 
 ---

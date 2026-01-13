@@ -4,6 +4,7 @@ import { useCadastroContratual } from '../../hooks/useCadastroContratual';
 import { useTerrenos } from '../../hooks/useTerrenos';
 import { useSearch } from '../../hooks/useSearch';
 import { usePagination } from '../../hooks/usePagination';
+import { notificationService } from '../../services/notification.service';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { prepareFormData } from '../../utils/data-cleaner';
 import { Modal } from '../../components/Modal/Modal';
@@ -64,7 +65,7 @@ export const Contratos = () => {
       } else if (error?.message) {
         errorMessage = error.message;
       }
-      alert(errorMessage);
+      notificationService.error('Erro ao criar contrato', errorMessage);
       console.error('Erro ao criar contrato:', error);
     }
   };
@@ -88,7 +89,7 @@ export const Contratos = () => {
         } else if (error?.message) {
           errorMessage = error.message;
         }
-        alert(errorMessage);
+        notificationService.error('Erro ao atualizar contrato', errorMessage);
         console.error('Erro ao atualizar contrato:', error);
       }
     }
@@ -109,9 +110,10 @@ export const Contratos = () => {
       const blob = await exportacaoService.exportarContratos();
       const filename = `contratos_${new Date().toISOString().split('T')[0]}.xlsx`;
       exportacaoService.downloadBlob(blob, filename);
+      notificationService.success('✓ Exportação concluída', 'Arquivo de contratos baixado');
     } catch (error) {
       console.error('Erro ao exportar contratos:', error);
-      alert('Erro ao exportar contratos. Tente novamente.');
+      notificationService.error('Erro ao exportar', 'Erro ao exportar contratos. Tente novamente.');
     }
   };
 

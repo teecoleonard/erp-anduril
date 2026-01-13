@@ -1,11 +1,14 @@
+import { useNavigate } from 'react-router-dom';
 import { useCadastroContratual } from '../../hooks/useCadastroContratual';
 import { useTerrenos } from '../../hooks/useTerrenos';
 import { useContratos } from '../../hooks/useContratos';
 import { useBoletos } from '../../hooks/useBoletos';
+import { notificationService } from '../../services/notification.service';
 import { exportacaoService } from '../../services/exportacao.service';
 import './Dashboard.css';
 
 export const Dashboard = () => {
+  const navigate = useNavigate();
   const { listQuery: clientesQuery } = useCadastroContratual();
   const { listQuery: terrenosQuery } = useTerrenos();
   const { listQuery: contratosQuery } = useContratos();
@@ -40,9 +43,10 @@ export const Dashboard = () => {
       const blob = await exportacaoService.exportarRelatorioCompleto();
       const filename = `relatorio_completo_${new Date().toISOString().split('T')[0]}.xlsx`;
       exportacaoService.downloadBlob(blob, filename);
+      notificationService.success('✓ Exportação concluída', 'Relatório completo foi baixado');
     } catch (error) {
       console.error('Erro ao exportar relatório completo:', error);
-      alert('Erro ao exportar relatório completo. Tente novamente.');
+      notificationService.error('Erro ao exportar', 'Erro ao exportar relatório completo. Tente novamente.');
     }
   };
 
@@ -50,9 +54,14 @@ export const Dashboard = () => {
     <div className="dashboard">
       <div className="dashboard-header">
         <h1>Dashboard</h1>
-        <button className="btn-secondary" onClick={handleExportCompleto}>
-          Exportar Relatório Completo
-        </button>
+        <div className="dashboard-header-actions">
+          <button className="btn-danger" onClick={() => navigate('/empresa')}>
+            Dados da Empresa
+          </button>
+          <button className="btn-secondary" onClick={handleExportCompleto}>
+            Exportar Relatório Completo
+          </button>
+        </div>
       </div>
       <div className="dashboard-stats">
         <div className="dashboard-card">

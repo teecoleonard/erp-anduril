@@ -1,4 +1,4 @@
-import { contextBridge } from 'electron';
+import { contextBridge, ipcRenderer } from 'electron';
 
 /**
  * Preload script - expõe APIs seguras para o renderer process
@@ -13,7 +13,13 @@ export interface ElectronAPI {
     chrome: string;
     electron: string;
   };
-  // Adicione outras APIs conforme necessário
+  dialog: {
+    showSaveDialog: (options: any) => Promise<{ canceled: boolean; filePath?: string }>;
+    showOpenDialog: (options: any) => Promise<{ canceled: boolean; filePaths: string[] }>;
+  };
+  file: {
+    save: (filePath: string, data: string) => Promise<{ success: boolean; filePath: string }>;
+  };
 }
 
 // Expõe APIs seguras para o renderer process
@@ -24,6 +30,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     chrome: process.versions.chrome,
     electron: process.versions.electron,
   },
+  dialog: {
+    showSaveDialog: (options: any) => ipcRenderer.invoke('dialog:showSaveDialog', options),
+    showOpenDialog: (options: any) => ipcRenderer.invoke('dialog:showOpenDialog', options),
+  },
+  file: {
+    save: (filePath: string, data: string) => ipcRenderer.invoke('file:save', { filePath, data }),
+  },
 } as ElectronAPI);
 
 // Declaração de tipo global para TypeScript
@@ -32,3 +45,4 @@ declare global {
     electronAPI: ElectronAPI;
   }
 }
+

@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useCNAB } from '../../hooks/useCNAB';
 import { useBoletos } from '../../hooks/useBoletos';
 import { Modal } from '../../components/Modal/Modal';
+import downloadService from '../../services/download.service';
+import { notificationService } from '../../services/notification.service';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import './CNAB.css';
 
@@ -11,6 +13,11 @@ export const CNAB = () => {
   const [selectedBoletos, setSelectedBoletos] = useState<number[]>([]);
   const [arquivoPath, setArquivoPath] = useState('');
   const [bancoCodigo, setBancoCodigo] = useState<number | undefined>(undefined);
+  const [dataInicial, setDataInicial] = useState<string>('');
+  const [dataFinal, setDataFinal] = useState<string>('');
+  const [serieTitulos, setSerieTitulos] = useState<string>('');
+  const [nomeArquivo, setNomeArquivo] = useState<string>('');
+  const [extensaoArquivo, setExtensaoArquivo] = useState<'txt' | 'REM'>('txt');
   const [hasChangesRemessa, setHasChangesRemessa] = useState(false);
   const [hasChangesRetorno, setHasChangesRetorno] = useState(false);
 
@@ -40,30 +47,61 @@ export const CNAB = () => {
     }
   };
 
+  const gerarNomeArquivoPadrao = () => {
+    const hoje = new Date();
+    const ano = hoje.getFullYear();
+    const mes = String(hoje.getMonth() + 1).padStart(2, '0');
+    const dia = String(hoje.getDate()).padStart(2, '0');
+    const hora = String(hoje.getHours()).padStart(2, '0');
+    const ext = extensaoArquivo === 'REM' ? 'REM' : 'txt';
+    return `CBR${ano}${mes}${dia}${hora}.${ext}`;
+  };
+
+  // Inicializar nome do arquivo quando o modal abre ou extensão muda
+  useEffect(() => {
+    if (isRemessaModalOpen && !nomeArquivo) {
+      setNomeArquivo(gerarNomeArquivoPadrao());
+    }
+  }, [isRemessaModalOpen, extensaoArquivo]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const handleGerarRemessa = async () => {
     if (selectedBoletos.length === 0) {
-      alert('Selecione pelo menos um boleto para gerar a remessa.');
+      notificationService.error('Seleção vazia', 'Selecione pelo menos um boleto para gerar a remessa.');
       return;
     }
 
     try {
-      const response = await gerarRemessaMutation.mutateAsync({
-        boleto_ids: selectedBoletos,
-        banco_codigo: bancoCodigo,
-      });
+      const filePath = await downloadService.downloadRemessa(
+        selectedBoletos,
+        bancoCodigo,
+        extensaoArquivo,
+        nomeArquivo?.trim() || undefined,
+        dataInicial?.trim() || undefined,
+        dataFinal?.trim() || undefined,
+        serieTitulos?.trim() || undefined
+      );
 
-      alert(
-        `Remessa gerada com sucesso!\n\n` +
-          `Número da Remessa: ${response.numeroRemessa}\n` +
-          `Quantidade de Boletos: ${response.quantidadeBoletos}\n` +
-          `Arquivo: ${response.arquivoPath}`,
+
+      notificationService.success(
+        'Remessa gerada e salva com sucesso!',
+        `Arquivo salvo em: ${filePath}`
       );
 
       setIsRemessaModalOpen(false);
       setSelectedBoletos([]);
       setBancoCodigo(undefined);
+      setDataInicial('');
+      setDataFinal('');
+      setSerieTitulos('');
+      setNomeArquivo('');
+      setExtensaoArquivo('txt');
       setHasChangesRemessa(false);
     } catch (error: any) {
+      // Se o usuário cancelou o dialog de save, não mostra erro
+      if (error.message === 'Operação cancelada pelo usuário') {
+        return;
+      }
+
       let errorMessage = 'Erro ao gerar remessa. Verifique os dados e tente novamente.';
       if (error?.response?.data?.message) {
         if (Array.isArray(error.response.data.message)) {
@@ -74,31 +112,31 @@ export const CNAB = () => {
       } else if (error?.message) {
         errorMessage = error.message;
       }
-      alert(errorMessage);
-      console.error('Erro ao gerar remessa:', error);
+      notificationService.error('Erro ao gerar remessa', errorMessage);
     }
   };
 
   const handleImportarRetorno = async () => {
-    if (!arquivoPath.trim()) {
-      alert('Informe o caminho do arquivo de retorno.');
-      return;
-    }
-
     try {
+      // Abre dialog para selecionar arquivo
+      const selectedFile = await downloadService.selectRetornoFile();
+      
+      if (!selectedFile) {
+        // Usuário cancelou o dialog
+        return;
+      }
+
+      setArquivoPath(selectedFile);
+
       const response = await importarRetornoMutation.mutateAsync({
-        arquivo_path: arquivoPath,
+        arquivo_path: selectedFile,
       });
 
-      alert(
-        `Retorno processado com sucesso!\n\n` +
-          `Número do Retorno: ${response.numeroRetorno}\n` +
-          `Quantidade de Boletos: ${response.quantidadeBoletos}\n` +
-          `Boletos Liquidados: ${response.boletosLiquidados}\n` +
-          `Boletos Rejeitados: ${response.boletosRejeitados}\n` +
-          `Atualizados: ${response.atualizados}\n` +
-          `Não Encontrados: ${response.naoEncontrados}\n` +
-          `Erros: ${response.erros}`,
+      notificationService.success(
+        '✓ Retorno processado com sucesso!',
+        `${response.quantidadeBoletos} boletos processados\n` +
+        `Liquidados: ${response.boletosLiquidados} | Rejeitados: ${response.boletosRejeitados}\n` +
+        `Atualizados: ${response.atualizados} | Não encontrados: ${response.naoEncontrados}`
       );
 
       setIsRetornoModalOpen(false);
@@ -115,8 +153,7 @@ export const CNAB = () => {
       } else if (error?.message) {
         errorMessage = error.message;
       }
-      alert(errorMessage);
-      console.error('Erro ao importar retorno:', error);
+      notificationService.error('Erro ao importar retorno', errorMessage);
     }
   };
 
@@ -160,6 +197,11 @@ export const CNAB = () => {
           setIsRemessaModalOpen(false);
           setSelectedBoletos([]);
           setBancoCodigo(undefined);
+          setDataInicial('');
+          setDataFinal('');
+          setSerieTitulos('');
+          setNomeArquivo('');
+          setExtensaoArquivo('txt');
           setHasChangesRemessa(false);
         }}
         title="Gerar Remessa CNAB 240 (Sicoob)"
@@ -170,29 +212,183 @@ export const CNAB = () => {
             setIsRemessaModalOpen(false);
             setSelectedBoletos([]);
             setBancoCodigo(undefined);
+            setDataInicial('');
+            setDataFinal('');
+            setSerieTitulos('');
+            setNomeArquivo('');
+            setExtensaoArquivo('txt');
             setHasChangesRemessa(false);
           }
         }}
       >
         <div className="remessa-form">
           <div className="form-section">
-            <label>
-              <strong>Código do Banco (Opcional)</strong>
-              <input
-                type="number"
-                value={bancoCodigo || ''}
-                onChange={(e) => {
-                  const newValue = e.target.value ? parseInt(e.target.value) : undefined;
-                  setBancoCodigo(newValue);
-                  setHasChangesRemessa(selectedBoletos.length > 0 || newValue !== undefined);
-                }}
-                placeholder="756 (Sicoob - padrão)"
-              />
-              <small>
-                Deixe em branco para usar Sicoob (756) - padrão do sistema. 
-                O sistema está configurado para CNAB 240 e atualmente suporta apenas Sicoob.
-              </small>
-            </label>
+            <h3>📋 Configurações da Remessa</h3>
+            
+            <div className="form-row">
+              <div className="form-field">
+                <label>
+                  <strong>Carteira / Banco para Emissão do Boleto</strong>
+                </label>
+                <select
+                  value={bancoCodigo || 756}
+                  onChange={(e) => {
+                    const newValue = e.target.value ? parseInt(e.target.value) : 756;
+                    setBancoCodigo(newValue);
+                    setHasChangesRemessa(true);
+                  }}
+                >
+                  <option value="756">756 - Banco Cooperativo do Brasil (Sicoob)</option>
+                </select>
+                <small>Banco configurado para geração de remessa</small>
+              </div>
+
+              <div className="form-field">
+                <label>
+                  <strong>Tipos de Movimento Financeiro</strong>
+                </label>
+                <select defaultValue="01">
+                  <option value="01">GERAÇÃO DE MOVIMENTO - 01 - S</option>
+                </select>
+                <small>Tipo de movimento padrão para remessa</small>
+              </div>
+            </div>
+
+            <div className="form-row">
+              <div className="form-field">
+                <label>
+                  <strong>Número da Remessa</strong>
+                </label>
+                <input
+                  type="text"
+                  value="AUTO"
+                  disabled
+                  placeholder="Gerado automaticamente"
+                />
+                <small>Número gerado automaticamente pelo sistema</small>
+              </div>
+
+              <div className="form-field">
+                <label>
+                  <strong>Versão CNAB</strong>
+                </label>
+                <input
+                  type="text"
+                  value="Versão 08.4"
+                  disabled
+                />
+                <small>Versão do layout CNAB 240 implementada</small>
+              </div>
+            </div>
+
+            <div className="form-row">
+              <div className="form-field">
+                <label>
+                  <strong>Data Inicial</strong>
+                </label>
+                <input
+                  type="date"
+                  value={dataInicial}
+                  onChange={(e) => {
+                    setDataInicial(e.target.value);
+                    setHasChangesRemessa(true);
+                  }}
+                />
+                <small>Data inicial para filtrar boletos (opcional)</small>
+              </div>
+
+              <div className="form-field">
+                <label>
+                  <strong>Data Final</strong>
+                </label>
+                <input
+                  type="date"
+                  value={dataFinal}
+                  onChange={(e) => {
+                    setDataFinal(e.target.value);
+                    setHasChangesRemessa(true);
+                  }}
+                />
+                <small>Data final para filtrar boletos (opcional)</small>
+              </div>
+            </div>
+
+            <div className="form-row">
+              <div className="form-field">
+                <label>
+                  <strong>Série dos Títulos</strong>
+                </label>
+                <input
+                  type="text"
+                  value={serieTitulos}
+                  onChange={(e) => {
+                    setSerieTitulos(e.target.value);
+                    setHasChangesRemessa(true);
+                  }}
+                  placeholder="Série dos títulos (opcional)"
+                />
+                <small>Série dos títulos para identificação</small>
+              </div>
+
+              <div className="form-field">
+                <label>
+                  <strong>Extensão do Arquivo</strong>
+                </label>
+                <select
+                  value={extensaoArquivo}
+                  onChange={(e) => {
+                    setExtensaoArquivo(e.target.value as 'txt' | 'REM');
+                    setHasChangesRemessa(true);
+                  }}
+                >
+                  <option value="txt">.txt</option>
+                  <option value="REM">.REM</option>
+                </select>
+                <small>Escolha a extensão do arquivo de remessa</small>
+              </div>
+            </div>
+
+            <div className="form-row">
+              <div className="form-field">
+                <label>
+                  <strong>Nome do Arquivo a ser gerado</strong>
+                </label>
+                <input
+                  type="text"
+                  value={nomeArquivo}
+                  onChange={(e) => {
+                    setNomeArquivo(e.target.value);
+                    setHasChangesRemessa(true);
+                  }}
+                  placeholder={extensaoArquivo === 'REM' ? 'CBR2017030201.REM' : 'CBR2017030201.txt'}
+                />
+                <small>Nome do arquivo a ser salvo (inclua extensão .txt ou .REM). Caracteres especiais e path traversal são removidos automaticamente</small>
+              </div>
+            </div>
+
+            <div className="form-row">
+              <div className="form-field">
+                <label>
+                  <strong>Tipo de Arquivo</strong>
+                </label>
+                <select defaultValue="CNAB240" disabled>
+                  <option value="CNAB240">CNAB 240</option>
+                </select>
+                <small>Tipo de arquivo padrão do sistema</small>
+              </div>
+
+              <div className="form-field">
+                <label>
+                  <strong>Qtde. de Registros</strong>
+                </label>
+                <input
+                  type="text"
+                  value={selectedBoletos.length}
+                  disabled
+                />
+                <small>Quantidade de boletos que será processado</small>
+              </div>
+            </div>
           </div>
 
           <div className="form-section">
@@ -255,6 +451,10 @@ export const CNAB = () => {
                 setIsRemessaModalOpen(false);
                 setSelectedBoletos([]);
                 setBancoCodigo(undefined);
+                setDataInicial('');
+                setDataFinal('');
+                setSerieTitulos('');
+                setNomeArquivo('');
                 setHasChangesRemessa(false);
               }}
               disabled={gerarRemessaMutation.isPending}

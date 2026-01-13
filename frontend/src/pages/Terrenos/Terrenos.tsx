@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTerrenos } from '../../hooks/useTerrenos';
 import { useSearch } from '../../hooks/useSearch';
 import { usePagination } from '../../hooks/usePagination';
+import { notificationService } from '../../services/notification.service';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { prepareFormData } from '../../utils/data-cleaner';
 import { Modal } from '../../components/Modal/Modal';
@@ -58,7 +59,7 @@ export const Terrenos = () => {
       } else if (error?.message) {
         errorMessage = error.message;
       }
-      alert(errorMessage);
+      notificationService.error('Erro ao criar terreno', errorMessage);
       console.error('Erro ao criar terreno:', error);
     }
   };
@@ -82,7 +83,7 @@ export const Terrenos = () => {
         } else if (error?.message) {
           errorMessage = error.message;
         }
-        alert(errorMessage);
+        notificationService.error('Erro ao atualizar terreno', errorMessage);
         console.error('Erro ao atualizar terreno:', error);
       }
     }
@@ -103,9 +104,10 @@ export const Terrenos = () => {
       const blob = await exportacaoService.exportarTerrenos();
       const filename = `terrenos_${new Date().toISOString().split('T')[0]}.xlsx`;
       exportacaoService.downloadBlob(blob, filename);
+      notificationService.success('✓ Exportação concluída', 'Arquivo de terrenos baixado');
     } catch (error) {
       console.error('Erro ao exportar terrenos:', error);
-      alert('Erro ao exportar terrenos. Tente novamente.');
+      notificationService.error('Erro ao exportar', 'Erro ao exportar terrenos. Tente novamente.');
     }
   };
 

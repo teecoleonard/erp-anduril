@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { databaseService, DatabaseInfo, BackupInfo } from '../../services/database.service';
+import { notificationService } from '../../services/notification.service';
 import { formatBytes, formatDate } from '../../utils/formatters';
 import './BancoDados.css';
 
@@ -59,11 +60,11 @@ export const BancoDados = () => {
       } else {
         // Fallback: copiar caminho para clipboard
         navigator.clipboard.writeText(databaseInfo.path);
-        alert(`Caminho copiado para a área de transferência:\n${databaseInfo.path}`);
+        notificationService.success('✓ Caminho copiado', databaseInfo.path);
       }
     } catch (err) {
       console.error('Erro ao abrir pasta do banco:', err);
-      alert('Erro ao abrir pasta. Caminho: ' + databaseInfo.path);
+      notificationService.error('Erro ao abrir pasta', 'Caminho: ' + databaseInfo.path);
     }
   };
 
@@ -76,11 +77,11 @@ export const BancoDados = () => {
       } else {
         // Fallback: copiar caminho para clipboard
         navigator.clipboard.writeText(databaseInfo.backupsDir);
-        alert(`Caminho copiado para a área de transferência:\n${databaseInfo.backupsDir}`);
+        notificationService.success('✓ Caminho copiado', databaseInfo.backupsDir);
       }
     } catch (err) {
       console.error('Erro ao abrir pasta de backups:', err);
-      alert('Erro ao abrir pasta. Caminho: ' + databaseInfo.backupsDir);
+      notificationService.error('Erro ao abrir pasta', 'Caminho: ' + databaseInfo.backupsDir);
     }
   };
 
@@ -103,7 +104,7 @@ export const BancoDados = () => {
 
   const handleSelectNewPath = async () => {
     if (!window.electron?.showOpenDialog) {
-      alert('Seleção de pasta não disponível. Digite o caminho manualmente.');
+      notificationService.warning('Seleção de pasta não disponível', 'Digite o caminho manualmente.');
       return;
     }
 
@@ -122,7 +123,7 @@ export const BancoDados = () => {
       }
     } catch (err) {
       console.error('Erro ao selecionar pasta:', err);
-      alert('Erro ao selecionar pasta');
+      notificationService.error('Erro ao selecionar pasta', err instanceof Error ? err.message : 'Erro desconhecido');
     }
   };
 
