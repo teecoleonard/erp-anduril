@@ -18,6 +18,9 @@ export enum StatusContrato {
 }
 
 export class CreateContratoDto {
+  @IsString({ message: 'Número do contrato é obrigatório' })
+  numero_contrato!: string;
+
   @IsInt({ message: 'ID do cliente deve ser um número inteiro' })
   cliente_id!: number;
 

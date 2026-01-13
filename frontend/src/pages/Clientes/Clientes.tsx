@@ -10,7 +10,6 @@ import { ConfirmModal } from '../../components/ConfirmModal/ConfirmModal';
 import { ClienteForm } from '../../components/ClienteForm/ClienteForm';
 import { SearchBar } from '../../components/SearchBar/SearchBar';
 import { Pagination } from '../../components/Pagination/Pagination';
-import { exportacaoService } from '../../services/exportacao.service';
 import { CadastroContratual } from '../../types';
 import { CadastroContratualFormData } from '../../schemas/cadastro-contratual.schema';
 import './Clientes.css';
@@ -24,6 +23,9 @@ export const Clientes = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [hasChangesCreate, setHasChangesCreate] = useState(false);
   const [hasChangesEdit, setHasChangesEdit] = useState(false);
+  const [filterCidade, setFilterCidade] = useState<string>('');
+  const [filterEstado, setFilterEstado] = useState<string>('');
+  const [filterEstadoCivil, setFilterEstadoCivil] = useState<string>('');
 
   const clientes = listQuery.data || [];
   const isLoading = listQuery.isLoading;
@@ -32,7 +34,17 @@ export const Clientes = () => {
     clientes,
     ['nome_completo', 'cpf_cnpj', 'email', 'cidade'],
     searchQuery,
-  );
+  ).filter((cliente) => {
+    if (filterCidade && cliente.cidade?.toLowerCase() !== filterCidade.toLowerCase()) return false;
+    if (filterEstado && cliente.uf?.toUpperCase() !== filterEstado.toUpperCase()) return false;
+    if (filterEstadoCivil && cliente.estado_civil?.toLowerCase() !== filterEstadoCivil.toLowerCase()) return false;
+    return true;
+  });
+
+  // Obter valores únicos para os filtros
+  const cidadesUnicas = Array.from(new Set(clientes.map(c => c.cidade).filter(Boolean))).sort();
+  const estadosUnicos = Array.from(new Set(clientes.map(c => c.uf).filter(Boolean))).sort();
+  const estadosCivisUnicos = Array.from(new Set(clientes.map(c => c.estado_civil).filter(Boolean))).sort();
 
   const { paginatedItems, currentPage, totalPages, goToPage, totalItems, itemsPerPage } =
     usePagination(filteredClientes, 10);
@@ -103,17 +115,6 @@ export const Clientes = () => {
     }
   };
 
-  const handleExport = async () => {
-    try {
-      const blob = await exportacaoService.exportarClientes();
-      const filename = `clientes_${new Date().toISOString().split('T')[0]}.xlsx`;
-      exportacaoService.downloadBlob(blob, filename);
-      notificationService.success('✓ Exportação concluída', 'Arquivo de clientes baixado');
-    } catch (error) {
-      console.error('Erro ao exportar clientes:', error);
-      notificationService.error('Erro ao exportar', 'Erro ao exportar clientes. Tente novamente.');
-    }
-  };
 
   // Funções para fechar modais (chamam handleClose do Modal)
   const handleCloseCreateModal = () => {
@@ -135,9 +136,6 @@ export const Clientes = () => {
       <div className="page-header">
         <h1>Clientes</h1>
         <div className="page-header-actions">
-          <button className="btn-secondary" onClick={handleExport}>
-            Exportar Excel
-          </button>
           <button
             className="btn-primary"
             onClick={() => setIsCreateModalOpen(true)}
@@ -145,6 +143,61 @@ export const Clientes = () => {
             Novo Cliente
           </button>
         </div>
+      </div>
+
+      <div className="filters-section">
+        <div className="filter-group">
+          <label>Cidade:</label>
+          <select
+            value={filterCidade}
+            onChange={(e) => setFilterCidade(e.target.value)}
+          >
+            <option value="">Todas</option>
+            {cidadesUnicas.map((cidade) => (
+              <option key={cidade} value={cidade}>
+                {cidade}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="filter-group">
+          <label>Estado:</label>
+          <select
+            value={filterEstado}
+            onChange={(e) => setFilterEstado(e.target.value)}
+          >
+            <option value="">Todos</option>
+            {estadosUnicos.map((estado) => (
+              <option key={estado} value={estado}>
+                {estado}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="filter-group">
+          <label>Estado Civil:</label>
+          <select
+            value={filterEstadoCivil}
+            onChange={(e) => setFilterEstadoCivil(e.target.value)}
+          >
+            <option value="">Todos</option>
+            {estadosCivisUnicos.map((estadoCivil) => (
+              <option key={estadoCivil} value={estadoCivil}>
+                {estadoCivil}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button
+          className="btn-secondary"
+          onClick={() => {
+            setFilterCidade('');
+            setFilterEstado('');
+            setFilterEstadoCivil('');
+          }}
+        >
+          Limpar Filtros
+        </button>
       </div>
 
       <SearchBar

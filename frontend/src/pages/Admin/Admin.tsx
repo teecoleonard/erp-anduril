@@ -1,5 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useNotification } from '../../hooks/useNotification';
+import { configService } from '../../services/config.service';
+import { electronDialogService } from '../../services/electron-dialog.service';
+import { notificationService } from '../../services/notification.service';
 import api from '../../services/api';
 import './Admin.css';
 
@@ -18,11 +21,89 @@ export const Admin: React.FC = () => {
   const [selecionado, setSelecionado] = useState<string | null>(null);
   const [fazendoBackup, setFazendoBackup] = useState(false);
   const [restaurando, setRestaurando] = useState(false);
+  const [exportacaoPasta, setExportacaoPasta] = useState<string | null>(null);
+  const [isSavingPasta, setIsSavingPasta] = useState(false);
+  const [pastaManual, setPastaManual] = useState<string>('');
+  const [isElectron, setIsElectron] = useState(false);
 
-  // Carregar backups ao montar componente
+  // Carregar backups e pasta de exportação ao montar componente
   useEffect(() => {
     carregarBackups();
+    carregarPasta();
+    // Verificar se está no Electron
+    setIsElectron(!!(window as any).electronAPI);
   }, []);
+
+  const carregarPasta = async () => {
+    try {
+      const pasta = await configService.getExportacaoPasta();
+      setExportacaoPasta(pasta);
+      if (pasta) {
+        setPastaManual(pasta);
+      }
+    } catch (error) {
+      console.error('Erro ao carregar pasta de exportação:', error);
+    }
+  };
+
+  const handleAbrirDialogPasta = async () => {
+    if (!isElectron) {
+      return; // No navegador, apenas permite digitar
+    }
+
+    try {
+      // Abrir dialog nativo do Windows para escolher pasta
+      const pasta = await electronDialogService.showOpenDirectoryDialog();
+      if (pasta) {
+        // Preencher o campo com o caminho escolhido
+        setPastaManual(pasta);
+      }
+    } catch (error: any) {
+      console.error('Erro ao abrir dialog de pasta:', error);
+      notificationService.error(
+        'Erro ao abrir seletor de pasta',
+        error?.message || 'Não foi possível abrir o seletor de pasta'
+      );
+    }
+  };
+
+  const handleConfigurarPasta = async () => {
+    const pasta = pastaManual.trim();
+    
+    if (!pasta) {
+      notificationService.error(
+        'Caminho inválido',
+        'Por favor, escolha ou digite o caminho da pasta'
+      );
+      return;
+    }
+
+    try {
+      setIsSavingPasta(true);
+      await configService.setExportacaoPasta(pasta);
+      setExportacaoPasta(pasta);
+      
+      // Forçar atualização imediata dos arquivos
+      await api.post('/exportacao/forcar-atualizacao');
+      
+      notificationService.success(
+        'Pasta configurada',
+        `Arquivos Excel serão salvos automaticamente em: ${pasta}`
+      );
+      
+      // Limpar campo após salvar
+      setPastaManual('');
+    } catch (error: any) {
+      console.error('Erro ao configurar pasta:', error);
+      const errorMessage = error?.message || error?.response?.data?.message || 'Erro ao configurar pasta de exportação';
+      notificationService.error(
+        'Erro ao configurar pasta',
+        errorMessage
+      );
+    } finally {
+      setIsSavingPasta(false);
+    }
+  };
 
   const carregarBackups = async () => {
     try {
@@ -152,6 +233,55 @@ export const Admin: React.FC = () => {
         >
           {fazendoBackup ? 'Criando backup...' : '💾 Fazer Backup Agora'}
         </button>
+      </div>
+
+      {/* Seção de Exportação Automática */}
+      <div className="exportacao-section">
+        <h2>📊 Exportação Automática de Excel</h2>
+        <div className="exportacao-content">
+          <div className="exportacao-pasta-config-small">
+            <div className="pasta-info-small">
+              <label className="pasta-label-small">Pasta de Exportação:</label>
+              <input
+                type="text"
+                className="pasta-input-small"
+                placeholder={isElectron ? "Clique para escolher uma pasta..." : "Ex: C:\\Users\\Usuario\\Documents\\Exportacoes"}
+                value={pastaManual || exportacaoPasta || ''}
+                onChange={(e) => setPastaManual(e.target.value)}
+                onClick={isElectron ? handleAbrirDialogPasta : undefined}
+                readOnly={isElectron}
+                disabled={isSavingPasta}
+                onKeyPress={(e) => {
+                  if (e.key === 'Enter' && !isElectron) {
+                    handleConfigurarPasta();
+                  }
+                }}
+              />
+            </div>
+            <button
+              className="btn btn-primary btn-small"
+              onClick={handleConfigurarPasta}
+              disabled={isSavingPasta}
+            >
+              {isSavingPasta ? 'Configurando...' : exportacaoPasta ? 'Alterar Pasta' : 'Configurar Pasta'}
+            </button>
+          </div>
+          {exportacaoPasta && (
+            <div className="exportacao-info-small">
+              <p className="exportacao-text-small">✓ Arquivos salvos automaticamente:</p>
+              <ul className="exportacao-list-small">
+                <li>clientes_YYYY-MM-DD.xlsx</li>
+                <li>terrenos_YYYY-MM-DD.xlsx</li>
+                <li>contratos_YYYY-MM-DD.xlsx</li>
+                <li>boletos_YYYY-MM-DD.xlsx</li>
+                <li>relatorio_completo_YYYY-MM-DD.xlsx</li>
+              </ul>
+              <p className="exportacao-note-small">
+                Atualizados automaticamente quando há mudanças no banco de dados.
+              </p>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Seção de Histórico */}

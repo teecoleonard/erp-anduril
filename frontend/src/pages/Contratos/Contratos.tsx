@@ -12,7 +12,6 @@ import { ConfirmModal } from '../../components/ConfirmModal/ConfirmModal';
 import { ContratoForm } from '../../components/ContratoForm/ContratoForm';
 import { SearchBar } from '../../components/SearchBar/SearchBar';
 import { Pagination } from '../../components/Pagination/Pagination';
-import { exportacaoService } from '../../services/exportacao.service';
 import { Contrato } from '../../types';
 import { ContratoFormData } from '../../schemas/contrato.schema';
 import './Contratos.css';
@@ -28,6 +27,9 @@ export const Contratos = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [hasChangesCreate, setHasChangesCreate] = useState(false);
   const [hasChangesEdit, setHasChangesEdit] = useState(false);
+  const [filterStatus, setFilterStatus] = useState<string>('');
+  const [filterCliente, setFilterCliente] = useState<number | null>(null);
+  const [filterTerreno, setFilterTerreno] = useState<number | null>(null);
 
   const contratos = listQuery.data || [];
   const clientes = clientesQuery.data || [];
@@ -38,7 +40,12 @@ export const Contratos = () => {
     contratos,
     ['numero_contrato', 'cliente_nome'],
     searchQuery,
-  );
+  ).filter((contrato) => {
+    if (filterStatus && contrato.status !== filterStatus) return false;
+    if (filterCliente && contrato.cliente_id !== filterCliente) return false;
+    if (filterTerreno && contrato.terreno_id !== filterTerreno) return false;
+    return true;
+  });
 
   const { paginatedItems, currentPage, totalPages, goToPage, totalItems, itemsPerPage } =
     usePagination(filteredContratos, 10);
@@ -105,17 +112,6 @@ export const Contratos = () => {
     }
   };
 
-  const handleExport = async () => {
-    try {
-      const blob = await exportacaoService.exportarContratos();
-      const filename = `contratos_${new Date().toISOString().split('T')[0]}.xlsx`;
-      exportacaoService.downloadBlob(blob, filename);
-      notificationService.success('✓ Exportação concluída', 'Arquivo de contratos baixado');
-    } catch (error) {
-      console.error('Erro ao exportar contratos:', error);
-      notificationService.error('Erro ao exportar', 'Erro ao exportar contratos. Tente novamente.');
-    }
-  };
 
   // Funções para fechar modais (chamam handleClose do Modal)
   const handleCloseCreateModal = () => {
@@ -137,9 +133,6 @@ export const Contratos = () => {
       <div className="page-header">
         <h1>Contratos</h1>
         <div className="page-header-actions">
-          <button className="btn-secondary" onClick={handleExport}>
-            Exportar Excel
-          </button>
           <button
             className="btn-primary"
             onClick={() => setIsCreateModalOpen(true)}
@@ -147,6 +140,61 @@ export const Contratos = () => {
             Novo Contrato
           </button>
         </div>
+      </div>
+
+      <div className="filters-section">
+        <div className="filter-group">
+          <label>Status:</label>
+          <select
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value)}
+          >
+            <option value="">Todos</option>
+            <option value="ativo">Ativo</option>
+            <option value="inativo">Inativo</option>
+            <option value="cancelado">Cancelado</option>
+            <option value="finalizado">Finalizado</option>
+            <option value="inadimplente">Inadimplente</option>
+          </select>
+        </div>
+        <div className="filter-group">
+          <label>Cliente:</label>
+          <select
+            value={filterCliente || ''}
+            onChange={(e) => setFilterCliente(e.target.value ? Number(e.target.value) : null)}
+          >
+            <option value="">Todos</option>
+            {clientes.map((cliente) => (
+              <option key={cliente.id} value={cliente.id}>
+                {cliente.nome_completo}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="filter-group">
+          <label>Terreno:</label>
+          <select
+            value={filterTerreno || ''}
+            onChange={(e) => setFilterTerreno(e.target.value ? Number(e.target.value) : null)}
+          >
+            <option value="">Todos</option>
+            {terrenos.map((terreno) => (
+              <option key={terreno.id} value={terreno.id}>
+                {terreno.codigo} - {terreno.descricao || 'Sem descrição'}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button
+          className="btn-secondary"
+          onClick={() => {
+            setFilterStatus('');
+            setFilterCliente(null);
+            setFilterTerreno(null);
+          }}
+        >
+          Limpar Filtros
+        </button>
       </div>
 
       <SearchBar

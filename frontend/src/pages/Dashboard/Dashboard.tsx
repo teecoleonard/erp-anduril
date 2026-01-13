@@ -3,8 +3,6 @@ import { useCadastroContratual } from '../../hooks/useCadastroContratual';
 import { useTerrenos } from '../../hooks/useTerrenos';
 import { useContratos } from '../../hooks/useContratos';
 import { useBoletos } from '../../hooks/useBoletos';
-import { notificationService } from '../../services/notification.service';
-import { exportacaoService } from '../../services/exportacao.service';
 import './Dashboard.css';
 
 export const Dashboard = () => {
@@ -36,19 +34,7 @@ export const Dashboard = () => {
 
   const terrenosDisponiveis = terrenos.filter((t) => t.status === 'disponivel').length;
   const boletosAbertos = boletos.filter((b) => b.status === 'aberto').length;
-  const boletosLiquidados = boletos.filter((b) => b.status === 'liquidado').length;
-
-  const handleExportCompleto = async () => {
-    try {
-      const blob = await exportacaoService.exportarRelatorioCompleto();
-      const filename = `relatorio_completo_${new Date().toISOString().split('T')[0]}.xlsx`;
-      exportacaoService.downloadBlob(blob, filename);
-      notificationService.success('✓ Exportação concluída', 'Relatório completo foi baixado');
-    } catch (error) {
-      console.error('Erro ao exportar relatório completo:', error);
-      notificationService.error('Erro ao exportar', 'Erro ao exportar relatório completo. Tente novamente.');
-    }
-  };
+  const boletosLiquidados = boletos.filter((b) => b.status === 'liquidado' || b.status === 'baixado').length;
 
   return (
     <div className="dashboard">
@@ -58,11 +44,9 @@ export const Dashboard = () => {
           <button className="btn-danger" onClick={() => navigate('/empresa')}>
             Dados da Empresa
           </button>
-          <button className="btn-secondary" onClick={handleExportCompleto}>
-            Exportar Relatório Completo
-          </button>
         </div>
       </div>
+
       <div className="dashboard-stats">
         <div className="dashboard-card">
           <h3>Clientes</h3>

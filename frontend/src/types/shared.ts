@@ -59,7 +59,7 @@ export interface Boleto {
   updated_at: string;
 }
 
-export type BoletoStatus = 'aberto' | 'liquidado' | 'cancelado' | 'vencido' | 'rejeitado';
+export type BoletoStatus = 'aberto' | 'liquidado' | 'baixado' | 'cancelado' | 'vencido' | 'rejeitado';
 
 // ============================================
 // CLIENTE
@@ -89,11 +89,8 @@ export interface Terreno {
   lote?: string;
   quadra?: string;
   area?: number;
-  valor_bruto: number;
-  valor_nominal: number;
-  valor_entrada?: number;
-  quantidade_parcelas?: number;
-  correcao?: number;
+  logradouro?: string;
+  preco: number;
   condicoes_pagamento?: string;
   status: TerrenoStatus;
   created_at: string;
@@ -169,6 +166,7 @@ export interface FilterContratoDto {
 export interface FilterBoletoDto {
   status?: BoletoStatus;
   contrato_id?: number;
+  cliente_id?: number;
   data_vencimento_inicio?: string;
   data_vencimento_fim?: string;
   data_pagamento_inicio?: string;
