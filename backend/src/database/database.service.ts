@@ -1,9 +1,10 @@
-import { Injectable, OnModuleInit, Inject } from '@nestjs/common';
+import { Injectable, OnModuleInit, Inject, BadRequestException } from '@nestjs/common';
 import Database from 'better-sqlite3';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
 import { LoggerService } from '../common/logger/logger.service';
+import { validarCPF, validarCNPJ } from '../common/validators/cpf-cnpj.validator';
 
 @Injectable()
 export class DatabaseService implements OnModuleInit {
@@ -29,6 +30,10 @@ export class DatabaseService implements OnModuleInit {
 
     try {
       this.db = new Database(this.dbPath);
+      
+      // Validação early: verificar dados da empresa do .env se presentes
+      this.validarConfiguracaoEmpresa();
+      
       this.initTables();
       this.logger.log(`📦 Banco de dados inicializado em: ${this.dbPath}`, 'DatabaseService');
     } catch (error) {
@@ -40,6 +45,35 @@ export class DatabaseService implements OnModuleInit {
         'DatabaseService',
       );
       throw error;
+    }
+  }
+
+  /**
+   * Valida configuração de empresa no .env na inicialização
+   * Fail-fast para evitar erros em runtime durante geração de CNAB
+   */
+  private validarConfiguracaoEmpresa(): void {
+    const tipoInscricao = process.env.EMPRESA_TIPO_INSCRICAO || '2';
+    const numeroInscricao = process.env.EMPRESA_NUMERO_INSCRICAO || '00000000000000';
+
+    // Apenas validar se os valores foram explicitamente configurados no .env
+    // (se forem valores padrão, serão validados no momento do uso)
+    if (process.env.EMPRESA_NUMERO_INSCRICAO) {
+      if (tipoInscricao === '1') {
+        if (!validarCPF(numeroInscricao)) {
+          throw new BadRequestException(
+            `CPF da empresa inválido em EMPRESA_NUMERO_INSCRICAO: ${numeroInscricao}. Verifique a configuração no arquivo .env`,
+          );
+        }
+        this.logger.log('✓ CPF da empresa validado com sucesso', 'DatabaseService');
+      } else if (tipoInscricao === '2') {
+        if (!validarCNPJ(numeroInscricao)) {
+          throw new BadRequestException(
+            `CNPJ da empresa inválido em EMPRESA_NUMERO_INSCRICAO: ${numeroInscricao}. Verifique a configuração no arquivo .env`,
+          );
+        }
+        this.logger.log('✓ CNPJ da empresa validado com sucesso', 'DatabaseService');
+      }
     }
   }
 
@@ -231,6 +265,40 @@ export class DatabaseService implements OnModuleInit {
     // TABELA: REMESSAS CNAB
     // ============================================
     this.db.exec(`
+      CREATE TABLE IF NOT EXISTS dados_empresa (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        tipo_inscricao TEXT NOT NULL CHECK(tipo_inscricao IN ('1', '2')), -- '1' = CPF, '2' = CNPJ
+        numero_inscricao TEXT NOT NULL, -- CPF/CNPJ sem formatação
+        codigo_transmissao TEXT, -- Código de transmissão do banco
+        nome_empresa TEXT NOT NULL, -- Nome da empresa (máx 30 caracteres para CNAB)
+        agencia TEXT, -- Agência
+        digito_agencia TEXT, -- Dígito da agência
+        conta_corrente TEXT, -- Conta corrente
+        digito_conta TEXT, -- Dígito da conta
+        carteira TEXT, -- Carteira
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    // Garantir que existe apenas um registro de dados da empresa
+    const empresaExists = this.db.prepare('SELECT COUNT(*) as count FROM dados_empresa').get() as { count: number };
+    if (empresaExists.count === 0) {
+      this.db.exec(`
+        INSERT INTO dados_empresa (
+          tipo_inscricao, numero_inscricao, codigo_transmissao, nome_empresa,
+          agencia, digito_agencia, conta_corrente, digito_conta, carteira
+        ) VALUES (
+          '2', '00000000000000', '00000000000000000000', 'EMPRESA LTDA',
+          '00000', '', '000000000', '', '01'
+        );
+      `);
+    }
+
+    // ============================================
+    // TABELA: REMESSAS_CNAB
+    // ============================================
+    this.db.exec(`
       CREATE TABLE IF NOT EXISTS remessas_cnab (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         numero_remessa TEXT UNIQUE NOT NULL,
@@ -331,13 +399,23 @@ export class DatabaseService implements OnModuleInit {
   private aplicarMigracoes() {
     try {
       // Verificar se campo valor_pago existe na tabela boletos
-      const colunas = this.db
+      const colunasBoletos = this.db
         .prepare("PRAGMA table_info(boletos)")
         .all() as Array<{ name: string; type: string }>;
       
-      const temValorPago = colunas.some(col => col.name === 'valor_pago');
+      const temValorPago = colunasBoletos.some(col => col.name === 'valor_pago');
       if (!temValorPago) {
         this.db.exec(`ALTER TABLE boletos ADD COLUMN valor_pago REAL;`);
+      }
+
+      // Verificar se campo observacoes existe na tabela remessas_cnab
+      const colunasRemessas = this.db
+        .prepare("PRAGMA table_info(remessas_cnab)")
+        .all() as Array<{ name: string; type: string }>;
+      
+      const temObservacoes = colunasRemessas.some(col => col.name === 'observacoes');
+      if (!temObservacoes) {
+        this.db.exec(`ALTER TABLE remessas_cnab ADD COLUMN observacoes TEXT;`);
       }
 
       // Migração: Adicionar 'inadimplente' ao CHECK constraint da tabela contratos

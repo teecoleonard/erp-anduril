@@ -10,11 +10,12 @@ Este documento descreve detalhadamente todas as tabelas, campos, relacionamentos
 4. [Tabela: `terrenos`](#3-tabela-terrenos)
 5. [Tabela: `contratos`](#4-tabela-contratos)
 6. [Tabela: `boletos`](#5-tabela-boletos)
-7. [Tabela: `remessas_cnab`](#6-tabela-remessas_cnab)
-8. [Tabela: `retornos_cnab`](#7-tabela-retornos_cnab)
-9. [Tabela: `remessa_boletos`](#8-tabela-remessa_boletos)
-10. [Índices](#índices-para-performance)
-11. [Relacionamentos](#relacionamentos-entre-tabelas)
+7. [Tabela: `dados_empresa`](#6-tabela-dados_empresa)
+8. [Tabela: `remessas_cnab`](#7-tabela-remessas_cnab)
+9. [Tabela: `retornos_cnab`](#8-tabela-retornos_cnab)
+10. [Tabela: `remessa_boletos`](#9-tabela-remessa_boletos)
+11. [Índices](#índices-para-performance)
+12. [Relacionamentos](#relacionamentos-entre-tabelas)
 
 ---
 
@@ -31,7 +32,7 @@ erDiagram
     CADASTRO_CONTRATUAL ||--o{ BOLETOS : "possui"
     CADASTRO_SIMPLIFICADO ||--o{ BOLETOS : "usado_em"
     TERRENOS ||--o{ CONTRATOS : "vendido_em"
-    CONTRATOS ||--o{ BOLETOS : "gera"
+    CONTRATOS ||--o{ BOLETOS : "possui"
     REMESSAS_CNAB ||--o| RETORNOS_CNAB : "tem_retorno"
     REMESSAS_CNAB ||--o{ REMESSA_BOLETOS : "inclui"
     BOLETOS ||--o{ REMESSA_BOLETOS : "incluido_em"
@@ -451,7 +452,8 @@ Armazena os contratos de compra e venda entre clientes e terrenos. Esta tabela c
 
 - Um contrato pertence a **um cadastro contratual** (N:1 com `cadastro_contratual`)
 - Um contrato está relacionado a **um terreno** (N:1 com `terrenos`)
-- Um contrato pode gerar **múltiplos boletos** (relação 1:N com `boletos`)
+- Um contrato pode ter **múltiplos boletos** (relação 1:N com `boletos`)
+- **IMPORTANTE**: Os boletos NÃO são gerados automaticamente quando um contrato é criado. Devem ser gerados manualmente através da interface de boletos ou do endpoint `POST /boletos/gerar-manualmente`
 
 ### Observações Importantes
 
@@ -512,7 +514,63 @@ Armazena os boletos bancários gerados para pagamento das parcelas dos contratos
 
 ---
 
-## 6. Tabela: `remessas_cnab`
+## 6. Tabela: `dados_empresa`
+
+Armazena os dados da empresa necessários para geração de remessas CNAB 240. Esta tabela contém informações obrigatórias conforme especificação FEBRABAN e layout Sicoob.
+
+### Estrutura da Tabela
+
+```sql
+CREATE TABLE dados_empresa (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tipo_inscricao TEXT NOT NULL CHECK(tipo_inscricao IN ('1', '2')), -- '1' = CPF, '2' = CNPJ
+  numero_inscricao TEXT NOT NULL, -- CPF/CNPJ sem formatação
+  codigo_transmissao TEXT, -- Código de transmissão do banco
+  nome_empresa TEXT NOT NULL, -- Nome da empresa (máx 30 caracteres para CNAB)
+  agencia TEXT, -- Agência
+  digito_agencia TEXT, -- Dígito da agência
+  conta_corrente TEXT, -- Conta corrente
+  digito_conta TEXT, -- Dígito da conta
+  carteira TEXT, -- Carteira
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+### Campos Principais
+
+| Campo | Tipo | Descrição | Obrigatório | Observações |
+|-------|------|-----------|-------------|-------------|
+| `id` | INTEGER | Identificador único | ✅ | Primary Key, Auto Increment |
+| `tipo_inscricao` | TEXT | Tipo de inscrição | ✅ | '1' = CPF, '2' = CNPJ |
+| `numero_inscricao` | TEXT | CPF/CNPJ sem formatação | ✅ | 11 dígitos (CPF) ou 14 dígitos (CNPJ) |
+| `codigo_transmissao` | TEXT | Código de transmissão do banco | ❌ | 20 bytes conforme CNAB 240 |
+| `nome_empresa` | TEXT | Nome da empresa | ✅ | Máximo 30 caracteres (limite CNAB 240) |
+| `agencia` | TEXT | Agência bancária | ❌ | 5 bytes conforme CNAB 240 |
+| `digito_agencia` | TEXT | Dígito verificador da agência | ❌ | 1 byte |
+| `conta_corrente` | TEXT | Conta corrente | ❌ | 9-12 bytes conforme CNAB 240 |
+| `digito_conta` | TEXT | Dígito verificador da conta | ❌ | 1 byte |
+| `carteira` | TEXT | Carteira bancária | ❌ | Padrão: '01' |
+| `created_at` | DATETIME | Data de criação | ✅ | Auto preenchido |
+| `updated_at` | DATETIME | Data de atualização | ✅ | Auto atualizado |
+
+### Observações Importantes
+
+- **Único Registro**: O sistema mantém apenas um registro de dados da empresa (sempre o primeiro)
+- **Validações**: 
+  - CPF/CNPJ deve ser válido conforme validação implementada
+  - Nome da empresa limitado a 30 caracteres (conforme especificação CNAB 240)
+- **Uso em CNAB**: Os dados são utilizados no Header do Arquivo e Header de Lote das remessas CNAB 240
+- **Fallback**: Se os dados não estiverem cadastrados, o sistema usa valores das variáveis de ambiente (.env) como fallback
+
+### Endpoints Relacionados
+
+- **GET** `/empresa` - Consultar dados da empresa
+- **PUT** `/empresa` - Cadastrar/atualizar dados da empresa
+
+---
+
+## 7. Tabela: `remessas_cnab`
 
 Armazena informações sobre as remessas CNAB geradas para envio aos bancos.
 
@@ -545,7 +603,7 @@ Armazena informações sobre as remessas CNAB geradas para envio aos bancos.
 
 ---
 
-## 7. Tabela: `retornos_cnab`
+## 8. Tabela: `retornos_cnab`
 
 Armazena informações sobre os arquivos de retorno CNAB processados recebidos dos bancos.
 
@@ -574,7 +632,7 @@ Armazena informações sobre os arquivos de retorno CNAB processados recebidos d
 
 ---
 
-## 8. Tabela: `remessa_boletos`
+## 9. Tabela: `remessa_boletos`
 
 Tabela intermediária (relacionamento N:M) que relaciona remessas CNAB com os boletos incluídos.
 
@@ -706,9 +764,10 @@ graph LR
    - `ON DELETE RESTRICT`: Não permite deletar terreno com contratos
 
 4. **CONTRATOS → BOLETOS** (1:N)
-   - Um contrato gera múltiplos boletos (um por parcela)
+   - Um contrato pode ter múltiplos boletos (um por parcela)
    - Um boleto pertence a um único contrato
    - `ON DELETE CASCADE`: Deleta boletos se contrato for deletado
+   - **IMPORTANTE**: Os boletos NÃO são gerados automaticamente quando um contrato é criado. Devem ser gerados manualmente através da interface de boletos
 
 5. **CADASTRO_CONTRATUAL → BOLETOS** (1:N)
    - Um cadastro contratual pode ter múltiplos boletos

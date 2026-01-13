@@ -84,6 +84,45 @@ Implementação completa do processamento de arquivos de retorno CNAB 240 confor
 
 ## 🔄 Fluxo de Processamento
 
+```mermaid
+flowchart TD
+    A[Upload do Arquivo de Retorno<br/>CNAB 240] --> B[Detecção Automática do Banco<br/>Sicoob = 756]
+    B --> C[Processamento do Header<br/>- Data de geração<br/>- Número sequencial]
+    C --> D[Processamento do Header de Lote<br/>- Número remessa/retorno<br/>- Datas]
+    D --> E[Processamento Segmentos T/U<br/>Para cada boleto no arquivo]
+    E --> F[Segmento T<br/>Informações básicas do boleto]
+    E --> G[Segmento U<br/>Valores financeiros e datas]
+    F --> H[Classificação por Status<br/>Baseado em código de movimento]
+    G --> H
+    H --> I{Código de Movimento}
+    I -->|06 ou 17| J[Status: Liquidado]
+    I -->|09| K[Status: Baixado]
+    I -->|Outros| L[Status: Rejeitado]
+    J --> M[Atualização no Banco<br/>- Status = liquidado<br/>- Data de pagamento<br/>- Valor pago<br/>- Observações]
+    K --> N[Atualização no Banco<br/>- Status = cancelado]
+    L --> O[Atualização no Banco<br/>- Status = rejeitado<br/>- Observações com motivo]
+    M --> P[Registro do Retorno<br/>Tabela retornos_cnab]
+    N --> P
+    O --> P
+    P --> Q[Estatísticas Geradas<br/>- Quantidade de boletos<br/>- Liquidados<br/>- Rejeitados]
+    
+    style A fill:#4a90e2,color:#fff
+    style B fill:#5ba0f2,color:#fff
+    style C fill:#d1e5ff
+    style D fill:#d1e5ff
+    style E fill:#ffe1f5
+    style F fill:#f5ffe1
+    style G fill:#f5ffe1
+    style H fill:#fff4e1
+    style J fill:#50c878,color:#fff
+    style K fill:#f5a623,color:#fff
+    style L fill:#e74c3c,color:#fff
+    style P fill:#9b59b6,color:#fff
+    style Q fill:#7b68ee,color:#fff
+```
+
+### Passos Detalhados:
+
 1. **Upload do Arquivo de Retorno**
    - O arquivo CNAB 240 é enviado ao sistema
    - O sistema detecta automaticamente o banco (Sicoob = 756)

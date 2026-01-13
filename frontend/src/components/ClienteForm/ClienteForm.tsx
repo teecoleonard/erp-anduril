@@ -6,6 +6,7 @@ import { MaskedInput } from '../MaskedInput/MaskedInput';
 import { cadastroContratualSchema, CadastroContratualFormData } from '../../schemas/cadastro-contratual.schema';
 import { CadastroContratual } from '../../types';
 import { cepService } from '../../services/cep.service';
+import { notificationService } from '../../services/notification.service';
 import './ClienteForm.css';
 
 interface ClienteFormProps {
@@ -111,12 +112,13 @@ export const ClienteForm = ({ cliente, onSubmit, onCancel, isLoading, onHasChang
         setValue('bairro', endereco.bairro || '');
         setValue('cidade', endereco.localidade || '');
         setValue('uf', endereco.uf || '');
+        notificationService.success('CEP encontrado', 'Endereço preenchido automaticamente');
       } else {
-        alert('CEP não encontrado. Por favor, preencha o endereço manualmente.');
+        notificationService.warning('CEP não encontrado', 'Por favor, preencha o endereço manualmente.');
       }
     } catch (error) {
       console.error('Erro ao buscar CEP:', error);
-      alert('Erro ao buscar CEP. Por favor, preencha o endereço manualmente.');
+      notificationService.error('Erro ao buscar CEP', 'Por favor, preencha o endereço manualmente.');
     } finally {
       setIsBuscandoCEP(false);
     }
