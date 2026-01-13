@@ -40,21 +40,27 @@ Implementação completa do processamento de arquivos de retorno CNAB 240 confor
   - ✅ Processamento do Segmento U (valores do retorno)
   - ✅ Combinação de informações dos segmentos T e U
   - ✅ Classificação automática de status (liquidado, rejeitado, baixado, confirmado, em_ser)
+  - ✅ **Diferenciação**: Status "liquidado" é usado apenas para retorno CNAB; liquidação manual usa "baixado"
   - ✅ Conversão de valores monetários (centavos para reais)
   - ✅ Formatação de datas (DDMMAAAA para YYYY-MM-DD)
 
 #### Códigos de Movimento Retorno Suportados
 
-| Código | Descrição | Status |
-|--------|-----------|--------|
-| 02 | Entrada Confirmada | `confirmado` |
+| Código | Descrição | Status no Banco |
+|--------|-----------|----------------|
+| 02 | Entrada Confirmada | `confirmado` (atualiza observações) |
 | 03 | Entrada Rejeitada | `rejeitado` |
-| 06 | Liquidação | `liquidado` |
-| 09 | Baixa | `baixado` |
-| 11 | Títulos em Carteira (Em Ser) | `em_ser` |
-| 17 | Liquidação Após Baixa | `liquidado` |
-| 25 | Protestado e Baixado | `baixado` |
+| 06 | Liquidação | `liquidado` (apenas retorno CNAB) |
+| 09 | Baixa | `cancelado` (baixado pelo banco) |
+| 11 | Títulos em Carteira (Em Ser) | `em_ser` (atualiza observações) |
+| 17 | Liquidação Após Baixa | `liquidado` (apenas retorno CNAB) |
+| 25 | Protestado e Baixado | `cancelado` (baixado pelo banco) |
 | Outros | - | `rejeitado` |
+
+**Nota importante sobre status**:
+- **`liquidado`**: Usado **apenas** para liquidação via retorno CNAB (automático)
+- **`baixado`**: Usado para **liquidação manual** via interface (PATCH /boletos/:id)
+- Isso permite diferenciar entre liquidação automática (retorno) e manual (usuário)
 
 ### 3. Atualizador de Boletos
 
@@ -98,8 +104,8 @@ flowchart TD
     I -->|06 ou 17| J[Status: Liquidado]
     I -->|09| K[Status: Baixado]
     I -->|Outros| L[Status: Rejeitado]
-    J --> M[Atualização no Banco<br/>- Status = liquidado<br/>- Data de pagamento<br/>- Valor pago<br/>- Observações]
-    K --> N[Atualização no Banco<br/>- Status = cancelado]
+    J --> M[Atualização no Banco<br/>- Status = liquidado<br/>(apenas retorno CNAB)<br/>- Data de pagamento<br/>- Valor pago<br/>- Observações]
+    K --> N[Atualização no Banco<br/>- Status = cancelado<br/>(baixado pelo banco)]
     L --> O[Atualização no Banco<br/>- Status = rejeitado<br/>- Observações com motivo]
     M --> P[Registro do Retorno<br/>Tabela retornos_cnab]
     N --> P

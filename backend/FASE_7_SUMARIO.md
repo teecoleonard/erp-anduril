@@ -4,17 +4,22 @@
 
 A Fase 7 implementa o módulo completo de CNAB (Convenção Nacional de Bancos) para geração de remessas e processamento de retornos bancários, seguindo o padrão **CNAB 240** do **Sicoob**.
 
-## ⚠️ Sobre o Validador de CPF/CNPJ
+## ✅ Sobre o Validador de CPF/CNPJ
 
-O validador de CPF/CNPJ foi criado em `backend/src/common/validators/cpf-cnpj.validator.ts`, mas **ainda não está integrado** aos outros módulos. Atualmente:
+O validador de CPF/CNPJ foi criado em `backend/src/common/validators/cpf-cnpj.validator.ts` e **está totalmente integrado** ao sistema:
 
 - ✅ **Criado e funcional**: Valida CPF e CNPJ com dígitos verificadores
-- ❌ **Não está sendo usado**: O `CreateClienteDto` ainda usa apenas validação de formato (regex)
-- 📝 **Pronto para integração**: Pode ser usado em qualquer lugar do sistema
+- ✅ **Integrado nos DTOs**: Usa decorators `@IsCPF()`, `@IsCNPJ()`, `@IsCPFouCNPJ()` do class-validator
+- ✅ **Usado nos Services**: Validação adicional nos services de cadastro contratual
+- ✅ **Usado no CNAB**: Valida CPF/CNPJ da empresa durante geração de remessa
+- ✅ **Validação no DatabaseService**: Valida configuração da empresa na inicialização
 
-**Para integrar**, seria necessário:
-1. Adicionar validação customizada no DTO usando `@Validate()` do class-validator
-2. Ou usar o validador diretamente no service antes de inserir no banco
+**Onde está integrado**:
+1. `CreateCadastroContratualDto` - usa `@IsCPFouCNPJ()`
+2. `CreateCadastroSimplificadoDto` - usa `@IsCPFouCNPJ()`
+3. `RemessaService` - valida CPF/CNPJ da empresa antes de gerar remessa
+4. `DatabaseService` - valida configuração da empresa no .env na inicialização
+5. Services de cadastro - validação adicional antes de inserir no banco
 
 ---
 
@@ -73,7 +78,8 @@ POST /cnab/remessa/gerar
   "remessaId": 1,
   "numeroRemessa": "REM20260115123456789",
   "arquivoPath": "remessas/2026/01/REM20260115123456789_20260115.txt",
-  "quantidadeBoletos": 3
+  "quantidadeBoletos": 3,
+  "conteudo": "75600000..."  // Conteúdo completo do arquivo CNAB 240
 }
 ```
 
@@ -153,9 +159,10 @@ graph TD
    - Extrai data de pagamento e valor (se liquidado)
    - Extrai motivo de rejeição (se rejeitado)
 4. **Atualização** → Atualiza boletos no banco:
-   - **Liquidado**: `status='liquidado'`, `data_pagamento`, `valor_pago`
-   - **Rejeitado**: Atualiza `observacoes` com motivo
-   - **Baixado**: `status='cancelado'`
+   - **Liquidado** (código 06 ou 17): `status='liquidado'`, `data_pagamento`, `valor_pago` (apenas retorno CNAB)
+   - **Rejeitado**: Atualiza `observacoes` com motivo, `status='rejeitado'`
+   - **Baixado** (código 09): `status='cancelado'` (baixado pelo banco)
+   - **Nota**: Liquidação manual via interface usa `status='baixado'` para diferenciar de liquidação automática via retorno
 5. **Persistência** → Registra retorno no banco
 
 #### Exemplo Prático:
@@ -272,18 +279,20 @@ erDiagram
 - ✅ Models CNAB 240 completos
 - ✅ Gerador de remessa Sicoob
 - ✅ Processador de retorno Sicoob
-- ✅ Validações completas
+- ✅ Validações completas (boletos, empresa, CPF/CNPJ)
 - ✅ Persistência no banco
 - ✅ Endpoints funcionais
 - ✅ Estrutura extensível
-- ⚠️ Validador CPF/CNPJ criado mas não integrado
+- ✅ Validador CPF/CNPJ integrado e em uso
+- ✅ Validação de payload com Zod (`CreateRemessaSchema`)
+- ✅ Preservação de ordem dos boletos na remessa
 
 ---
 
 ## 🎯 Próximos Passos (Opcional)
 
-1. Integrar validador de CPF/CNPJ nos DTOs
-2. Adicionar upload de arquivo via multipart/form-data
-3. Implementar múltiplos lotes por remessa
-4. Adicionar logs detalhados
-5. Implementar outros bancos (seguindo mesmo padrão)
+1. ✅ ~~Integrar validador de CPF/CNPJ nos DTOs~~ **CONCLUÍDO**
+2. Adicionar upload de arquivo via multipart/form-data (atualmente aceita apenas `arquivo_path`)
+3. Implementar múltiplos lotes por remessa (atualmente 1 lote por remessa)
+4. Adicionar logs detalhados do processamento
+5. Implementar outros bancos (seguindo mesmo padrão do Sicoob)

@@ -1,12 +1,22 @@
-import { IsOptional, IsEnum, IsDateString } from 'class-validator';
+import { IsOptional, IsEnum, IsDateString, IsInt, Min } from 'class-validator';
 import { StatusBoleto } from './update-boleto.dto';
 
 export class FilterBoletoDto {
   @IsOptional()
   @IsEnum(StatusBoleto, {
-    message: 'Status deve ser: aberto, liquidado, cancelado ou vencido',
+    message: 'Status deve ser: aberto, liquidado, baixado, cancelado ou vencido',
   })
   status?: StatusBoleto;
+
+  @IsOptional()
+  @IsInt({ message: 'ID do contrato deve ser um número inteiro' })
+  @Min(1, { message: 'ID do contrato deve ser maior que zero' })
+  contrato_id?: number;
+
+  @IsOptional()
+  @IsInt({ message: 'ID do cliente deve ser um número inteiro' })
+  @Min(1, { message: 'ID do cliente deve ser maior que zero' })
+  cliente_id?: number;
 
   @IsOptional()
   @IsDateString({}, { message: 'Data de vencimento deve ser uma data válida' })

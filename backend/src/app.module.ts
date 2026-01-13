@@ -6,17 +6,19 @@ import { ContratosModule } from './contratos/contratos.module';
 import { BoletosModule } from './boletos/boletos.module';
 import { CnabModule } from './cnab/cnab.module';
 import { ExportacaoModule } from './exportacao/exportacao.module';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule as NestConfigModule } from '@nestjs/config';
 import { LoggerModule } from './common/logger/logger.module';
 import { BackupModule } from './backup/backup.module';
 import { EmpresaModule } from './empresa/empresa.module';
+import { ConfigModule } from './config/config.module';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({
+    NestConfigModule.forRoot({
       isGlobal: true,
     }),
     LoggerModule,
+    ConfigModule,
     DatabaseModule,
     CadastroContratualModule,
     TerrenosModule,

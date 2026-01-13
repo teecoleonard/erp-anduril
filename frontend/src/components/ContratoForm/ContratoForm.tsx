@@ -29,6 +29,7 @@ export const ContratoForm = ({
   const defaultValues = useMemo<ContratoFormData>(() => {
     if (contrato) {
       return {
+        numero_contrato: contrato.numero_contrato,
         cliente_id: contrato.cliente_id,
         terreno_id: contrato.terreno_id,
         valor_total: contrato.valor_total,
@@ -90,16 +91,9 @@ export const ContratoForm = ({
         const valoresAtuais = getValues();
         
         // Preencher apenas se o campo estiver vazio, null ou undefined (não zero, pois zero é válido)
-        if ((valoresAtuais.valor_total === undefined || valoresAtuais.valor_total === null) && terrenoSelecionado.valor_nominal) {
-          setValue('valor_total', terrenoSelecionado.valor_nominal);
-        }
-        
-        if ((valoresAtuais.valor_entrada === undefined || valoresAtuais.valor_entrada === null) && terrenoSelecionado.valor_entrada) {
-          setValue('valor_entrada', terrenoSelecionado.valor_entrada);
-        }
-        
-        if ((valoresAtuais.quantidade_parcelas === undefined || valoresAtuais.quantidade_parcelas === null) && terrenoSelecionado.quantidade_parcelas) {
-          setValue('quantidade_parcelas', terrenoSelecionado.quantidade_parcelas);
+        // Usar preco do terreno como sugestão para valor_total
+        if ((valoresAtuais.valor_total === undefined || valoresAtuais.valor_total === null) && terrenoSelecionado.preco) {
+          setValue('valor_total', terrenoSelecionado.preco);
         }
       }
     }
@@ -129,6 +123,16 @@ export const ContratoForm = ({
   return (
     <form onSubmit={handleSubmit(onSubmit as any)} className="contrato-form">
       <div className="form-row">
+        <FormField label="Número do Contrato" error={errors.numero_contrato?.message} required>
+          <input
+            type="text"
+            {...register('numero_contrato')}
+            className={errors.numero_contrato ? 'error' : ''}
+            disabled={!!contrato}
+            placeholder="Ex: 2025-001"
+          />
+        </FormField>
+
         <FormField label="Cliente" error={errors.cliente_id?.message} required>
           <select
             {...register('cliente_id', { valueAsNumber: true })}

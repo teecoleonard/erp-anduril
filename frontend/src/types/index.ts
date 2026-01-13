@@ -51,11 +51,8 @@ export interface Terreno {
   lote?: string;
   quadra?: string;
   area?: number;
-  valor_bruto: number;
-  valor_nominal: number;
-  valor_entrada?: number;
-  quantidade_parcelas?: number;
-  correcao: number;
+  logradouro?: string;
+  preco: number;
   condicoes_pagamento?: string;
   status: 'disponivel' | 'reservado' | 'vendido';
   created_at: string;
@@ -100,7 +97,7 @@ export interface Boleto {
   valor_parcela: number;
   data_vencimento: string;
   data_pagamento?: string;
-  status: 'aberto' | 'liquidado' | 'cancelado' | 'vencido';
+  status: 'aberto' | 'liquidado' | 'baixado' | 'cancelado' | 'vencido' | 'rejeitado';
   codigo_barras?: string;
   linha_digitavel?: string;
   observacoes?: string;
@@ -139,11 +136,8 @@ export interface CreateTerrenoDto {
   lote?: string;
   quadra?: string;
   area?: number;
-  valor_bruto: number;
-  valor_nominal: number;
-  valor_entrada?: number;
-  quantidade_parcelas?: number;
-  correcao?: number;
+  logradouro?: string;
+  preco: number;
   condicoes_pagamento?: string;
   status?: 'disponivel' | 'reservado' | 'vendido';
 }
@@ -167,7 +161,9 @@ export interface CreateContratoDto {
 export interface UpdateContratoDto extends Partial<CreateContratoDto> {}
 
 export interface FilterBoletoDto {
-  status?: 'aberto' | 'liquidado' | 'cancelado' | 'vencido';
+  status?: 'aberto' | 'liquidado' | 'baixado' | 'cancelado' | 'vencido' | 'rejeitado';
+  contrato_id?: number;
+  cliente_id?: number;
   data_vencimento_inicio?: string;
   data_vencimento_fim?: string;
   data_pagamento_inicio?: string;

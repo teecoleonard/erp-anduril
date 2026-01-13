@@ -335,3 +335,145 @@
     max-width: none;
   }
 }
+
+/* Exportação Automática - Estilo Compacto */
+.exportacao-section {
+  background: white;
+  border-radius: 8px;
+  padding: 1rem;
+  margin-bottom: 2rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.exportacao-section h2 {
+  color: #2c3e50;
+  font-size: 1.1rem;
+  margin-top: 0;
+  margin-bottom: 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.exportacao-content {
+  font-size: 0.7rem;
+}
+
+.exportacao-pasta-config-small {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  margin-bottom: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.pasta-info-small {
+  flex: 1;
+  min-width: 200px;
+}
+
+.pasta-label-small {
+  display: block;
+  font-weight: 600;
+  color: #2c3e50;
+  margin-bottom: 0.25rem;
+  font-size: 0.7rem;
+}
+
+.pasta-display-small {
+  padding: 0.4rem;
+  background: #f8f9fa;
+  border-radius: 4px;
+  border: 1px solid #dee2e6;
+  min-height: 1.5rem;
+  display: flex;
+  align-items: center;
+  font-size: 0.65rem;
+}
+
+.pasta-input-small {
+  width: 100%;
+  padding: 0.4rem;
+  background: #f8f9fa;
+  border-radius: 4px;
+  border: 1px solid #dee2e6;
+  font-size: 0.65rem;
+  color: #495057;
+  font-family: 'Courier New', monospace;
+  cursor: pointer;
+}
+
+.pasta-input-small:focus {
+  outline: none;
+  border-color: #3498db;
+  background: white;
+}
+
+.pasta-input-small:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.pasta-input-small[readonly] {
+  cursor: pointer;
+  background: #f8f9fa;
+}
+
+.pasta-input-small[readonly]:hover {
+  background: #e9ecef;
+  border-color: #adb5bd;
+}
+
+.pasta-text-small,
+.pasta-path-small {
+  color: #495057;
+  word-break: break-all;
+  font-size: 0.65rem;
+}
+
+.pasta-not-configured-small {
+  color: #95a5a6;
+  font-style: italic;
+  font-size: 0.65rem;
+}
+
+.btn-small {
+  padding: 0.4rem 0.8rem;
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+.exportacao-info-small {
+  background: #e8f5e9;
+  border-left: 3px solid #4caf50;
+  padding: 0.5rem;
+  border-radius: 4px;
+  margin-top: 0.5rem;
+  font-size: 0.7rem;
+}
+
+.exportacao-text-small {
+  margin: 0 0 0.25rem 0;
+  color: #2c3e50;
+  font-weight: 500;
+  font-size: 0.7rem;
+}
+
+.exportacao-list-small {
+  margin: 0.25rem 0;
+  padding-left: 1rem;
+  color: #495057;
+  font-size: 0.65rem;
+}
+
+.exportacao-list-small li {
+  margin: 0.15rem 0;
+  font-size: 0.65rem;
+}
+
+.exportacao-note-small {
+  margin-top: 0.5rem !important;
+  font-size: 0.65rem;
+  color: #6c757d;
+  font-style: italic;
+}

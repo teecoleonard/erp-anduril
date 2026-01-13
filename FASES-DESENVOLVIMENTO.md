@@ -1,5 +1,7 @@
 # 📚 Fases de Desenvolvimento
 
+> **✅ VALIDADO**: Este documento foi validado contra o código atual em Janeiro 2025. Consulte [VALIDACAO_FASES.md](VALIDACAO_FASES.md) para detalhes da validação.
+
 > **Nota**: Para detalhes técnicos completos sobre a implementação do Sicoob, consulte:
 > - `backend/ESPECIFICACOES_SICOOB_IMPLEMENTADAS.md` - Especificações técnicas detalhadas
 > - `backend/FASE_7_SUMARIO.md` - Resumo da implementação do módulo CNAB
@@ -64,31 +66,33 @@ Estrutura do monorepo:
 
 ---
 
-## Fase 3: Implementação do Módulo de Clientes
+## Fase 3: Implementação do Módulo de Cadastro Contratual
 
 ### 3.1 Criar Entidade e DTOs
 
 **Passo 1**: Criar DTOs
-- CreateClienteDto: Validar nome (obrigatório), CPF (formato 000.000.000-00), email (opcional, formato válido), telefone, endereço, cidade, estado, CEP (todos opcionais)
-- UpdateClienteDto: Estender PartialType de CreateClienteDto para permitir atualização parcial
+- CreateCadastroContratualDto: Validar nome completo (obrigatório), CPF/CNPJ com validação de dígitos verificadores (@IsCPFouCNPJ), email, telefone, endereço completo, dados do cônjuge, etc.
+- UpdateCadastroContratualDto: Estender PartialType para permitir atualização parcial
 
 **Passo 2**: Criar Service
-- Implementar método create: Validar CPF duplicado, inserir no banco, retornar cliente criado
-- Implementar método findAll: Buscar todos os clientes ordenados por nome
-- Implementar método findOne: Buscar cliente por ID, lançar exceção se não encontrado
+- Implementar método create: Validar CPF/CNPJ duplicado usando validador integrado, inserir no banco, retornar cadastro criado
+- Implementar método findAll: Buscar todos os cadastros ordenados
+- Implementar método findOne: Buscar cadastro por ID, lançar exceção se não encontrado
 - Implementar método update: Validar existência, atualizar campos fornecidos, atualizar timestamp
 - Implementar método remove: Validar se não tem contratos vinculados, excluir do banco
 
 **Passo 3**: Criar Controller
-- Endpoint POST /clientes: Criar novo cliente
-- Endpoint GET /clientes: Listar todos os clientes
-- Endpoint GET /clientes/:id: Buscar cliente por ID
-- Endpoint PATCH /clientes/:id: Atualizar cliente
-- Endpoint DELETE /clientes/:id: Excluir cliente
+- Endpoint POST /cadastro-contratual: Criar novo cadastro
+- Endpoint GET /cadastro-contratual: Listar todos os cadastros
+- Endpoint GET /cadastro-contratual/:id: Buscar cadastro por ID
+- Endpoint PATCH /cadastro-contratual/:id: Atualizar cadastro
+- Endpoint DELETE /cadastro-contratual/:id: Excluir cadastro
 
 **Passo 4**: Configurar Module
-- Registrar ClientesController e ClientesService
-- Exportar ClientesService para uso em outros módulos
+- Registrar CadastroContratualController e CadastroContratualService
+- Exportar CadastroContratualService para uso em outros módulos
+
+**Nota**: O módulo também inclui `CadastroSimplificadoService` para dados simplificados usados em boletos.
 
 ---
 
@@ -132,9 +136,10 @@ Seguir o mesmo padrão:
 
 **Passo 4**: Liquidação manual de boletos (via interface)
 - Interface para liquidar boletos manualmente através do endpoint `PATCH /boletos/:id`
-- Permite atualizar status para `liquidado` com data de pagamento e observações
-- Validações: apenas boletos com status `aberto` ou `vencido` podem ser liquidados
-- Boletos com status `cancelado` não podem ser liquidados
+- Permite atualizar status para `baixado` (liquidação manual) com data de pagamento e observações
+- **Diferenciação**: Status `baixado` = liquidação manual; Status `liquidado` = apenas retorno CNAB automático
+- Validações: apenas boletos com status `aberto` ou `vencido` podem ser baixados manualmente
+- Boletos com status `cancelado` não podem ser baixados
 - Se `data_pagamento` não for fornecida, usa a data atual automaticamente
 - Atualiza `updated_at` automaticamente
 
@@ -145,11 +150,12 @@ Seguir o mesmo padrão:
 ### 6.1 Funcionalidades
 
 **Endpoints principais**:
-- `GET /boletos` - Listar todos (com filtros: status, vencimento)
+- `GET /boletos` - Listar todos (com filtros: status, vencimento, datas)
 - `GET /boletos/:id` - Detalhes de um boleto
 - `GET /boletos/contrato/:contrato_id` - Boletos de um contrato
-- `PATCH /boletos/:id` - Atualizar boleto (status, data_pagamento)
-- `POST /boletos/:id/gerar-codigo-barras` - Gerar código de barras
+- `PATCH /boletos/:id` - Atualizar boleto (status, data_pagamento, observações)
+- `POST /boletos/gerar-manualmente` - Gerar boletos manualmente (por contrato, múltiplos contratos, mês/ano ou intervalo)
+- `POST /boletos/:id/gerar-codigo-barras` - Gerar código de barras e linha digitável
 
 **Lógica de negócio**:
 - Geração de `nosso_numero` único
@@ -271,11 +277,13 @@ Estrutura do módulo CNAB:
 - **Comentários adicionados** no código indicando onde adicionar geradores de outros bancos
 
 **Passo 4**: Criar endpoint POST /cnab/remessa/gerar que recebe lista de IDs de boletos
-- **DTO**: `GerarRemessaDto` com `boleto_ids` (array de números) e `banco_codigo` (opcional)
+- **Rota**: `POST /cnab/remessa/gerar`
+- **Body**: Aceita `boletoIds` ou `boleto_ids` (array de números), `banco_codigo` (opcional), `data_inicial`, `data_final`, `serie_titulos`, `nome_arquivo`, `extensao_arquivo`
+- **Validação**: Usa `CreateRemessaSchema` (Zod) para validar payload
 - Por padrão, usar o banco configurado em `BANCO_CODIGO` (Sicoob)
 - Validar que todos os boletos pertencem ao mesmo banco
 - Retornar erro se algum boleto não tiver `nosso_numero`, `codigo_barras` ou `linha_digitavel` gerados
-- Retornar informações da remessa criada (ID, número, data, arquivo_path, quantidade de boletos)
+- Retornar informações da remessa criada (ID, número, data, arquivo_path, quantidade de boletos) e conteúdo do arquivo
 
 ### 7.3 Processamento de Retorno
 
@@ -298,26 +306,94 @@ Estrutura do módulo CNAB:
 - Retornar resumo com quantidade de boletos processados, atualizados e status
 - **Comentários adicionados** no código indicando onde adicionar processadores de outros bancos
 
-**Passo 2**: Criar endpoint POST /cnab/retorno/importar que recebe arquivo via upload
+**Passo 2**: Criar endpoint POST /cnab/retorno/importar que recebe arquivo via caminho
+- **Rota**: `POST /cnab/retorno/importar`
 - **DTO**: `ImportarRetornoDto` com `arquivo_path` (caminho do arquivo no sistema)
 - **Nota**: Por enquanto, aceita apenas caminho do arquivo. Upload direto via multipart/form-data pode ser implementado futuramente se necessário
-- Detectar automaticamente o banco pelo header do arquivo
+- Detectar automaticamente o banco pelo header do arquivo (código 756 = Sicoob)
 - Usar o processador apropriado baseado no banco detectado
 - Retornar erro se o banco não for suportado (por enquanto, apenas Sicoob)
-- Retornar informações do retorno processado (ID, número, data, quantidade de boletos processados)
+- Retornar informações do retorno processado (ID, número, data, quantidade de boletos processados, liquidados, rejeitados)
 
 ---
 
 ## Fase 8: Implementação do Módulo de Exportação Excel
 
-### 8.1 Estrutura
+### 8.1 Estrutura Inicial
 
 Implementar ExportacaoService com os seguintes métodos:
-- exportarClientes(): Buscar dados do SQLite, criar workbook Excel, adicionar worksheet, formatar células, retornar buffer ou salvar arquivo
-- exportarBoletos(filtros): Similar ao acima, aplicando filtros de status, data de vencimento, etc.
+- exportarClientes(): Buscar dados do SQLite, criar workbook Excel, adicionar worksheet, formatar células, retornar buffer
+- exportarTerrenos(): Exportar dados de terrenos
+- exportarContratos(): Exportar dados de contratos
+- exportarBoletos(filtros): Aplicando filtros de status, data de vencimento, etc.
 - exportarRelatorioCompleto(): Criar workbook com múltiplas abas (Clientes, Contratos, Terrenos, Boletos)
 
-**Instalação**: Instalar biblioteca xlsx e seus tipos TypeScript
+**Endpoints implementados**:
+- `GET /exportacao/clientes` - Download Excel de clientes
+- `GET /exportacao/terrenos` - Download Excel de terrenos
+- `GET /exportacao/contratos` - Download Excel de contratos
+- `GET /exportacao/boletos` - Download Excel de boletos (com filtros opcionais)
+- `GET /exportacao/relatorio-completo` - Download Excel com todas as abas
+
+**Instalação**: Biblioteca xlsx e seus tipos TypeScript já instalados
+
+### 8.2 Exportação Automática (Atualização - Janeiro 2025)
+
+**Nova funcionalidade**: Exportação automática de arquivos Excel
+
+**Implementação**:
+- **ConfigService** (`backend/src/config/config.service.ts`): Gerencia configuração da pasta de exportação
+  - Armazena configuração em `config.json` (AppData/Roaming/erp-anduril/config.json em produção)
+  - Validação de pasta existente e diretório válido
+  
+- **ExportacaoService** (atualizado): Adiciona métodos de exportação automática
+  - `exportarTodosAutomaticamente()`: Exporta todos os arquivos automaticamente
+  - `exportarClientesAutomatico()`, `exportarTerrenosAutomatico()`, etc.: Métodos específicos por tipo
+  - `salvarArquivoExcel()`: Salva arquivo na pasta configurada
+  - `precisaAtualizar()`: Verifica se arquivo precisa ser atualizado
+  - `forcarAtualizacao()`: Força atualização imediata de todos os arquivos
+  - Inicialização automática no `onModuleInit()` se pasta estiver configurada
+
+- **ExportacaoInterceptor** (`backend/src/exportacao/exportacao.interceptor.ts`): Interceptor global
+  - Monitora mudanças no banco (POST, PUT, PATCH, DELETE)
+  - Atualiza arquivos Excel automaticamente após mudanças
+  - Limita atualizações a 1 por segundo para evitar sobrecarga
+  - Ignora rotas que não modificam dados relevantes
+
+- **ConfigController** (`backend/src/config/config.controller.ts`): Endpoints de configuração
+  - `GET /config/exportacao-pasta`: Obtém pasta configurada
+  - `POST /config/exportacao-pasta`: Configura pasta de exportação
+
+- **Novo endpoint**:
+  - `POST /exportacao/forcar-atualizacao`: Força atualização imediata de todos os arquivos
+
+**Frontend**:
+- **Dashboard** (`frontend/src/pages/Dashboard/Dashboard.tsx`): Interface de configuração
+  - Seleção de pasta via dialog do Electron
+  - Exibição da pasta atual configurada
+  - Lista de arquivos que serão salvos automaticamente
+  - Força atualização imediata ao configurar pasta
+
+- **Remoção de botões**: Botões "Exportar Excel" removidos de:
+  - Boletos
+  - Terrenos
+  - Clientes
+  - Contratos
+  - Dashboard (relatório completo)
+
+**Arquivos gerados automaticamente**:
+- `clientes_YYYY-MM-DD.xlsx`
+- `terrenos_YYYY-MM-DD.xlsx`
+- `contratos_YYYY-MM-DD.xlsx`
+- `boletos_YYYY-MM-DD.xlsx`
+- `relatorio_completo_YYYY-MM-DD.xlsx`
+
+**Comportamento**:
+1. Usuário configura pasta no Dashboard
+2. Arquivos são salvos automaticamente na pasta escolhida
+3. Arquivos são atualizados automaticamente quando há mudanças no banco
+4. Arquivos são atualizados na inicialização do backend se pasta estiver configurada
+5. Atualização inteligente: apenas atualiza se arquivo não existe ou foi modificado externamente
 
 ---
 
@@ -400,20 +476,21 @@ Implementar ExportacaoService com os seguintes métodos:
 
 ### 12.1 Validações no Backend
 
-**Passo 1**: Criar validadores customizados
+**Passo 1**: ✅ Criar validadores customizados (IMPLEMENTADO E INTEGRADO)
 - **Validador de CPF/CNPJ** (`common/validators/cpf-cnpj.validator.ts`):
-  - Funções: `validarCPF()`, `validarCNPJ()`, `validarCPFouCNPJ()`
-  - Remover caracteres não numéricos
-  - Verificar se tem 11 dígitos (CPF) ou 14 dígitos (CNPJ)
-  - Verificar se não é sequência repetida
-  - Validar dígitos verificadores usando algoritmo oficial
-  - Funções de formatação: `formatarCPF()`, `formatarCNPJ()`
+  - ✅ Funções: `validarCPF()`, `validarCNPJ()`, `validarCPFouCNPJ()`
+  - ✅ Remover caracteres não numéricos
+  - ✅ Verificar se tem 11 dígitos (CPF) ou 14 dígitos (CNPJ)
+  - ✅ Verificar se não é sequência repetida
+  - ✅ Validar dígitos verificadores usando algoritmo oficial
+  - ✅ Funções de formatação: `formatarCPF()`, `formatarCNPJ()`
 - **Decorators para class-validator** (`common/validators/cpf-cnpj.validator.decorator.ts`):
-  - `@IsCPF()`: Validador customizado para CPF
-  - `@IsCNPJ()`: Validador customizado para CNPJ
-  - `@IsCPFouCNPJ()`: Validador que aceita CPF ou CNPJ
-  - Integrado no `CreateClienteDto` e validado também no Service
-  - Validação adicional no módulo CNAB para dados da empresa
+  - ✅ `@IsCPF()`: Validador customizado para CPF
+  - ✅ `@IsCNPJ()`: Validador customizado para CNPJ
+  - ✅ `@IsCPFouCNPJ()`: Validador que aceita CPF ou CNPJ
+  - ✅ **INTEGRADO** no `CreateCadastroContratualDto` e `CreateCadastroSimplificadoDto`
+  - ✅ Validado também no Service (`cadastro-contratual.service.ts` e `cadastro-simplificado.service.ts`)
+  - ✅ Validação adicional no módulo CNAB para dados da empresa
 
 ### 12.2 Exception Filters
 
@@ -429,19 +506,20 @@ Criar AllExceptionsFilter para tratamento global de exceções:
 
 ### 13.1 Configuração de Testes
 
-**Passo 1**: Instalar dependências de teste (@nestjs/testing, jest, ts-jest, tipos)
+**Passo 1**: ✅ Instalar dependências de teste (@nestjs/testing, jest, ts-jest, tipos)
 
-**Passo 2**: Configurar Jest no package.json
+**Passo 2**: ✅ Configurar Jest no package.json
 - Preset ts-jest
 - Ambiente Node.js
 - Raiz: pasta src
 - Padrão de arquivos de teste: **/*.spec.ts
 - Configurar cobertura de código (excluir specs e main.ts)
 
-**Passo 3**: Criar testes unitários
-- Exemplo: testar ClientesService criando cliente e validando propriedades
-- Usar Test.createTestingModule para mockar dependências
-- Testar criação, busca, atualização e exclusão
+**Passo 3**: ⚠️ Testes unitários (PARCIALMENTE IMPLEMENTADO)
+- ✅ Exemplo implementado: `cadastro-contratual.service.spec.ts` - testa criação, busca, atualização e exclusão
+- ✅ Usa Test.createTestingModule para mockar dependências
+- ⚠️ Outros módulos ainda não possuem testes unitários
+- 📝 Próximos passos: Adicionar testes para outros serviços (boletos, contratos, cnab, etc.)
 
 ---
 
@@ -466,21 +544,42 @@ Criar AllExceptionsFilter para tratamento global de exceções:
 
 ### 15.1 Implementação de Backup
 
-Criar BackupService com as seguintes funcionalidades:
-- Método backupDiario(): Executar via cron job diariamente às 2h da manhã
+✅ **IMPLEMENTADO** - BackupService com as seguintes funcionalidades:
+
+- ✅ Método `backupDiario()`: Executar via cron job diariamente às **18:00 (UTC-3)** / 21:00 (UTC)
   - Obter caminho do banco de dados
-  - Criar diretório de backups se não existir
-  - Gerar nome de arquivo com timestamp
-  - Copiar arquivo do banco para diretório de backups
+  - Criar diretório de backups se não existir (async)
+  - Gerar nome de arquivo com timestamp formatado
+  - Copiar arquivo do banco para diretório de backups (async, não bloqueante)
   - Limpar backups antigos (manter apenas os 7 mais recentes)
 
-- Método backupAntesOperacaoCritica(): Executar backup manual antes de operações críticas como geração de CNAB
+- ✅ Método `backupAntesOperacaoCritica()`: Executar backup manual antes de operações críticas como geração de CNAB
+  - Chamado automaticamente pelo `CnabService` antes de gerar remessa ou processar retorno
+  - Logging e auditoria incluídos
 
-- Método limparBackupsAntigos(): 
-  - Listar arquivos de backup no diretório
+- ✅ Método `realizarBackupManual()`: Backup manual via endpoint `/backup/manual`
+  - Endpoint público (sem autenticação) para aplicação local
+
+- ✅ Método `limparBackupsAntigos()`: 
+  - Listar arquivos de backup no diretório (async, paralelo)
   - Ordenar por data de modificação (mais recentes primeiro)
-  - Manter apenas a quantidade especificada
-  - Excluir backups antigos
+  - Manter apenas a quantidade especificada (padrão: 7)
+  - Excluir backups antigos (async, paralelo)
+
+- ✅ Método `listarBackups()`: Listar backups disponíveis (async, paralelo)
+
+- ✅ Método `restaurarBackup()`: Restaurar um backup específico (async, não bloqueante)
+
+**Endpoints implementados**:
+- `POST /backup/manual` - Criar backup manual
+- `GET /backup/listar` - Listar backups disponíveis
+- `POST /backup/restaurar` - Restaurar um backup específico
+
+**Características**:
+- ✅ **Async IO**: Todas as operações são assíncronas (fs/promises)
+- ✅ **Não bloqueante**: UI sempre responsiva durante backups
+- ✅ **Paralelismo**: Operações de listagem e limpeza em paralelo
+- ✅ **Backup automático**: Antes de operações críticas (CNAB, retorno)
 
 ---
 

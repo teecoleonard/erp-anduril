@@ -10,7 +10,6 @@ import { ConfirmModal } from '../../components/ConfirmModal/ConfirmModal';
 import { TerrenoForm } from '../../components/TerrenoForm/TerrenoForm';
 import { SearchBar } from '../../components/SearchBar/SearchBar';
 import { Pagination } from '../../components/Pagination/Pagination';
-import { exportacaoService } from '../../services/exportacao.service';
 import { Terreno } from '../../types';
 import { TerrenoFormData } from '../../schemas/terreno.schema';
 import './Terrenos.css';
@@ -24,6 +23,7 @@ export const Terrenos = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [hasChangesCreate, setHasChangesCreate] = useState(false);
   const [hasChangesEdit, setHasChangesEdit] = useState(false);
+  const [filterStatus, setFilterStatus] = useState<string>('');
 
   const terrenos = listQuery.data || [];
   const isLoading = listQuery.isLoading;
@@ -32,7 +32,10 @@ export const Terrenos = () => {
     terrenos,
     ['codigo', 'descricao'],
     searchQuery,
-  );
+  ).filter((terreno) => {
+    if (filterStatus && terreno.status !== filterStatus) return false;
+    return true;
+  });
 
   const { paginatedItems, currentPage, totalPages, goToPage, totalItems, itemsPerPage } =
     usePagination(filteredTerrenos, 10);
@@ -99,17 +102,6 @@ export const Terrenos = () => {
     }
   };
 
-  const handleExport = async () => {
-    try {
-      const blob = await exportacaoService.exportarTerrenos();
-      const filename = `terrenos_${new Date().toISOString().split('T')[0]}.xlsx`;
-      exportacaoService.downloadBlob(blob, filename);
-      notificationService.success('✓ Exportação concluída', 'Arquivo de terrenos baixado');
-    } catch (error) {
-      console.error('Erro ao exportar terrenos:', error);
-      notificationService.error('Erro ao exportar', 'Erro ao exportar terrenos. Tente novamente.');
-    }
-  };
 
   // Funções para fechar modais (chamam handleClose do Modal)
   const handleCloseCreateModal = () => {
@@ -131,9 +123,6 @@ export const Terrenos = () => {
       <div className="page-header">
         <h1>Terrenos</h1>
         <div className="page-header-actions">
-          <button className="btn-secondary" onClick={handleExport}>
-            Exportar Excel
-          </button>
           <button
             className="btn-primary"
             onClick={() => setIsCreateModalOpen(true)}
@@ -141,6 +130,27 @@ export const Terrenos = () => {
             Novo Terreno
           </button>
         </div>
+      </div>
+
+      <div className="filters-section">
+        <div className="filter-group">
+          <label>Status:</label>
+          <select
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value)}
+          >
+            <option value="">Todos</option>
+            <option value="disponivel">Disponível</option>
+            <option value="reservado">Reservado</option>
+            <option value="vendido">Vendido</option>
+          </select>
+        </div>
+        <button
+          className="btn-secondary"
+          onClick={() => setFilterStatus('')}
+        >
+          Limpar Filtros
+        </button>
       </div>
 
       <SearchBar
@@ -158,8 +168,8 @@ export const Terrenos = () => {
               <th>Lote</th>
               <th>Quadra</th>
               <th>Área (m²)</th>
-              <th>Valor Bruto</th>
-              <th>Valor Nominal</th>
+              <th>Logradouro</th>
+              <th>Preço</th>
               <th>Status</th>
               <th>Criado em</th>
               <th>Ações</th>
@@ -181,8 +191,8 @@ export const Terrenos = () => {
                   <td>{terreno.lote || '-'}</td>
                   <td>{terreno.quadra || '-'}</td>
                   <td>{terreno.area ? `${terreno.area}m²` : '-'}</td>
-                  <td>{formatCurrency(terreno.valor_bruto)}</td>
-                  <td>{formatCurrency(terreno.valor_nominal)}</td>
+                  <td>{terreno.logradouro || '-'}</td>
+                  <td>{formatCurrency(terreno.preco)}</td>
                   <td>
                     <span className={`status-badge status-${terreno.status}`}>
                       {terreno.status}

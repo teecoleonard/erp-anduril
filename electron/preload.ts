@@ -16,6 +16,7 @@ export interface ElectronAPI {
   dialog: {
     showSaveDialog: (options: any) => Promise<{ canceled: boolean; filePath?: string }>;
     showOpenDialog: (options: any) => Promise<{ canceled: boolean; filePaths: string[] }>;
+    showOpenDirectoryDialog: (options?: any) => Promise<{ canceled: boolean; filePaths: string[] }>;
   };
   file: {
     save: (filePath: string, data: string) => Promise<{ success: boolean; filePath: string }>;
@@ -33,6 +34,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   dialog: {
     showSaveDialog: (options: any) => ipcRenderer.invoke('dialog:showSaveDialog', options),
     showOpenDialog: (options: any) => ipcRenderer.invoke('dialog:showOpenDialog', options),
+    showOpenDirectoryDialog: (options?: any) => ipcRenderer.invoke('dialog:showOpenDirectoryDialog', options),
   },
   file: {
     save: (filePath: string, data: string) => ipcRenderer.invoke('file:save', { filePath, data }),

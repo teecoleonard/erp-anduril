@@ -41,5 +41,9 @@ export const boletosService = {
     );
     return response.data;
   },
+
+  remove: async (id: number): Promise<void> => {
+    await api.delete(`/boletos/${id}`);
+  },
 };
 

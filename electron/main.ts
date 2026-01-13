@@ -187,6 +187,19 @@ function registerIpcHandlers() {
     return result;
   });
 
+  // Dialog: Abrir diálogo para selecionar pasta
+  ipcMain.handle('dialog:showOpenDirectoryDialog', async (_event, options = {}) => {
+    if (!mainWindow) {
+      throw new Error('Janela principal não inicializada');
+    }
+    
+    const result = await dialog.showOpenDialog(mainWindow, {
+      ...options,
+      properties: ['openDirectory'],
+    });
+    return result;
+  });
+
   // File: Salvar arquivo no sistema de arquivos
   ipcMain.handle('file:save', async (_event, { filePath, data }) => {
     try {

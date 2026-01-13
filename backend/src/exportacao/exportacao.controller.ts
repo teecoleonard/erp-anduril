@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Post,
   Query,
   Res,
   HttpCode,
@@ -99,5 +100,14 @@ export class ExportacaoController {
     );
     
     res.send(buffer);
+  }
+
+  @Post('forcar-atualizacao')
+  @HttpCode(HttpStatus.OK)
+  async forcarAtualizacao() {
+    await this.exportacaoService.forcarAtualizacao();
+    return {
+      message: 'Arquivos Excel atualizados com sucesso',
+    };
   }
 }
