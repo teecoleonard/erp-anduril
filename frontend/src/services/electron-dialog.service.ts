@@ -41,6 +41,31 @@ class ElectronDialogService {
   }
 
   /**
+   * Abre dialog para o usuário escolher uma pasta
+   * 
+   * @returns Caminho da pasta escolhida ou null se cancelado
+   */
+  async showOpenDirectoryDialog(): Promise<string | null> {
+    if (!this.isElectron()) {
+      throw new Error('Funcionalidade disponível apenas no Electron');
+    }
+
+    try {
+      const electronAPI = (window as any).electronAPI;
+      const result = await electronAPI.dialog.showOpenDirectoryDialog();
+
+      if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
+        return null;
+      }
+
+      return result.filePaths[0];
+    } catch (error) {
+      console.error('Erro ao abrir directory dialog:', error);
+      throw error;
+    }
+  }
+
+  /**
    * Abre dialog para o usuário escolher um arquivo
    * 
    * @returns Caminho do arquivo escolhido ou null se cancelado

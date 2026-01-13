@@ -24,11 +24,8 @@ export const TerrenoForm = ({ terreno, onSubmit, onCancel, isLoading, onHasChang
         lote: terreno.lote || '',
         quadra: terreno.quadra || '',
         area: terreno.area,
-        valor_bruto: terreno.valor_bruto,
-        valor_nominal: terreno.valor_nominal,
-        valor_entrada: terreno.valor_entrada,
-        quantidade_parcelas: terreno.quantidade_parcelas,
-        correcao: terreno.correcao,
+        logradouro: terreno.logradouro || '',
+        preco: terreno.preco,
         condicoes_pagamento: terreno.condicoes_pagamento || '',
         status: terreno.status,
       };
@@ -41,7 +38,6 @@ export const TerrenoForm = ({ terreno, onSubmit, onCancel, isLoading, onHasChang
   const {
     register,
     handleSubmit,
-    watch,
     reset,
     formState: { errors, isDirty },
   } = useForm<TerrenoFormData>({
@@ -61,21 +57,6 @@ export const TerrenoForm = ({ terreno, onSubmit, onCancel, isLoading, onHasChang
       onHasChangesChange(isDirty);
     }
   }, [isDirty, onHasChangesChange]);
-
-  const valorNominal = watch('valor_nominal');
-  const valorEntrada = watch('valor_entrada');
-  const quantidadeParcelas = watch('quantidade_parcelas');
-
-  // Calcular valores derivados em tempo real
-  const saldoFinanciado = 
-    valorNominal && valorEntrada !== undefined && valorEntrada !== null
-      ? Math.round((Number(valorNominal) - Number(valorEntrada)) * 100) / 100
-      : null;
-  
-  const valorParcelaCalculado = 
-    saldoFinanciado !== null && quantidadeParcelas && quantidadeParcelas > 0
-      ? Math.round((saldoFinanciado / Number(quantidadeParcelas)) * 100) / 100
-      : null;
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="terreno-form">
@@ -126,54 +107,21 @@ export const TerrenoForm = ({ terreno, onSubmit, onCancel, isLoading, onHasChang
         </FormField>
       </div>
 
-      <div className="form-row">
-        <FormField label="Valor Bruto (R$)" error={errors.valor_bruto?.message} required>
-          <input
-            type="number"
-            step="0.01"
-            min="0"
-            {...register('valor_bruto', { valueAsNumber: true })}
-            className={errors.valor_bruto ? 'error' : ''}
-          />
-        </FormField>
-
-        <FormField label="Valor Nominal (R$)" error={errors.valor_nominal?.message} required>
-          <input
-            type="number"
-            step="0.01"
-            min="0"
-            {...register('valor_nominal', { valueAsNumber: true })}
-            className={errors.valor_nominal ? 'error' : ''}
-          />
-        </FormField>
-      </div>
+      <FormField label="Logradouro" error={errors.logradouro?.message}>
+        <input
+          type="text"
+          {...register('logradouro')}
+        />
+      </FormField>
 
       <div className="form-row">
-        <FormField label="Valor Entrada (R$)" error={errors.valor_entrada?.message}>
+        <FormField label="Preço (R$)" error={errors.preco?.message} required>
           <input
             type="number"
             step="0.01"
             min="0"
-            {...register('valor_entrada', { valueAsNumber: true })}
-          />
-        </FormField>
-
-        <FormField label="Quantidade de Parcelas" error={errors.quantidade_parcelas?.message}>
-          <input
-            type="number"
-            min="1"
-            {...register('quantidade_parcelas', { valueAsNumber: true })}
-          />
-        </FormField>
-      </div>
-
-      <div className="form-row">
-        <FormField label="Correção (%)" error={errors.correcao?.message}>
-          <input
-            type="number"
-            step="0.01"
-            min="0"
-            {...register('correcao', { valueAsNumber: true })}
+            {...register('preco', { valueAsNumber: true })}
+            className={errors.preco ? 'error' : ''}
           />
         </FormField>
       </div>
@@ -181,40 +129,6 @@ export const TerrenoForm = ({ terreno, onSubmit, onCancel, isLoading, onHasChang
       <FormField label="Condições de Pagamento" error={errors.condicoes_pagamento?.message}>
         <textarea {...register('condicoes_pagamento')} />
       </FormField>
-
-      {valorNominal && quantidadeParcelas && saldoFinanciado !== null && valorParcelaCalculado !== null && !isNaN(saldoFinanciado) && !isNaN(valorParcelaCalculado) && (
-        <div className="form-calculations">
-          <h4>Resumo do Financiamento</h4>
-          <div className="calculation-row">
-            <span>Valor Nominal:</span>
-            <strong>R$ {Number(valorNominal).toFixed(2)}</strong>
-          </div>
-          {valorEntrada && valorEntrada > 0 && (
-            <div className="calculation-row">
-              <span>Valor Entrada:</span>
-              <strong>R$ {Number(valorEntrada).toFixed(2)}</strong>
-            </div>
-          )}
-          <div className="calculation-row">
-            <span>Saldo Financiado:</span>
-            <strong>R$ {saldoFinanciado.toFixed(2)}</strong>
-          </div>
-          <div className="calculation-row">
-            <span>Quantidade de Parcelas:</span>
-            <strong>{quantidadeParcelas}</strong>
-          </div>
-          <div className="calculation-row">
-            <span>Valor da Parcela:</span>
-            <strong>R$ {valorParcelaCalculado.toFixed(2)}</strong>
-          </div>
-          {quantidadeParcelas && valorParcelaCalculado && (
-            <div className="calculation-row calculation-total">
-              <span>Total a Financiar:</span>
-              <strong>R$ {(valorParcelaCalculado * quantidadeParcelas).toFixed(2)}</strong>
-            </div>
-          )}
-        </div>
-      )}
 
       <div className="form-actions">
         <button type="button" className="btn-secondary" onClick={onCancel} disabled={isLoading}>

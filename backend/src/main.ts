@@ -3,6 +3,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
 import { LoggerService } from './common/logger/logger.service';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { ExportacaoInterceptor } from './exportacao/exportacao.interceptor';
 
 async function bootstrap() {
   // Criar app sem logger customizado inicialmente
@@ -17,6 +18,10 @@ async function bootstrap() {
   
   // Filtro global de exceções
   app.useGlobalFilters(new AllExceptionsFilter(logger));
+  
+  // Interceptor global de exportação automática
+  const exportacaoInterceptor = app.get(ExportacaoInterceptor);
+  app.useGlobalInterceptors(exportacaoInterceptor);
   
   // Habilitar CORS para comunicação com frontend
   const isDevelopment = process.env.NODE_ENV !== 'production';

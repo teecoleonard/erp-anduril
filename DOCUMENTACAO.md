@@ -87,6 +87,16 @@ A documentação do frontend está integrada no código através de:
 - Atualização automática de status
 - Estrutura de dados
 
+### Exportação Excel
+
+#### [EXPORTACAO_AUTOMATICA.md](EXPORTACAO_AUTOMATICA.md)
+**Sistema de exportação automática de arquivos Excel**
+- Configuração de pasta de exportação via Dashboard
+- Atualização automática quando há mudanças no banco de dados
+- Arquivos salvos automaticamente: clientes, terrenos, contratos, boletos e relatório completo
+- Documentação completa: Ver [EXPORTACAO_AUTOMATICA.md](EXPORTACAO_AUTOMATICA.md)
+- Histórico: Ver [FASES-DESENVOLVIMENTO.md](FASES-DESENVOLVIMENTO.md) - Fase 8.2
+
 ---
 
 ## 🚀 Documentação de Desenvolvimento
@@ -98,6 +108,20 @@ A documentação do frontend está integrada no código através de:
 - Validação de paths IPC
 - Conversão para async IO
 - Preservação de ordem de boletos
+
+### Remapeamento de Estruturas
+
+#### [REMAPEAMENTO_TERRENOS.md](REMAPEAMENTO_TERRENOS.md)
+**Plano detalhado do remapeamento de terrenos**
+- Análise do problema
+- Plano de migração
+- Comparação antes/depois
+
+#### [RESUMO_REMAPEAMENTO_TERRENOS.md](RESUMO_REMAPEAMENTO_TERRENOS.md)
+**Resumo executivo do remapeamento de terrenos**
+- Mudanças implementadas
+- Estrutura final
+- Validação completa (backend + frontend)
 - Validação de payloads com Zod
 - Consistência de UX (notificações)
 
@@ -116,6 +140,7 @@ A documentação do frontend está integrada no código através de:
 - Fase 2: Configuração do backend
 - Fase 3-7: Implementação de módulos
 - Evolução do projeto
+- ✅ **Validado contra código atual** - Consulte [VALIDACAO_FASES.md](VALIDACAO_FASES.md)
 
 ---
 
@@ -143,7 +168,8 @@ A documentação do frontend está integrada no código através de:
 - `backend/src/contratos/` - Gestão de contratos
 - `backend/src/terrenos/` - Gestão de terrenos
 - `backend/src/empresa/` - Dados da empresa
-- `backend/src/exportacao/` - Exportação Excel
+- `backend/src/exportacao/` - Exportação Excel (automática e manual)
+- `backend/src/config/` - Configurações do sistema (pasta de exportação, etc.)
 
 ### Frontend
 
@@ -188,6 +214,9 @@ A documentação do frontend está integrada no código através de:
 ### Preciso entender melhorias de código
 → Leia [PROGRESS_CODE_QUALITY.md](PROGRESS_CODE_QUALITY.md)
 
+### Preciso usar exportação automática de Excel
+→ Leia [EXPORTACAO_AUTOMATICA.md](EXPORTACAO_AUTOMATICA.md)
+
 ### Preciso entender o histórico de desenvolvimento
 → Leia [FASES-DESENVOLVIMENTO.md](FASES-DESENVOLVIMENTO.md)
 
@@ -225,8 +254,12 @@ A documentação do frontend está integrada no código através de:
 | PROGRESS_CODE_QUALITY.md | ✅ Atualizado | Janeiro 2025 |
 | SISTEMA_BACKUP.md | ✅ Atualizado | Janeiro 2025 |
 | ASYNC_IO_CONVERSION.md | ✅ Atualizado | Janeiro 2025 |
-| backend/DOCUMENTACAO_BANCO_DADOS.md | ✅ Atualizado | - |
+| backend/DOCUMENTACAO_BANCO_DADOS.md | ✅ Atualizado | Janeiro 2025 |
 | backend/ESPECIFICACOES_SICOOB_IMPLEMENTADAS.md | ✅ Atualizado | - |
+| REMAPEAMENTO_TERRENOS.md | ✅ Atualizado | Janeiro 2025 |
+| RESUMO_REMAPEAMENTO_TERRENOS.md | ✅ Atualizado | Janeiro 2025 |
+| EXPORTACAO_AUTOMATICA.md | ✅ Atualizado | Janeiro 2025 |
+| CODE_REVIEW_EXPORTACAO_AUTOMATICA.md | ✅ Atualizado | Janeiro 2025 |
 
 ---
 
