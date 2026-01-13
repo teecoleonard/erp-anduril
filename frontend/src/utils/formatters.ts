@@ -80,3 +80,20 @@ export const formatPhone = (value: string | undefined | null): string => {
   return value;
 };
 
+/**
+ * Formata tamanho de arquivo em bytes para formato legível
+ */
+export const formatBytes = (bytes: number): string => {
+  if (bytes === 0) return '0 Bytes';
+  if (bytes < 0) return '0 Bytes'; // Validação para valores negativos
+  if (bytes < 1) return bytes.toFixed(2) + ' Bytes'; // Trata valores entre 0 e 1
+
+  const k = 1024;
+  const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+
+  // Garantir que o índice está dentro dos limites do array
+  const safeIndex = Math.max(0, Math.min(i, sizes.length - 1));
+
+  return Math.round((bytes / Math.pow(k, safeIndex)) * 100) / 100 + ' ' + sizes[safeIndex];
+};

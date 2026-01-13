@@ -3,6 +3,11 @@ import api from './api';
 export interface GerarRemessaDto {
   boleto_ids: number[];
   banco_codigo?: number;
+  data_inicial?: string;
+  data_final?: string;
+  serie_titulos?: string;
+  nome_arquivo?: string;
+  extensao_arquivo?: 'txt' | 'REM';
 }
 
 export interface GerarRemessaResponse {

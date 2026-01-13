@@ -16,11 +16,27 @@ export class CnabService {
    * Gera arquivo de remessa CNAB
    * Executa backup antes da operação crítica
    */
-  async gerarRemessa(boletoIds: number[], codigoBanco?: string) {
+  async gerarRemessa(
+    boletoIds: number[],
+    codigoBanco?: string,
+    dataInicial?: string,
+    dataFinal?: string,
+    serieTitulos?: string,
+    nomeArquivo?: string,
+    extensaoArquivo?: 'txt' | 'REM',
+  ) {
     // Backup antes de gerar remessa (operação crítica)
     await this.backupService.backupAntesOperacaoCritica();
     
-    return await this.remessaService.gerarRemessa(boletoIds, codigoBanco);
+    return await this.remessaService.gerarRemessa(
+      boletoIds,
+      codigoBanco,
+      dataInicial,
+      dataFinal,
+      serieTitulos,
+      nomeArquivo,
+      extensaoArquivo,
+    );
   }
 
   /**

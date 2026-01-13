@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useCadastroContratual } from '../../hooks/useCadastroContratual';
 import { useSearch } from '../../hooks/useSearch';
 import { usePagination } from '../../hooks/usePagination';
+import { notificationService } from '../../services/notification.service';
 import { formatDate, formatCPFCNPJ, formatPhone } from '../../utils/formatters';
 import { prepareFormData } from '../../utils/data-cleaner';
 import { Modal } from '../../components/Modal/Modal';
@@ -60,7 +61,7 @@ export const Clientes = () => {
       } else if (error?.message) {
         errorMessage = error.message;
       }
-      alert(errorMessage);
+      notificationService.error('Erro ao criar cliente', errorMessage);
       console.error('Erro ao criar cliente:', error);
     }
   };
@@ -86,7 +87,7 @@ export const Clientes = () => {
         } else if (error?.message) {
           errorMessage = error.message;
         }
-        alert(errorMessage);
+        notificationService.error('Erro ao atualizar cliente', errorMessage);
         console.error('Erro ao atualizar cliente:', error);
       }
     }
@@ -107,9 +108,10 @@ export const Clientes = () => {
       const blob = await exportacaoService.exportarClientes();
       const filename = `clientes_${new Date().toISOString().split('T')[0]}.xlsx`;
       exportacaoService.downloadBlob(blob, filename);
+      notificationService.success('✓ Exportação concluída', 'Arquivo de clientes baixado');
     } catch (error) {
       console.error('Erro ao exportar clientes:', error);
-      alert('Erro ao exportar clientes. Tente novamente.');
+      notificationService.error('Erro ao exportar', 'Erro ao exportar clientes. Tente novamente.');
     }
   };
 

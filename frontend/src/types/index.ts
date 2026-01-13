@@ -85,6 +85,9 @@ export interface Contrato {
   status: 'ativo' | 'inativo' | 'cancelado' | 'finalizado' | 'inadimplente';
   created_at: string;
   updated_at: string;
+  // Propriedades temporárias para preview/export
+  quantidade_boletos_preview?: number;
+  valor_total_preview?: number;
 }
 
 export interface Boleto {

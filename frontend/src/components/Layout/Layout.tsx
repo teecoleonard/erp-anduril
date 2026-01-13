@@ -1,5 +1,7 @@
-import { ReactNode } from 'react';
+import { ReactNode, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import backupService from '../../services/backup.service';
+import { notificationService } from '../../services/notification.service';
 import './Layout.css';
 
 interface LayoutProps {
@@ -8,8 +10,28 @@ interface LayoutProps {
 
 export const Layout = ({ children }: LayoutProps) => {
   const location = useLocation();
+  const [isBackingUp, setIsBackingUp] = useState(false);
 
   const isActive = (path: string) => location.pathname === path;
+
+  const handleBackup = async () => {
+    setIsBackingUp(true);
+    try {
+      const result = await backupService.realizarBackupManual();
+      const filename = result.data?.nome || result.filename || 'database.sqlite';
+      notificationService.success(
+        'Backup criado com sucesso!',
+        `Arquivo: ${filename}`
+      );
+    } catch (error: any) {
+      notificationService.error(
+        'Erro ao criar backup',
+        error.message || 'Tente novamente'
+      );
+    } finally {
+      setIsBackingUp(false);
+    }
+  };
 
   return (
     <div className="layout">
@@ -66,7 +88,34 @@ export const Layout = ({ children }: LayoutProps) => {
               CNAB
             </Link>
           </li>
+          <li>
+            <Link
+              to="/empresa"
+              className={isActive('/empresa') ? 'active' : ''}
+            >
+              Empresa
+            </Link>
+          </li>
         </ul>
+        <div className="layout-nav-admin">
+          <Link
+            to="/admin"
+            className={`admin-link ${isActive('/admin') ? 'active' : ''}`}
+            title="Painel de Administração"
+          >
+            🔧 Admin
+          </Link>
+        </div>
+        <div className="layout-nav-footer">
+          <button
+            className="backup-button"
+            onClick={handleBackup}
+            disabled={isBackingUp}
+            title="Fazer backup agora"
+          >
+            {isBackingUp ? '⏳ Fazendo backup...' : '💾 Backup'}
+          </button>
+        </div>
       </nav>
       <main className="layout-main">
         {children}

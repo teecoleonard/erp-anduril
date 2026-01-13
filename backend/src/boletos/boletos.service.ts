@@ -111,6 +111,70 @@ export class BoletosService {
     return boleto;
   }
 
+  /**
+   * Busca múltiplos boletos por IDs em uma única query (evita N+1)
+   * Otimização: retorna todos os boletos em um único round-trip ao banco
+   * 
+   * @throws BadRequestException se IDs contêm valores inválidos
+   * @throws NotFoundException se algum ID não for encontrado
+   */
+  async findByIds(ids: number[]): Promise<Boleto[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+
+    // Validação: garantir que todos os IDs são números inteiros válidos e não-negativos
+    const idsValidos = ids.filter((id) => {
+      if (typeof id !== 'number') {
+        throw new BadRequestException(
+          `ID de boleto inválido: ${id}. Todos os IDs devem ser números inteiros.`
+        );
+      }
+      if (!Number.isInteger(id) || id <= 0) {
+        throw new BadRequestException(
+          `ID de boleto inválido: ${id}. IDs devem ser números inteiros positivos.`
+        );
+      }
+      return true;
+    });
+
+    const db = this.databaseService.getDb();
+    
+    // Usar placeholders para cada ID
+    const placeholders = idsValidos.map(() => '?').join(',');
+    const query = `SELECT * FROM boletos WHERE id IN (${placeholders})`;
+    
+    const boletos = db.prepare(query).all(...idsValidos) as Boleto[];
+
+    // Validar que todos os IDs foram encontrados
+    const foundIds = new Set(boletos.map(b => b.id));
+    const missingIds = ids.filter(id => !foundIds.has(id));
+    
+    if (missingIds.length > 0) {
+      throw new NotFoundException(
+        `Boletos não encontrados com IDs: ${missingIds.join(', ')}`
+      );
+    }
+
+    // IMPORTANTE: Preservar a ordem original dos IDs passados
+    // Cria um mapa de índices para cada ID na ordem original
+    const idIndexMap = new Map<number, number>();
+    ids.forEach((id, index) => {
+      if (!idIndexMap.has(id)) {
+        idIndexMap.set(id, index);
+      }
+    });
+
+    // Ordena os boletos encontrados de acordo com a ordem original dos IDs
+    boletos.sort((a, b) => {
+      const indexA = idIndexMap.get(a.id) ?? ids.length;
+      const indexB = idIndexMap.get(b.id) ?? ids.length;
+      return indexA - indexB;
+    });
+
+    return boletos;
+  }
+
   async findOne(id: number): Promise<Boleto> {
     // Atualizar boletos vencidos antes de buscar o boleto específico
     // IMPORTANTE: Para operações em lote (ex: remessa com muitos boletos),
