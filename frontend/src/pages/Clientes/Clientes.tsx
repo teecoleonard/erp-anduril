@@ -201,8 +201,9 @@ export const Clientes = () => {
       </div>
 
       <SearchBar
-        placeholder="Buscar por nome, CPF/CNPJ, email ou cidade..."
+        placeholder="Buscar clientes por nome, CPF/CNPJ, email ou cidade..."
         onSearch={setSearchQuery}
+
       />
 
       <div className="table-container">

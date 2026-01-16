@@ -21,6 +21,8 @@ export class BackupAccessService {
     private readonly config: ConfigService,
     private readonly logger: LoggerService,
   ) {
+    // Nota: BACKUP_ADMIN_PASSWORD não é mais usado, pois o backup manual não requer senha
+    // (aplicação local Electron sem autenticação)
     this.adminPassword = this.config.get<string>('BACKUP_ADMIN_PASSWORD') || 'changeme';
     this.allowDirectAccess = this.config.get<string>('BACKUP_ALLOW_DIRECT_ACCESS') === 'true';
 
@@ -31,12 +33,8 @@ export class BackupAccessService {
       );
     }
 
-    if (this.adminPassword === 'changeme') {
-      this.logger.warn(
-        '⚠️ ALERTA DE SEGURANÇA: BACKUP_ADMIN_PASSWORD usa valor padrão. Mude em produção!',
-        'BackupAccessService',
-      );
-    }
+    // Removido alerta sobre BACKUP_ADMIN_PASSWORD pois não é mais usado
+    // O backup manual não requer senha (aplicação local)
   }
 
   /**

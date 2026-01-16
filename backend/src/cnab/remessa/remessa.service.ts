@@ -110,7 +110,52 @@ export class RemessaService {
     // NOTA: Não validamos codigo_barras e linha_digitavel aqui, pois serão gerados automaticamente
     RemessaValidator.validarBoletos(boletos, codigoBancoFinal);
 
-    // Processar boletos (gerar nosso número, código de barras, etc.)
+    // Obter dados da empresa do banco de dados ANTES de processar os boletos
+    // IMPORTANTE: Dados da empresa DEVEM estar no banco (preenchidos pelo frontend)
+    // Não há fallback para .env - os dados são obrigatórios no banco
+    const dadosEmpresaDb = await this.empresaService.findOne();
+    
+    if (!dadosEmpresaDb) {
+      throw new BadRequestException(
+        'Dados da empresa não encontrados. Configure os dados da empresa no sistema antes de gerar remessas CNAB.'
+      );
+    }
+
+    // Validar que todos os campos obrigatórios estão preenchidos
+    if (!dadosEmpresaDb.tipo_inscricao || !dadosEmpresaDb.numero_inscricao || !dadosEmpresaDb.nome_empresa) {
+      throw new BadRequestException(
+        'Dados da empresa incompletos. Verifique se todos os campos obrigatórios estão preenchidos.'
+      );
+    }
+
+    // Converter dados do banco para formato esperado pelo gerador
+    // Dados do Sicoob: usar do banco se disponível, senão usar .env como fallback
+    const dadosEmpresa: DadosEmpresa = {
+      tipoInscricao: dadosEmpresaDb.tipo_inscricao as '1' | '2',
+      numeroInscricao: dadosEmpresaDb.numero_inscricao,
+      codigoTransmissao: dadosEmpresaDb.codigo_transmissao || '00000000000000000000',
+      nomeEmpresa: (dadosEmpresaDb.nome_empresa || 'EMPRESA LTDA').substring(0, 30),
+      agencia: dadosEmpresaDb.agencia || '00000',
+      digitoAgencia: dadosEmpresaDb.digito_agencia || '',
+      contaCorrente: dadosEmpresaDb.conta_corrente || '000000000',
+      digitoConta: dadosEmpresaDb.digito_conta || '',
+      carteira: (dadosEmpresaDb.carteira && dadosEmpresaDb.carteira.trim() !== '') 
+        ? dadosEmpresaDb.carteira 
+        : this.configService.get<string>('SICOOB_CARTEIRA', '1'),
+      // Dados do Sicoob: priorizar banco de dados, fallback para .env
+      // Se campo estiver null, undefined ou string vazia, usa fallback do .env
+      codigoCooperativa: (dadosEmpresaDb.codigo_cooperativa && dadosEmpresaDb.codigo_cooperativa.trim() !== '') 
+        ? dadosEmpresaDb.codigo_cooperativa 
+        : this.configService.get<string>('SICOOB_COOPERATIVA', '0001'),
+      codigoCliente: (dadosEmpresaDb.codigo_cliente && dadosEmpresaDb.codigo_cliente.trim() !== '') 
+        ? dadosEmpresaDb.codigo_cliente 
+        : this.configService.get<string>('SICOOB_CODIGO_CLIENTE', '0000000001'),
+      modalidade: (dadosEmpresaDb.modalidade && dadosEmpresaDb.modalidade.trim() !== '') 
+        ? dadosEmpresaDb.modalidade 
+        : this.configService.get<string>('SICOOB_MODALIDADE', '01'),
+    };
+
+    // Processar boletos (gerar nosso número, código de barras, etc.) usando dados da empresa
     const provider = this.bancoProviderFactory.getProvider();
     
     for (let i = 0; i < boletos.length; i++) {
@@ -119,7 +164,10 @@ export class RemessaService {
       
       // Gerar nosso número se não existir (só deve ser gerado quando CNAB for gerado)
       if (!boleto.nosso_numero) {
-        const nossoNumero = provider.gerarNossoNumero(boleto.id, boleto.contrato_id);
+        const nossoNumero = provider.gerarNossoNumero(boleto.id, boleto.contrato_id, {
+          codigoCooperativa: dadosEmpresa.codigoCooperativa || undefined,
+          codigoCliente: dadosEmpresa.codigoCliente || undefined,
+        });
         // Atualizar boleto no banco com nosso número
         const db = this.databaseService.getDb();
         db.prepare('UPDATE boletos SET nosso_numero = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
@@ -129,7 +177,13 @@ export class RemessaService {
       
       // Gerar código de barras e linha digitável se não existirem
       if (!boleto.codigo_barras || !boleto.linha_digitavel) {
-        const codigoBarras = provider.calcularCodigoBarras(boleto);
+        const dadosSicoob: { carteira?: string; codigoCooperativa?: string; modalidade?: string; codigoCliente?: string } = {};
+        if (dadosEmpresa.carteira) dadosSicoob.carteira = dadosEmpresa.carteira;
+        if (dadosEmpresa.codigoCooperativa) dadosSicoob.codigoCooperativa = dadosEmpresa.codigoCooperativa;
+        if (dadosEmpresa.modalidade) dadosSicoob.modalidade = dadosEmpresa.modalidade;
+        if (dadosEmpresa.codigoCliente) dadosSicoob.codigoCliente = dadosEmpresa.codigoCliente;
+        
+        const codigoBarras = provider.calcularCodigoBarras(boleto, dadosSicoob);
         const linhaDigitavel = provider.calcularLinhaDigitavel(codigoBarras);
         
         // Atualizar boleto no banco
@@ -147,88 +201,6 @@ export class RemessaService {
     // Isso garante que todos os campos necessários foram gerados corretamente
     RemessaValidator.validarCamposGerados(boletos);
     RemessaValidator.validarBancoUnico(boletos, codigoBancoFinal);
-
-    // Obter dados da empresa do banco de dados
-    let dadosEmpresaDb;
-    try {
-      dadosEmpresaDb = await this.empresaService.findOne();
-      // Validação adicional: garantir que os dados não são nulos
-      if (!dadosEmpresaDb) {
-        throw new Error('Dados da empresa retornaram nulo');
-      }
-    } catch (error) {
-      // Se não encontrar dados da empresa, usar valores padrão do .env como fallback
-      const tipoInscricao = this.configService.get<'1' | '2'>('EMPRESA_TIPO_INSCRICAO', '2');
-      const numeroInscricao = this.configService.get<string>('EMPRESA_NUMERO_INSCRICAO', '00000000000000');
-      const codigoTransmissao = this.configService.get<string>('EMPRESA_CODIGO_TRANSMISSAO', '00000000000000000000') || '00000000000000000000';
-      const nomeEmpresa = (this.configService.get<string>('EMPRESA_NOME', 'EMPRESA LTDA') || 'EMPRESA LTDA').substring(0, 30);
-      const agencia = this.configService.get<string>('SICOOB_AGENCIA', '00000') || '00000';
-      const digitoAgencia = this.configService.get<string>('SICOOB_DIGITO_AGENCIA', '') || '';
-      const contaCorrente = this.configService.get<string>('SICOOB_CONTA_CORRENTE', '000000000') || '000000000';
-      const digitoConta = this.configService.get<string>('SICOOB_DIGITO_CONTA', '') || '';
-      const carteira = this.configService.get<string>('SICOOB_CARTEIRA', '01') || '01';
-
-      // Validar CPF/CNPJ da empresa
-      if (tipoInscricao === '1') {
-        if (!validarCPF(numeroInscricao)) {
-          throw new BadRequestException(
-            'CPF da empresa inválido. Configure os dados da empresa no sistema ou verifique a configuração EMPRESA_NUMERO_INSCRICAO no .env',
-          );
-        }
-      } else if (tipoInscricao === '2') {
-        if (!validarCNPJ(numeroInscricao)) {
-          throw new BadRequestException(
-            'CNPJ da empresa inválido. Configure os dados da empresa no sistema ou verifique a configuração EMPRESA_NUMERO_INSCRICAO no .env',
-          );
-        }
-      }
-
-      // Validação de campos obrigatórios antes de usar fallback
-      // Isso garante que todos os campos mínimos estão preenchidos
-      if (!nomeEmpresa || nomeEmpresa.trim().length === 0) {
-        throw new BadRequestException(
-          'Nome da empresa não pode estar vazio. Configure EMPRESA_NOME no .env'
-        );
-      }
-
-      if (!numeroInscricao || numeroInscricao.trim().length === 0) {
-        throw new BadRequestException(
-          'Número de inscrição (CPF/CNPJ) não pode estar vazio. Configure EMPRESA_NUMERO_INSCRICAO no .env'
-        );
-      }
-
-      dadosEmpresaDb = {
-        tipo_inscricao: tipoInscricao,
-        numero_inscricao: numeroInscricao,
-        codigo_transmissao: codigoTransmissao,
-        nome_empresa: nomeEmpresa,
-        agencia: agencia,
-        digito_agencia: digitoAgencia,
-        conta_corrente: contaCorrente,
-        digito_conta: digitoConta,
-        carteira: carteira,
-      };
-    }
-
-    // Validar que todos os campos obrigatórios estão preenchidos
-    if (!dadosEmpresaDb.tipo_inscricao || !dadosEmpresaDb.numero_inscricao || !dadosEmpresaDb.nome_empresa) {
-      throw new BadRequestException(
-        'Dados da empresa incompletos. Verifique se todos os campos obrigatórios estão preenchidos.'
-      );
-    }
-
-    // Converter dados do banco para formato esperado pelo gerador
-    const dadosEmpresa: DadosEmpresa = {
-      tipoInscricao: dadosEmpresaDb.tipo_inscricao as '1' | '2',
-      numeroInscricao: dadosEmpresaDb.numero_inscricao,
-      codigoTransmissao: dadosEmpresaDb.codigo_transmissao || '00000000000000000000',
-      nomeEmpresa: (dadosEmpresaDb.nome_empresa || 'EMPRESA LTDA').substring(0, 30),
-      agencia: dadosEmpresaDb.agencia || '00000',
-      digitoAgencia: dadosEmpresaDb.digito_agencia || '',
-      contaCorrente: dadosEmpresaDb.conta_corrente || '000000000',
-      digitoConta: dadosEmpresaDb.digito_conta || '',
-      carteira: dadosEmpresaDb.carteira || '01',
-    };
 
     // Gerar número de remessa único
     const numeroRemessa = this.gerarNumeroRemessa();

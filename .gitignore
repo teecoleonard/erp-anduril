@@ -44,6 +44,7 @@ backups/
 # Electron
 out/
 release/
+*.rar
 
 # Frontend
 frontend/dist/

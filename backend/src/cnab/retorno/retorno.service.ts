@@ -88,7 +88,7 @@ export class RetornoService {
     const dataProcessamento = new Date().toISOString().split('T')[0];
 
     // Registrar retorno no banco
-    const retornoId = await this.registrarRetorno(
+    const { retornoId, remessaId } = await this.registrarRetorno(
       processador.codigoBanco,
       resultado.numeroRetorno,
       dataProcessamento,
@@ -97,6 +97,11 @@ export class RetornoService {
       resultado.boletosLiquidados, // quantidade_aceitos = boletos liquidados
       resultado.boletosRejeitados, // quantidade_rejeitados = boletos rejeitados
     );
+
+    // Atualizar status da remessa relacionada
+    if (remessaId) {
+      await this.atualizarStatusRemessa(remessaId, resultado.boletosRejeitados);
+    }
 
     return {
       retornoId,
@@ -133,10 +138,11 @@ export class RetornoService {
     quantidadeRegistros: number,
     quantidadeAceitos: number,
     quantidadeRejeitados: number,
-  ): Promise<number> {
+  ): Promise<{ retornoId: number; remessaId: number | null }> {
     const db = this.databaseService.getDb();
 
     // Buscar remessa relacionada (opcional)
+    // Tenta encontrar remessa pelo número de remessa/retorno no header do arquivo
     const remessa = db
       .prepare(
         "SELECT id FROM remessas_cnab WHERE numero_remessa LIKE ? ORDER BY id DESC LIMIT 1",
@@ -160,7 +166,31 @@ export class RetornoService {
         arquivoPath,
       );
 
-    return result.lastInsertRowid as number;
+    return {
+      retornoId: result.lastInsertRowid as number,
+      remessaId: remessa?.id ?? null,
+    };
+  }
+
+  /**
+   * Atualiza o status da remessa quando um retorno é processado
+   * - Se houver rejeições, marca como 'erro'
+   * - Se não houver rejeições, marca como 'processada'
+   */
+  private async atualizarStatusRemessa(
+    remessaId: number,
+    quantidadeRejeitados: number,
+  ): Promise<void> {
+    const db = this.databaseService.getDb();
+
+    // Determinar novo status baseado no resultado do retorno
+    const novoStatus = quantidadeRejeitados > 0 ? 'erro' : 'processada';
+
+    db.prepare(
+      `UPDATE remessas_cnab 
+       SET status = ?, updated_at = CURRENT_TIMESTAMP 
+       WHERE id = ?`,
+    ).run(novoStatus, remessaId);
   }
 }
 

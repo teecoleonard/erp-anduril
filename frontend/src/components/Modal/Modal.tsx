@@ -1,4 +1,4 @@
-import { ReactNode, useEffect } from 'react';
+import { ReactNode, useEffect, useRef } from 'react';
 import './Modal.css';
 
 interface ModalProps {
@@ -20,9 +20,18 @@ export const Modal = ({
   hasChanges = false,
   onRequestClose
 }: ModalProps) => {
+  const modalContentRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = 'hidden';
+      // Restaura foco para o conteúdo do modal após abertura
+      setTimeout(() => {
+        const firstInput = modalContentRef.current?.querySelector('input, textarea, select, button') as HTMLElement;
+        if (firstInput) {
+          firstInput.focus();
+        }
+      }, 0);
     } else {
       document.body.style.overflow = 'unset';
     }
@@ -36,6 +45,14 @@ export const Modal = ({
       // Se há mudanças não salvas, tenta usar o handler de confirmação
       if (onRequestClose) {
         onRequestClose();
+        // Restaura foco após o window.confirm (que pode ter sido chamado em onRequestClose)
+        // Usa setTimeout para garantir que o foco seja restaurado após o diálogo de confirmação
+        setTimeout(() => {
+          const firstInput = modalContentRef.current?.querySelector('input, textarea, select') as HTMLElement;
+          if (firstInput) {
+            firstInput.focus();
+          }
+        }, 100);
         return;
       }
       // Se hasChanges é true mas onRequestClose não foi fornecido,
@@ -46,7 +63,13 @@ export const Modal = ({
         'Você tem alterações não salvas. Deseja realmente fechar? O conteúdo será perdido.'
       );
       if (!confirmarFechar) {
-        // Usuário cancelou, não fecha o modal
+        // Usuário cancelou, não fecha o modal - restaura foco
+        setTimeout(() => {
+          const firstInput = modalContentRef.current?.querySelector('input, textarea, select') as HTMLElement;
+          if (firstInput) {
+            firstInput.focus();
+          }
+        }, 100);
         return;
       }
       // Usuário confirmou, fecha o modal
@@ -56,12 +79,20 @@ export const Modal = ({
     onClose();
   };
 
+  const handleOverlayClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    // Só fecha se o clique foi diretamente no overlay, não nos filhos
+    if (e.target === e.currentTarget) {
+      handleClose();
+    }
+  };
+
   if (!isOpen) return null;
 
   return (
-    <div className="modal-overlay" onClick={handleClose} >
+    <div className="modal-overlay" onClick={handleOverlayClick}>
       {/* Clique no overlay fecha o modal (com confirmação se houver mudanças não salvas) */}
       <div
+        ref={modalContentRef}
         className={`modal-content modal-${size}`}
         onClick={(e) => e.stopPropagation()}
       >

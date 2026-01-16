@@ -29,7 +29,12 @@ export const Empresa = () => {
   });
 
   const handleChange = (field: keyof UpdateDadosEmpresaDto, value: any) => {
-    setFormData((prev) => ({ ...prev, [field]: value }));
+    // Para campos do Sicoob, se estiver vazio, enviar como string vazia para limpar no banco e usar fallback
+    if (field === 'codigo_cooperativa' || field === 'codigo_cliente' || field === 'modalidade') {
+      setFormData((prev) => ({ ...prev, [field]: value || '' }));
+    } else {
+      setFormData((prev) => ({ ...prev, [field]: value }));
+    }
     setHasChanges(true);
   };
 
@@ -49,6 +54,8 @@ export const Empresa = () => {
       return;
     }
     
+    // Sempre permite salvar se os dados obrigatórios estão preenchidos
+    // Se não houver mudanças, o backend retorna o registro existente (comportamento correto)
     updateMutation.mutate(formData);
   };
 
@@ -71,6 +78,9 @@ export const Empresa = () => {
     conta_corrente: '',
     digito_conta: '',
     carteira: '01',
+    codigo_cooperativa: '',
+    codigo_cliente: '',
+    modalidade: '01',
   };
 
   const displayData = {
@@ -83,6 +93,9 @@ export const Empresa = () => {
     conta_corrente: formData.conta_corrente ?? currentData.conta_corrente,
     digito_conta: formData.digito_conta ?? currentData.digito_conta,
     carteira: formData.carteira ?? currentData.carteira,
+    codigo_cooperativa: formData.codigo_cooperativa ?? currentData.codigo_cooperativa,
+    codigo_cliente: formData.codigo_cliente ?? currentData.codigo_cliente,
+    modalidade: formData.modalidade ?? currentData.modalidade,
   };
 
   return (
@@ -120,10 +133,13 @@ export const Empresa = () => {
                 value={formatCPFCNPJ(displayData.numero_inscricao)}
                 onChange={(e) => {
                   const value = e.target.value.replace(/\D/g, '');
-                  handleChange('numero_inscricao', value);
+                  // Limitar a quantidade de dígitos conforme o tipo
+                  const maxDigits = displayData.tipo_inscricao === '1' ? 11 : 14;
+                  const limitedValue = value.substring(0, maxDigits);
+                  handleChange('numero_inscricao', limitedValue);
                 }}
                 placeholder={displayData.tipo_inscricao === '1' ? '000.000.000-00' : '00.000.000/0000-00'}
-                maxLength={displayData.tipo_inscricao === '1' ? 11 : 14}
+                maxLength={displayData.tipo_inscricao === '1' ? 14 : 18}
                 required
               />
             </div>
@@ -222,6 +238,67 @@ export const Empresa = () => {
           </div>
         </div>
 
+        <div className="form-section">
+          <h3>🔢 Configurações Sicoob</h3>
+          <p className="form-help-text">Campos necessários para geração de nosso número e código de barras. Se não preenchidos, serão usados os valores do arquivo .env como padrão.</p>
+          
+          <div className="form-row">
+            <div className="form-field">
+              <label>
+                <span>Código da Cooperativa</span>
+                <small>(4 dígitos)</small>
+              </label>
+              <input
+                type="text"
+                value={displayData.codigo_cooperativa || ''}
+                onChange={(e) => {
+                  const value = e.target.value.replace(/\D/g, '').substring(0, 4);
+                  handleChange('codigo_cooperativa', value);
+                }}
+                placeholder="3042"
+                maxLength={4}
+              />
+              <small>Padrão do .env: 3042</small>
+            </div>
+
+            <div className="form-field">
+              <label>
+                <span>Código do Cliente/Beneficiário</span>
+                <small>(10 dígitos)</small>
+              </label>
+              <input
+                type="text"
+                value={displayData.codigo_cliente || ''}
+                onChange={(e) => {
+                  const value = e.target.value.replace(/\D/g, '').substring(0, 10);
+                  handleChange('codigo_cliente', value);
+                }}
+                placeholder="0002317354"
+                maxLength={10}
+              />
+              <small>Padrão do .env: 0002317354</small>
+            </div>
+
+            <div className="form-field">
+              <label>
+                <span>Modalidade</span>
+                <small>(2 dígitos)</small>
+              </label>
+              <input
+                type="text"
+                value={displayData.modalidade || ''}
+                onChange={(e) => {
+                  const value = e.target.value.replace(/\D/g, '').substring(0, 2);
+                  handleChange('modalidade', value);
+                }}
+                placeholder="01"
+                maxLength={2}
+              />
+              <small>Padrão do .env: 01 (deixe vazio para usar o padrão)</small>
+            </div>
+          </div>
+        </div>
+
         <div className="form-actions">
           <button
             type="button"
@@ -234,7 +311,7 @@ export const Empresa = () => {
           <button
             type="submit"
             className="btn-primary"
-            disabled={!hasChanges || updateMutation.isPending}
+            disabled={updateMutation.isPending || !displayData.tipo_inscricao || !displayData.numero_inscricao || !displayData.nome_empresa}
           >
             {updateMutation.isPending ? 'Salvando...' : 'Salvar Dados'}
           </button>

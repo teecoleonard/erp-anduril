@@ -1,22 +1,23 @@
+/* Pagination fixo para aplicativo desktop - tamanhos em pixels */
 .pagination {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-top: 1.5rem;
-  padding: 1rem;
+  margin-top: 16px;
+  padding: 12px;
   background: white;
-  border-radius: 8px;
+  border-radius: 6px;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
 }
 
 .pagination-info {
   color: #7f8c8d;
-  font-size: 0.9rem;
+  font-size: 11px;
 }
 
 .pagination-controls {
   display: flex;
-  gap: 0.5rem;
+  gap: 6px;
   align-items: center;
 }
 
@@ -24,11 +25,13 @@
   background-color: #4A9A2A;
   color: white;
   border: none;
-  padding: 0.5rem 1rem;
-  border-radius: 4px;
+  padding: 6px 12px;
+  border-radius: 3px;
   cursor: pointer;
   font-weight: 500;
+  font-size: 11px;
   transition: background-color 0.2s;
+  min-height: 24px;
 }
 
 .pagination-btn:hover:not(:disabled) {
@@ -43,19 +46,24 @@
 
 .pagination-numbers {
   display: flex;
-  gap: 0.25rem;
+  gap: 4px;
 }
 
 .pagination-number {
   background-color: white;
   color: #2c3e50;
   border: 1px solid #dee2e6;
-  padding: 0.5rem 0.75rem;
-  border-radius: 4px;
+  padding: 6px 10px;
+  border-radius: 3px;
   cursor: pointer;
   font-weight: 500;
+  font-size: 11px;
   transition: all 0.2s;
-  min-width: 2.5rem;
+  min-width: 28px;
+  min-height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .pagination-number:hover {
@@ -70,19 +78,8 @@
 }
 
 .pagination-ellipsis {
-  padding: 0.5rem 0.25rem;
+  padding: 6px 4px;
   color: #95a5a6;
-}
-
-@media (max-width: 768px) {
-  .pagination {
-    flex-direction: column;
-    gap: 1rem;
-  }
-
-  .pagination-controls {
-    flex-wrap: wrap;
-    justify-content: center;
-  }
+  font-size: 11px;
 }
 

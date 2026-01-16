@@ -53,6 +53,7 @@ export const ClienteForm = ({ cliente, onSubmit, onCancel, isLoading, onHasChang
         regime_diferente_de_comunhao_parcial: cliente.regime_diferente_de_comunhao_parcial || '',
         escritura_de_pacto_antenupcial: cliente.escritura_de_pacto_antenupcial || '',
         dados_de_registro_do_pacto: cliente.dados_de_registro_do_pacto || '',
+        // Dados do companheiro
         uniao_estavel: cliente.uniao_estavel || '',
         dados_da_escritura_publica_de_uniao_estavel: cliente.dados_da_escritura_publica_de_uniao_estavel || '',
         cpf_do_conjuge_companheiro: cliente.cpf_do_conjuge_companheiro ? String(cliente.cpf_do_conjuge_companheiro) : '',

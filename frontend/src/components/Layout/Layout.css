@@ -1,34 +1,64 @@
+/* Layout fixo para aplicativo desktop - sem responsividade */
 .layout {
   display: flex;
+  flex-direction: column;
   min-height: 100vh;
   background-color: #f0f7ed;
 }
 
 .layout-nav {
-  width: 250px;
+  width: 100%;
   background-color: #3C7D22;
   color: white;
-  padding: 0;
-  box-shadow: 2px 0 5px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.15);
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  font-family: 'Roboto', sans-serif;
+}
+
+.layout-nav-container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  max-width: 100%;
+  height: 48px;
 }
 
 .layout-nav-header {
-  padding: 1.5rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
-  background-color: #2F5F1A;
+  padding: 0;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.layout-logo {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  flex-shrink: 0;
 }
 
 .layout-nav-header h1 {
   margin: 0;
-  font-size: 1.5rem;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 300;
+  font-family: 'Montserrat', sans-serif;
   color: white;
+  white-space: nowrap;
 }
 
 .layout-nav-menu {
+  display: flex;
   list-style: none;
   padding: 0;
   margin: 0;
+  gap: 4px;
+  flex: 1;
+  justify-content: center;
+  align-items: center;
 }
 
 .layout-nav-menu li {
@@ -37,11 +67,14 @@
 
 .layout-nav-menu a {
   display: block;
-  padding: 1rem 1.5rem;
+  padding: 8px 12px;
   color: rgba(255, 255, 255, 0.9);
   text-decoration: none;
   transition: all 0.2s;
-  border-left: 3px solid transparent;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 400;
 }
 
 .layout-nav-menu a:hover {
@@ -52,110 +85,44 @@
 .layout-nav-menu a.active {
   background-color: #4A9A2A;
   color: white;
-  border-left-color: #5CB83A;
+  border-bottom-color: #5CB83A;
   font-weight: 500;
-}
-
-.layout-nav-footer {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  width: 250px;
-  padding: 1rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.15);
-  background-color: rgba(0, 0, 0, 0.1);
-}
-
-.backup-button {
-  width: 100%;
-  padding: 0.75rem 1rem;
-  background-color: #5CB83A;
-  color: white;
-  border: none;
-  border-radius: 4px;
-  font-size: 0.9rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.backup-button:hover:not(:disabled) {
-  background-color: #6FCC4A;
-  transform: translateY(-1px);
-  box-shadow: 0 2px 8px rgba(95, 184, 58, 0.3);
-}
-
-.backup-button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.layout-nav {
-  position: relative;
-  padding-bottom: 160px;
 }
 
 .layout-nav-admin {
-  position: absolute;
-  bottom: 130px;
-  left: 0;
-  right: 0;
-  width: 250px;
-  padding: 0.5rem 1rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  flex-shrink: 0;
+  padding: 0;
 }
 
 .admin-link {
   display: block;
-  padding: 0.75rem 1rem;
-  background-color: rgba(255, 255, 255, 0.1);
-  color: rgba(255, 255, 255, 0.9);
+  padding: 6px 10px;
+  background-color: #e74c3c;
+  color: white;
   text-decoration: none;
-  border-radius: 4px;
-  font-size: 0.85rem;
-  font-weight: 500;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 600;
   transition: all 0.2s;
-  text-align: center;
+  white-space: nowrap;
+  font-family: 'Roboto', sans-serif;
 }
 
 .admin-link:hover {
-  background-color: rgba(255, 255, 255, 0.2);
+  background-color: #c0392b;
   color: white;
 }
 
 .admin-link.active {
-  background-color: #e74c3c;
+  background-color: #c0392b;
   color: white;
   font-weight: 600;
 }
 
 .layout-main {
   flex: 1;
-  padding: 2rem;
+  padding: 20px;
   overflow-y: auto;
-}
-
-@media (max-width: 768px) {
-  .layout {
-    flex-direction: column;
-  }
-
-  .layout-nav {
-    width: 100%;
-  }
-
-  .layout-nav-menu {
-    display: flex;
-    overflow-x: auto;
-  }
-
-  .layout-nav-menu li {
-    flex-shrink: 0;
-  }
-
-  .layout-nav-menu a {
-    white-space: nowrap;
-  }
+  width: 100%;
 }
 

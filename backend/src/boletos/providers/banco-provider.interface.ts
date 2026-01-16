@@ -19,16 +19,18 @@ export interface BancoProvider {
    * Gera nosso número único seguindo o padrão do banco
    * @param boletoId ID do boleto no sistema
    * @param contratoId ID do contrato associado
+   * @param dadosEmpresa Dados opcionais da empresa (cooperativa, código do cliente, etc.)
    * @returns Nosso número formatado conforme padrão do banco
    */
-  gerarNossoNumero(boletoId: number, contratoId: number): string;
+  gerarNossoNumero(boletoId: number, contratoId: number, dadosEmpresa?: { codigoCooperativa?: string; codigoCliente?: string }): string;
 
   /**
    * Calcula código de barras seguindo o padrão do banco
    * @param boleto Dados do boleto
+   * @param dadosEmpresa Dados opcionais da empresa (carteira, cooperativa, modalidade, código do cliente, etc.)
    * @returns Código de barras de 44 dígitos
    */
-  calcularCodigoBarras(boleto: Boleto): string;
+  calcularCodigoBarras(boleto: Boleto, dadosEmpresa?: { carteira?: string; codigoCooperativa?: string; modalidade?: string; codigoCliente?: string }): string;
 
   /**
    * Calcula linha digitável a partir do código de barras

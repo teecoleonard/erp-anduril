@@ -45,6 +45,11 @@ export const Boletos = () => {
   const [periodoFim, setPeriodoFim] = useState<string>('');
   const [boletosContrato, setBoletosContrato] = useState<Boleto[]>([]);
   const [isLoadingBoletosContrato, setIsLoadingBoletosContrato] = useState(false);
+  // Estados para filtro de período em múltiplos contratos
+  const [periodoInicioMultiplos, setPeriodoInicioMultiplos] = useState<string>('');
+  const [periodoFimMultiplos, setPeriodoFimMultiplos] = useState<string>('');
+  const [boletosMultiplosContratos, setBoletosMultiplosContratos] = useState<Boleto[]>([]);
+  const [isLoadingBoletosMultiplos, setIsLoadingBoletosMultiplos] = useState(false);
   const [isLiquidando, setIsLiquidando] = useState(false);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   
@@ -105,6 +110,9 @@ export const Boletos = () => {
         if (modoSelecaoContrato === 'unico') {
           if (contratoSelecionado) {
             filtros.contrato_id = contratoSelecionado;
+            // Adicionar filtros de período se estiverem preenchidos
+            if (periodoInicio) filtros.data_vencimento_inicio = periodoInicio;
+            if (periodoFim) filtros.data_vencimento_fim = periodoFim;
           } else {
             error('Validação', 'Selecione um contrato');
             setIsGerando(false);
@@ -113,6 +121,9 @@ export const Boletos = () => {
         } else {
           if (contratosSelecionados.length > 0) {
             filtros.contrato_ids = contratosSelecionados;
+            // Adicionar filtros de período se estiverem preenchidos
+            if (periodoInicioMultiplos) filtros.data_vencimento_inicio = periodoInicioMultiplos;
+            if (periodoFimMultiplos) filtros.data_vencimento_fim = periodoFimMultiplos;
           } else {
             error('Validação', 'Selecione pelo menos um contrato');
             setIsGerando(false);
@@ -269,14 +280,45 @@ export const Boletos = () => {
           contratosPreview = contratos.filter(c => contratosSelecionados.includes(c.id));
         }
         
-        const totalBoletos = contratosPreview.reduce((acc, c) => acc + (c.quantidade_parcelas || 0), 0);
-        const valorTotal = contratosPreview.reduce((acc, c) => acc + calcularValorTotalContrato(c), 0);
+        // Se há período selecionado, calcular apenas os boletos dentro do período
+        // Usar o período correto dependendo do modo de seleção
+        const periodoInicioAtual = modoSelecaoContrato === 'unico' ? periodoInicio : periodoInicioMultiplos;
+        const periodoFimAtual = modoSelecaoContrato === 'unico' ? periodoFim : periodoFimMultiplos;
         
-        setPreviewData({
-          contratos: contratosPreview,
-          totalBoletos,
-          valorTotal,
-        });
+        if (periodoInicioAtual || periodoFimAtual) {
+          const contratosComBoletos = contratosPreview
+            .map(contrato => {
+              const { quantidade, valorTotal: valor } = calcularBoletosParaContrato(contrato, {
+                data_vencimento_inicio: periodoInicioAtual || undefined,
+                data_vencimento_fim: periodoFimAtual || undefined,
+              });
+              return {
+                ...contrato,
+                quantidade_boletos_preview: quantidade,
+                valor_total_preview: valor,
+              };
+            })
+            .filter(c => c.quantidade_boletos_preview > 0); // Apenas contratos que terão boletos gerados no período
+          
+          const totalBoletos = contratosComBoletos.reduce((acc, c) => acc + (c.quantidade_boletos_preview || 0), 0);
+          const valorTotal = contratosComBoletos.reduce((acc, c) => acc + (c.valor_total_preview || 0), 0);
+          
+          setPreviewData({
+            contratos: contratosComBoletos,
+            totalBoletos,
+            valorTotal,
+          });
+        } else {
+          // Sem período, mostrar todas as parcelas
+          const totalBoletos = contratosPreview.reduce((acc, c) => acc + (c.quantidade_parcelas || 0), 0);
+          const valorTotal = contratosPreview.reduce((acc, c) => acc + calcularValorTotalContrato(c), 0);
+          
+          setPreviewData({
+            contratos: contratosPreview,
+            totalBoletos,
+            valorTotal,
+          });
+        }
       } else if (modoGeracao === 'mes-ano' && mes && ano) {
         // Filtrar contratos ativos
         const contratosAtivos = contratos.filter(c => c.status === 'ativo');
@@ -334,7 +376,7 @@ export const Boletos = () => {
     };
     
     calcularPreview();
-  }, [modoGeracao, modoSelecaoContrato, contratoSelecionado, contratosSelecionados, contratos, mes, ano, dataInicio, dataFim]);
+  }, [modoGeracao, modoSelecaoContrato, contratoSelecionado, contratosSelecionados, contratos, mes, ano, dataInicio, dataFim, periodoInicio, periodoFim, periodoInicioMultiplos, periodoFimMultiplos]);
 
   // Sincronizar hasChangesGerar com os estados relevantes (evita stale closure)
   // Calcula automaticamente se há mudanças baseado em todos os estados do formulário
@@ -368,47 +410,180 @@ export const Boletos = () => {
     setPeriodoInicio('');
     setPeriodoFim('');
     setBoletosContrato([]);
+    setPeriodoInicioMultiplos('');
+    setPeriodoFimMultiplos('');
+    setBoletosMultiplosContratos([]);
   };
 
   const carregarBoletosContrato = useCallback(async (contratoId: number, dataInicio?: string, dataFim?: string) => {
     try {
       setIsLoadingBoletosContrato(true);
-      const boletos = await boletosService.findByContrato(contratoId);
       
-      // Filtrar apenas boletos pendentes (aberto ou vencido)
-      let boletosFiltrados = boletos.filter(
-        (b) => b.status === 'aberto' || b.status === 'vencido'
-      );
-      
-      // Filtrar por período se fornecido
-      if (dataInicio) {
-        boletosFiltrados = boletosFiltrados.filter(
-          (b) => b.data_vencimento >= dataInicio
-        );
+      // Buscar o contrato
+      const contrato = contratos.find(c => c.id === contratoId);
+      if (!contrato) {
+        setBoletosContrato([]);
+        return;
       }
-      if (dataFim) {
-        boletosFiltrados = boletosFiltrados.filter(
-          (b) => b.data_vencimento <= dataFim
-        );
+      
+      // Buscar boletos já existentes
+      const boletosExistentes = await boletosService.findByContrato(contratoId);
+      
+      // Calcular quais boletos serão gerados dentro do período
+      const boletosParaGerar: Boleto[] = [];
+      const quantidadeParcelas = contrato.quantidade_parcelas || 0;
+      
+      for (let parcela = 1; parcela <= quantidadeParcelas; parcela++) {
+        const dataVencimento = calcularDataVencimento(contrato.data_minuta, parcela);
+        const ano = dataVencimento.getFullYear();
+        const mes = String(dataVencimento.getMonth() + 1).padStart(2, '0');
+        const dia = String(dataVencimento.getDate()).padStart(2, '0');
+        const dataVencimentoStr = `${ano}-${mes}-${dia}`;
+        
+        // Verificar se está dentro do período
+        const dentroPeriodo = 
+          (!dataInicio || dataVencimentoStr >= dataInicio) &&
+          (!dataFim || dataVencimentoStr <= dataFim);
+        
+        if (dentroPeriodo) {
+          // Verificar se o boleto já existe
+          const boletoExistente = boletosExistentes.find(b => b.parcela === parcela);
+          
+          if (boletoExistente) {
+            // Se existe e está pendente, incluir
+            if (boletoExistente.status === 'aberto' || boletoExistente.status === 'vencido') {
+              boletosParaGerar.push(boletoExistente);
+            }
+          } else {
+            // Se não existe, criar um boleto virtual para exibição
+            const valorParcelaAtual = parcela === 1 
+              ? (contrato.primeira_parcela ?? contrato.valor_parcela ?? 0)
+              : (contrato.valor_parcela || 0);
+            
+            boletosParaGerar.push({
+              id: 0, // ID temporário (boleto ainda não foi gerado)
+              contrato_id: contratoId,
+              cliente_id: contrato.cliente_id,
+              numero_boleto: `PENDENTE-${contrato.numero_contrato}-${parcela}`,
+              parcela,
+              valor_parcela: valorParcelaAtual,
+              data_vencimento: dataVencimentoStr,
+              status: 'aberto' as const,
+              created_at: '',
+              updated_at: '',
+            } as Boleto);
+          }
+        }
       }
       
       // Ordenar por parcela
-      boletosFiltrados.sort((a, b) => a.parcela - b.parcela);
+      boletosParaGerar.sort((a, b) => a.parcela - b.parcela);
       
-      setBoletosContrato(boletosFiltrados);
+      setBoletosContrato(boletosParaGerar);
     } catch (errorObj) {
+      console.error('Erro ao carregar boletos do contrato:', errorObj);
       setBoletosContrato([]);
     } finally {
       setIsLoadingBoletosContrato(false);
     }
-  }, []);
+  }, [contratos]);
 
-  // useEffect para recarregar boletos quando período ou contrato mudar
+  // Função para carregar boletos de múltiplos contratos dentro de um período
+  const carregarBoletosMultiplosContratos = useCallback(async (contratoIds: number[], dataInicio?: string, dataFim?: string) => {
+    try {
+      setIsLoadingBoletosMultiplos(true);
+      
+      const boletosParaGerar: Boleto[] = [];
+      
+      // Processar cada contrato selecionado
+      for (const contratoId of contratoIds) {
+        const contrato = contratos.find(c => c.id === contratoId);
+        if (!contrato) continue;
+        
+        // Buscar boletos já existentes para este contrato
+        const boletosExistentes = await boletosService.findByContrato(contratoId);
+        const quantidadeParcelas = contrato.quantidade_parcelas || 0;
+        
+        for (let parcela = 1; parcela <= quantidadeParcelas; parcela++) {
+          const dataVencimento = calcularDataVencimento(contrato.data_minuta, parcela);
+          const ano = dataVencimento.getFullYear();
+          const mes = String(dataVencimento.getMonth() + 1).padStart(2, '0');
+          const dia = String(dataVencimento.getDate()).padStart(2, '0');
+          const dataVencimentoStr = `${ano}-${mes}-${dia}`;
+          
+          // Verificar se está dentro do período
+          const dentroPeriodo = 
+            (!dataInicio || dataVencimentoStr >= dataInicio) &&
+            (!dataFim || dataVencimentoStr <= dataFim);
+          
+          if (dentroPeriodo) {
+            // Verificar se o boleto já existe
+            const boletoExistente = boletosExistentes.find(b => b.parcela === parcela);
+            
+            if (boletoExistente) {
+              // Se existe e está pendente, incluir
+              if (boletoExistente.status === 'aberto' || boletoExistente.status === 'vencido') {
+                boletosParaGerar.push(boletoExistente);
+              }
+            } else {
+              // Se não existe, criar um boleto virtual para exibição
+              const valorParcelaAtual = parcela === 1 
+                ? (contrato.primeira_parcela ?? contrato.valor_parcela ?? 0)
+                : (contrato.valor_parcela || 0);
+              
+              boletosParaGerar.push({
+                id: 0, // ID temporário (boleto ainda não foi gerado)
+                contrato_id: contratoId,
+                cliente_id: contrato.cliente_id,
+                numero_boleto: `PENDENTE-${contrato.numero_contrato}-${parcela}`,
+                parcela,
+                valor_parcela: valorParcelaAtual,
+                data_vencimento: dataVencimentoStr,
+                status: 'aberto' as const,
+                created_at: '',
+                updated_at: '',
+              } as Boleto);
+            }
+          }
+        }
+      }
+      
+      // Ordenar por contrato e depois por parcela
+      boletosParaGerar.sort((a, b) => {
+        if (a.contrato_id !== b.contrato_id) {
+          return a.contrato_id - b.contrato_id;
+        }
+        return a.parcela - b.parcela;
+      });
+      
+      setBoletosMultiplosContratos(boletosParaGerar);
+    } catch (errorObj) {
+      console.error('Erro ao carregar boletos dos contratos:', errorObj);
+      setBoletosMultiplosContratos([]);
+    } finally {
+      setIsLoadingBoletosMultiplos(false);
+    }
+  }, [contratos]);
+
+  // useEffect para recarregar boletos quando período ou contrato mudar (contrato único)
   useEffect(() => {
     if (contratoSelecionado) {
       carregarBoletosContrato(contratoSelecionado, periodoInicio || undefined, periodoFim || undefined);
     }
   }, [contratoSelecionado, periodoInicio, periodoFim, carregarBoletosContrato]);
+
+  // useEffect para recarregar boletos quando período ou contratos múltiplos mudarem
+  useEffect(() => {
+    if (contratosSelecionados.length > 0) {
+      carregarBoletosMultiplosContratos(
+        contratosSelecionados,
+        periodoInicioMultiplos || undefined,
+        periodoFimMultiplos || undefined
+      );
+    } else {
+      setBoletosMultiplosContratos([]);
+    }
+  }, [contratosSelecionados, periodoInicioMultiplos, periodoFimMultiplos, carregarBoletosMultiplosContratos]);
 
   const handleOpenLiquidarModal = (boleto: Boleto) => {
     if (boleto.status === 'liquidado' || boleto.status === 'baixado') {
@@ -738,7 +913,12 @@ export const Boletos = () => {
                             const contratoId = e.target.value ? parseInt(e.target.value) : null;
                             setContratoSelecionado(contratoId);
                             if (contratoId) {
-                              carregarBoletosContrato(contratoId);
+                              // Passar os parâmetros de período se existirem
+                              carregarBoletosContrato(
+                                contratoId, 
+                                periodoInicio || undefined, 
+                                periodoFim || undefined
+                              );
                             } else {
                               setBoletosContrato([]);
                             }
@@ -852,19 +1032,109 @@ export const Boletos = () => {
                       </label>
                     </div>
                     {modoSelecaoContrato === 'multiplos' && (
-                      <div className="contratos-checklist">
-                        {contratos
-                          .filter((c) => c.status === 'ativo')
-                          .map((contrato) => (
-                            <label key={contrato.id} className="checkbox-label">
-                              <input
-                                type="checkbox"
-                                checked={contratosSelecionados.includes(contrato.id)}
-                                onChange={() => handleToggleContrato(contrato.id)}
-                              />
-                              <span>{contrato.numero_contrato} - {contrato.cliente_nome}</span>
-                            </label>
-                          ))}
+                      <div className="contratos-multiplos-container">
+                        <div className="contratos-checklist">
+                          {contratos
+                            .filter((c) => c.status === 'ativo')
+                            .map((contrato) => (
+                              <label key={contrato.id} className="checkbox-label">
+                                <input
+                                  type="checkbox"
+                                  checked={contratosSelecionados.includes(contrato.id)}
+                                  onChange={() => handleToggleContrato(contrato.id)}
+                                />
+                                <span>{contrato.numero_contrato} - {contrato.cliente_nome}</span>
+                              </label>
+                            ))}
+                        </div>
+                        
+                        {contratosSelecionados.length > 0 && (
+                          <div className="periodo-filtro-container">
+                            <h4>📅 Filtrar por Período</h4>
+                            <div className="periodo-filtro-fields">
+                              <div className="form-field">
+                                <label>Data Inicial:</label>
+                                <input
+                                  type="date"
+                                  value={periodoInicioMultiplos}
+                                  onChange={(e) => {
+                                    setPeriodoInicioMultiplos(e.target.value);
+                                  }}
+                                />
+                              </div>
+                              <div className="form-field">
+                                <label>Data Final:</label>
+                                <input
+                                  type="date"
+                                  value={periodoFimMultiplos}
+                                  onChange={(e) => {
+                                    setPeriodoFimMultiplos(e.target.value);
+                                  }}
+                                />
+                              </div>
+                              <button
+                                type="button"
+                                className="btn-secondary btn-sm"
+                                onClick={() => {
+                                  setPeriodoInicioMultiplos('');
+                                  setPeriodoFimMultiplos('');
+                                  if (contratosSelecionados.length > 0) {
+                                    carregarBoletosMultiplosContratos(contratosSelecionados);
+                                  }
+                                }}
+                              >
+                                Limpar Período
+                              </button>
+                            </div>
+                            
+                            {isLoadingBoletosMultiplos ? (
+                              <div className="loading-state">Carregando boletos...</div>
+                            ) : boletosMultiplosContratos.length > 0 ? (
+                              <div className="boletos-pendentes-container">
+                                <h4>📋 Boletos a Gerar ({boletosMultiplosContratos.length})</h4>
+                                <div className="boletos-pendentes-list">
+                                  <table className="boletos-pendentes-table">
+                                    <thead>
+                                      <tr>
+                                        <th>Contrato</th>
+                                        <th>Cliente</th>
+                                        <th>Parcela</th>
+                                        <th>Vencimento</th>
+                                        <th>Valor</th>
+                                        <th>Status</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {boletosMultiplosContratos.map((boleto) => {
+                                        const contrato = contratos.find(c => c.id === boleto.contrato_id);
+                                        return (
+                                          <tr key={`${boleto.contrato_id}-${boleto.parcela}`}>
+                                            <td>{contrato?.numero_contrato || boleto.contrato_id}</td>
+                                            <td>{contrato?.cliente_nome || 'N/A'}</td>
+                                            <td>{boleto.parcela}</td>
+                                            <td>{formatDate(boleto.data_vencimento)}</td>
+                                            <td>{formatCurrency(boleto.valor_parcela)}</td>
+                                            <td>
+                                              <span className={`status-badge status-${boleto.status}`}>
+                                                {boleto.status}
+                                              </span>
+                                            </td>
+                                          </tr>
+                                        );
+                                      })}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="empty-state">
+                                {periodoInicioMultiplos || periodoFimMultiplos
+                                  ? 'Nenhum boleto encontrado para os contratos selecionados no período.'
+                                  : 'Selecione um período para visualizar os boletos que serão gerados.'}
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -980,6 +1250,7 @@ export const Boletos = () => {
                                 <>
                                   <th>Parcelas</th>
                                   <th>Valor/Parcela</th>
+                                  <th>Próximo Vencimento</th>
                                   <th>Total</th>
                                 </>
                               ) : (
@@ -1002,13 +1273,57 @@ export const Boletos = () => {
                                   ? `${formatCurrency(primeiraParcela)} / ${formatCurrency(valorParcela)}`
                                   : formatCurrency(valorParcela);
                                 
+                                // Usar o período correto dependendo do modo de seleção
+                                const periodoInicioAtual = modoSelecaoContrato === 'unico' ? periodoInicio : periodoInicioMultiplos;
+                                const periodoFimAtual = modoSelecaoContrato === 'unico' ? periodoFim : periodoFimMultiplos;
+                                
+                                // Se há período selecionado, usar os valores calculados do preview
+                                const quantidadeParcelas = (periodoInicioAtual || periodoFimAtual) && contrato.quantidade_boletos_preview !== undefined
+                                  ? contrato.quantidade_boletos_preview
+                                  : (contrato.quantidade_parcelas || 0);
+                                const valorTotal = (periodoInicioAtual || periodoFimAtual) && contrato.valor_total_preview !== undefined
+                                  ? contrato.valor_total_preview
+                                  : calcularValorTotalContrato(contrato);
+                                
+                                // Calcular próximo vencimento (primeira parcela dentro do período, se houver)
+                                let proximoVencimentoFormatado = '-';
+                                if (contrato.data_minuta) {
+                                  if (periodoInicioAtual || periodoFimAtual) {
+                                    // Encontrar a primeira parcela dentro do período
+                                    for (let parcela = 1; parcela <= (contrato.quantidade_parcelas || 0); parcela++) {
+                                      const dataVenc = calcularDataVencimento(contrato.data_minuta, parcela);
+                                      const ano = dataVenc.getFullYear();
+                                      const mes = String(dataVenc.getMonth() + 1).padStart(2, '0');
+                                      const dia = String(dataVenc.getDate()).padStart(2, '0');
+                                      const dataVencStr = `${ano}-${mes}-${dia}`;
+                                      
+                                      const dentroPeriodo = 
+                                        (!periodoInicioAtual || dataVencStr >= periodoInicioAtual) &&
+                                        (!periodoFimAtual || dataVencStr <= periodoFimAtual);
+                                      
+                                      if (dentroPeriodo) {
+                                        proximoVencimentoFormatado = formatDate(dataVencStr);
+                                        break;
+                                      }
+                                    }
+                                  } else {
+                                    // Sem período, mostrar primeira parcela
+                                    const proximoVencimento = calcularDataVencimento(contrato.data_minuta, 1);
+                                    const ano = proximoVencimento.getFullYear();
+                                    const mes = String(proximoVencimento.getMonth() + 1).padStart(2, '0');
+                                    const dia = String(proximoVencimento.getDate()).padStart(2, '0');
+                                    proximoVencimentoFormatado = formatDate(`${ano}-${mes}-${dia}`);
+                                  }
+                                }
+                                
                                 return (
                                   <tr key={contrato.id}>
                                     <td>{contrato.numero_contrato}</td>
                                     <td>{contrato.cliente_nome || 'N/A'}</td>
-                                    <td>{contrato.quantidade_parcelas || 0}</td>
+                                    <td>{quantidadeParcelas}</td>
                                     <td>{valorPorParcelaTexto}</td>
-                                    <td>{formatCurrency(calcularValorTotalContrato(contrato))}</td>
+                                    <td>{proximoVencimentoFormatado}</td>
+                                    <td>{formatCurrency(valorTotal)}</td>
                                   </tr>
                                 );
                               } else {

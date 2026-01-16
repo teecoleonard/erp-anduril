@@ -33,7 +33,7 @@ export interface SegmentoR {
   dataDesconto2: string; // Formato DDMMAAAA
 
   // Posições 27-41: Valor/Percentual do Desconto 2
-  valorDesconto2: string; // 13 bytes com 2 decimais (conforme layout Sicoob)
+  valorDesconto2: string; // 15 bytes conforme validador Sicoob (especificação indica 13 bytes de dados, mas validador exige 15 bytes nas posições)
 
   // Posições 42-42: Código do Desconto 3
   codigoDesconto3: string; // '0' = Não Conceder, '1' = Valor Fixo, '2' = Percentual
@@ -42,7 +42,7 @@ export interface SegmentoR {
   dataDesconto3: string; // Formato DDMMAAAA - "00000000"
 
   // Posições 51-65: Valor/Percentual do Desconto 3
-  valorDesconto3: string; // 13 bytes com 2 decimais (conforme layout Sicoob)
+  valorDesconto3: string; // 15 bytes conforme validador Sicoob (especificação indica 13 bytes de dados, mas validador exige 15 bytes nas posições)
 
   // Posições 66-66: Código da Multa
   codigoMulta: string; // '0' = Isento, '1' = Valor Fixo, '2' = Percentual
@@ -51,7 +51,7 @@ export interface SegmentoR {
   dataMulta: string; // Formato DDMMAAAA - preencher com Data de Vencimento do Título
 
   // Posições 75-89: Valor/Percentual da Multa
-  valorMulta: string; // 13 bytes com 2 decimais (conforme layout Sicoob)
+  valorMulta: string; // 15 bytes conforme validador Sicoob (posições 75-89, especificação indica 13 bytes de dados, mas validador exige 15 bytes)
 
   // Posições 90-99: Informação ao Pagador
   informacaoPagador: string; // 10 bytes - Preencher com espaços em branco

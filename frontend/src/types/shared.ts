@@ -113,6 +113,9 @@ export interface Empresa {
   conta_corrente?: string;
   digito_conta?: string;
   carteira?: string;
+  codigo_cooperativa?: string; // Código da cooperativa (4 dígitos) para Sicoob
+  codigo_cliente?: string; // Código do cliente/beneficiário (10 dígitos) para Sicoob
+  modalidade?: string; // Modalidade (2 dígitos) para Sicoob
   created_at?: string;
   updated_at?: string;
 }
@@ -200,4 +203,7 @@ export interface UpdateEmpresaDto {
   conta_corrente?: string;
   digito_conta?: string;
   carteira?: string;
+  codigo_cooperativa?: string; // Código da cooperativa (4 dígitos) para Sicoob
+  codigo_cliente?: string; // Código do cliente/beneficiário (10 dígitos) para Sicoob
+  modalidade?: string; // Modalidade (2 dígitos) para Sicoob
 }

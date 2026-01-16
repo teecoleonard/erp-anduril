@@ -16,15 +16,17 @@ O sistema implementa exportação automática de arquivos Excel que são salvos 
   2. Selecione a pasta onde os arquivos Excel devem ser salvos
   3. Os arquivos serão salvos automaticamente após a configuração
 
-### 2. Arquivos Gerados
+### 2. Arquivo Gerado
 
-Os seguintes arquivos são gerados automaticamente na pasta configurada:
+Um único arquivo Excel é gerado automaticamente na pasta configurada:
 
-- `clientes_YYYY-MM-DD.xlsx` - Lista completa de clientes
-- `terrenos_YYYY-MM-DD.xlsx` - Lista completa de terrenos
-- `contratos_YYYY-MM-DD.xlsx` - Lista completa de contratos
-- `boletos_YYYY-MM-DD.xlsx` - Lista completa de boletos
-- `relatorio_completo_YYYY-MM-DD.xlsx` - Relatório completo com todas as abas
+- `relatorio_YYYY-MM-DD.xlsx` - Relatório completo com todas as abas:
+  - **Clientes**: Lista completa de clientes cadastrados
+  - **Terrenos**: Lista completa de terrenos disponíveis
+  - **Contratos**: Lista completa de contratos
+  - **Boletos**: Lista completa de boletos
+  - **Remessas CNAB**: Histórico de remessas CNAB geradas
+  - **Retornos CNAB**: Histórico de retornos CNAB processados
 
 **Nota**: A data no nome do arquivo é atualizada diariamente (formato: YYYY-MM-DD)
 
@@ -55,8 +57,8 @@ Os arquivos são atualizados automaticamente quando:
 
 #### ExportacaoService (`backend/src/exportacao/exportacao.service.ts`)
 - Métodos de exportação automática:
-  - `exportarTodosAutomaticamente()`: Exporta todos os arquivos
-  - `exportarClientesAutomatico()`, `exportarTerrenosAutomatico()`, etc.
+  - `exportarTodosAutomaticamente()`: Exporta um único arquivo Excel com todas as abas
+  - `exportarRelatorioCompleto()`: Gera relatório completo com todas as tabelas
   - `salvarArquivoExcel()`: Salva arquivo na pasta configurada
   - `precisaAtualizar()`: Verifica se precisa atualizar
   - `forcarAtualizacao()`: Força atualização imediata
@@ -108,7 +110,7 @@ sequenceDiagram
     Backend->>Config: setExportacaoPasta(pasta)
     Config->>Config: Salva em config.json
     Backend->>Export: forcarAtualizacao()
-    Export->>Export: Gera arquivos Excel
+    Export->>Export: Gera arquivo Excel único com todas as abas
     Export->>Export: Salva na pasta configurada
     
     Note over User,DB: Operação normal no sistema
@@ -118,7 +120,7 @@ sequenceDiagram
     DB-->>Backend: Confirmação
     Backend->>Interceptor: Intercepta resposta
     Interceptor->>Export: exportarTodosAutomaticamente()
-    Export->>Export: Atualiza arquivos Excel
+    Export->>Export: Atualiza arquivo Excel único
 ```
 
 ---
@@ -177,8 +179,9 @@ sequenceDiagram
 ## 📊 Benefícios
 
 - ✅ **Automático**: Não precisa exportar manualmente
-- ✅ **Atualizado**: Arquivos sempre refletem o estado atual do banco
-- ✅ **Centralizado**: Todos os arquivos em uma pasta configurável
+- ✅ **Atualizado**: Arquivo sempre reflete o estado atual do banco
+- ✅ **Centralizado**: Um único arquivo Excel com todas as informações
+- ✅ **Completo**: Inclui todas as tabelas (Clientes, Terrenos, Contratos, Boletos, Remessas CNAB, Retornos CNAB)
 - ✅ **Eficiente**: Atualiza apenas quando necessário
 - ✅ **Não bloqueante**: Não afeta performance das requisições
 
@@ -189,12 +192,15 @@ sequenceDiagram
 ### Removido
 - Botões "Exportar Excel" das páginas (Boletos, Terrenos, Clientes, Contratos)
 - Função `handleExportCompleto` do Dashboard
+- Exportação de arquivos separados (agora é um único arquivo)
 
 ### Adicionado
 - Sistema de exportação automática
 - Configuração de pasta via Dashboard
 - Interceptor para monitorar mudanças
 - Atualização automática na inicialização
+- Exportação de um único arquivo Excel com todas as abas
+- Inclusão de Remessas CNAB e Retornos CNAB no relatório completo
 
 ---
 

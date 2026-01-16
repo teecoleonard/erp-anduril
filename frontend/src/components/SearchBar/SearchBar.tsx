@@ -39,7 +39,6 @@ export const SearchBar = ({ placeholder = 'Buscar...', onSearch, debounceMs = 30
   return (
     <div className="search-bar">
       <div className="search-input-wrapper">
-        <span className="search-icon">🔍</span>
         <input
           type="text"
           className="search-input"

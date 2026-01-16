@@ -35,10 +35,15 @@ export class SicoobProvider implements BancoProvider {
    * Formato final: NNNN-D (onde NNNN é o nosso número e D é o DV)
    * Para uso no código de barras: apenas os 8 dígitos (7 do número + 1 do DV)
    */
-  gerarNossoNumero(boletoId: number, contratoId: number): string {
-    // Obter configurações do .env
-    const cooperativa = this.configService.get<string>('SICOOB_COOPERATIVA', '0001').padStart(4, '0');
-    const codigoCliente = this.configService.get<string>('SICOOB_CODIGO_CLIENTE', '0000000001').padStart(10, '0');
+  gerarNossoNumero(boletoId: number, contratoId: number, dadosEmpresa?: { codigoCooperativa?: string; codigoCliente?: string }): string {
+    // Usar dados da empresa do banco, com fallback para .env
+    // Se campo estiver vazio ou null, usa fallback do .env
+    const cooperativa = ((dadosEmpresa?.codigoCooperativa && dadosEmpresa.codigoCooperativa.trim() !== '') 
+      ? dadosEmpresa.codigoCooperativa 
+      : this.configService.get<string>('SICOOB_COOPERATIVA', '0001')).padStart(4, '0');
+    const codigoCliente = ((dadosEmpresa?.codigoCliente && dadosEmpresa.codigoCliente.trim() !== '') 
+      ? dadosEmpresa.codigoCliente 
+      : this.configService.get<string>('SICOOB_CODIGO_CLIENTE', '0000000001')).padStart(10, '0');
     
     // Gerar nosso número sequencial (7 dígitos, iniciado em 1)
     // Usar boletoId como base, garantindo que seja >= 1
@@ -66,7 +71,7 @@ export class SicoobProvider implements BancoProvider {
    * - Posições 10-19: Valor do título (10 dígitos)
    * - Posições 20-44: Campo livre (25 dígitos)
    */
-  calcularCodigoBarras(boleto: Boleto): string {
+  calcularCodigoBarras(boleto: Boleto, dadosEmpresa?: { carteira?: string; codigoCooperativa?: string; modalidade?: string; codigoCliente?: string }): string {
     const codigoBanco = this.codigoBanco;
     const codigoMoeda = '9'; // Real
     const fatorVencimento = this.calcularFatorVencimento(boleto.data_vencimento);
@@ -93,12 +98,22 @@ export class SicoobProvider implements BancoProvider {
       .padStart(8, '0')
       .slice(0, 8); // 8 dígitos: 7 do nosso número + 1 do DV
 
-    const carteira = this.configService.get<string>('SICOOB_CARTEIRA', '1').slice(0, 1); // 1 dígito
-    const cooperativa = this.configService.get<string>('SICOOB_COOPERATIVA', '0001').padStart(4, '0').slice(0, 4);
-    const modalidade = this.configService.get<string>('SICOOB_MODALIDADE', '01').padStart(2, '0').slice(0, 2);
+    // Usar dados da empresa do banco, com fallback para .env
+    // Se campo estiver vazio ou null, usa fallback do .env
+    const carteira = ((dadosEmpresa?.carteira && dadosEmpresa.carteira.trim() !== '') 
+      ? dadosEmpresa.carteira 
+      : this.configService.get<string>('SICOOB_CARTEIRA', '1')).replace(/\D/g, '').slice(0, 1); // 1 dígito
+    const cooperativa = ((dadosEmpresa?.codigoCooperativa && dadosEmpresa.codigoCooperativa.trim() !== '') 
+      ? dadosEmpresa.codigoCooperativa 
+      : this.configService.get<string>('SICOOB_COOPERATIVA', '0001')).padStart(4, '0').slice(0, 4);
+    const modalidade = ((dadosEmpresa?.modalidade && dadosEmpresa.modalidade.trim() !== '') 
+      ? dadosEmpresa.modalidade 
+      : this.configService.get<string>('SICOOB_MODALIDADE', '01')).padStart(2, '0').slice(0, 2);
     
     // Para campo livre, usar apenas os últimos 7 dígitos do código do cliente
-    const codigoClienteCompleto = this.configService.get<string>('SICOOB_CODIGO_CLIENTE', '0000000001').padStart(10, '0');
+    const codigoClienteCompleto = ((dadosEmpresa?.codigoCliente && dadosEmpresa.codigoCliente.trim() !== '') 
+      ? dadosEmpresa.codigoCliente 
+      : this.configService.get<string>('SICOOB_CODIGO_CLIENTE', '0000000001')).padStart(10, '0');
     const codigoCliente = codigoClienteCompleto.slice(-7); // Últimos 7 dígitos para campo livre
     
     const numeroParcela = boleto.parcela ? boleto.parcela.toString().padStart(3, '0').slice(0, 3) : '001';

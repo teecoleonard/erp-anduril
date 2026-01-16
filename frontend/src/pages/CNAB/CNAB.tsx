@@ -1,9 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useCNAB } from '../../hooks/useCNAB';
 import { useBoletos } from '../../hooks/useBoletos';
+import { useQuery } from '@tanstack/react-query';
 import { Modal } from '../../components/Modal/Modal';
 import downloadService from '../../services/download.service';
 import { notificationService } from '../../services/notification.service';
+import { empresaService } from '../../services/empresa.service';
+import { cnabService, RemessaHistorico, RetornoHistorico } from '../../services/cnab.service';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import './CNAB.css';
 
@@ -23,9 +26,30 @@ export const CNAB = () => {
 
   const { gerarRemessaMutation, importarRetornoMutation } = useCNAB();
   const { listQuery } = useBoletos({ status: 'aberto' }); // Apenas boletos abertos (pendentes)
+  const { data: empresa } = useQuery({
+    queryKey: ['empresa'],
+    queryFn: empresaService.getDadosEmpresa,
+  });
+
+  // Histórico de remessas e retornos
+  const { data: remessasHistorico = [], refetch: refetchRemessas } = useQuery({
+    queryKey: ['cnab-remessas-historico'],
+    queryFn: () => cnabService.listarRemessas(10),
+  });
+
+  const { data: retornosHistorico = [], refetch: refetchRetornos } = useQuery({
+    queryKey: ['cnab-retornos-historico'],
+    queryFn: () => cnabService.listarRetornos(10),
+  });
 
   const boletos = listQuery.data || [];
   const isLoading = listQuery.isLoading;
+
+  // Verificar se dados da empresa estão configurados
+  const dadosEmpresaConfigurados = empresa && 
+    empresa.tipo_inscricao && 
+    empresa.numero_inscricao && 
+    empresa.nome_empresa;
 
   const handleToggleBoleto = (boletoId: number) => {
     setSelectedBoletos((prev) => {
@@ -57,16 +81,66 @@ export const CNAB = () => {
     return `CBR${ano}${mes}${dia}${hora}.${ext}`;
   };
 
-  // Inicializar nome do arquivo quando o modal abre ou extensão muda
+  // Inicializar nome do arquivo quando o modal abre
   useEffect(() => {
     if (isRemessaModalOpen && !nomeArquivo) {
       setNomeArquivo(gerarNomeArquivoPadrao());
     }
-  }, [isRemessaModalOpen, extensaoArquivo]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isRemessaModalOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Atualizar extensão no nome do arquivo quando a extensão mudar
+  useEffect(() => {
+    if (nomeArquivo && isRemessaModalOpen) {
+      // Remove a extensão atual e adiciona a nova
+      const nomeSemExtensao = nomeArquivo.replace(/\.(txt|REM)$/i, '');
+      const novaExtensao = extensaoArquivo === 'REM' ? 'REM' : 'txt';
+      setNomeArquivo(`${nomeSemExtensao}.${novaExtensao}`);
+    }
+  }, [extensaoArquivo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleGerarRemessa = async () => {
+    // Validação 1: Seleção de boletos obrigatória
     if (selectedBoletos.length === 0) {
       notificationService.error('Seleção vazia', 'Selecione pelo menos um boleto para gerar a remessa.');
+      return;
+    }
+
+    // Validação 2: Quantidade máxima de boletos (10.000)
+    if (selectedBoletos.length > 10000) {
+      notificationService.error(
+        'Limite excedido',
+        'Máximo de 10.000 boletos por remessa. Selecione menos boletos.'
+      );
+      return;
+    }
+
+    // Validação 3: Datas (data inicial < data final)
+    if (dataInicial && dataFinal && dataInicial > dataFinal) {
+      notificationService.error(
+        'Datas inválidas',
+        'A data inicial deve ser anterior ou igual à data final.'
+      );
+      return;
+    }
+
+    // Validação 4: Formato do nome do arquivo
+    if (nomeArquivo && nomeArquivo.trim()) {
+      const nomeArquivoRegex = /^[a-zA-Z0-9._\-\s]{1,100}$/;
+      if (!nomeArquivoRegex.test(nomeArquivo.trim())) {
+        notificationService.error(
+          'Nome de arquivo inválido',
+          'O nome do arquivo deve conter apenas letras, números, pontos, hífens, underscores e espaços (máximo 100 caracteres).'
+        );
+        return;
+      }
+    }
+
+    // Validação 5: Dados da empresa configurados
+    if (!dadosEmpresaConfigurados) {
+      notificationService.error(
+        'Dados da empresa não configurados',
+        'Configure os dados da empresa antes de gerar a remessa. Acesse a página "Dados da Empresa" para configurar.'
+      );
       return;
     }
 
@@ -86,6 +160,9 @@ export const CNAB = () => {
         'Remessa gerada e salva com sucesso!',
         `Arquivo salvo em: ${filePath}`
       );
+
+      // Atualizar histórico de remessas
+      refetchRemessas();
 
       setIsRemessaModalOpen(false);
       setSelectedBoletos([]);
@@ -139,6 +216,9 @@ export const CNAB = () => {
         `Atualizados: ${response.atualizados} | Não encontrados: ${response.naoEncontrados}`
       );
 
+      // Atualizar histórico de retornos
+      refetchRetornos();
+
       setIsRetornoModalOpen(false);
       setArquivoPath('');
       setHasChangesRetorno(false);
@@ -190,6 +270,80 @@ export const CNAB = () => {
         </div>
       </div>
 
+      {/* Histórico */}
+      <div className="historico-section">
+        <div className="historico-remessas">
+          <h2>Histórico de Remessas</h2>
+          {remessasHistorico.length === 0 ? (
+            <div className="empty-state">Nenhuma remessa gerada ainda</div>
+          ) : (
+            <div className="historico-list">
+              {remessasHistorico.map((remessa: RemessaHistorico) => (
+                <div key={remessa.id} className="historico-item">
+                  <div className="historico-header">
+                    <div className="historico-title">
+                      <strong>{remessa.numeroRemessa}</strong>
+                      <span className={`status-badge status-${remessa.status}`}>
+                        {remessa.status === 'pendente' && 'Pendente'}
+                        {remessa.status === 'enviada' && 'Enviada'}
+                        {remessa.status === 'processada' && 'Processada'}
+                        {remessa.status === 'erro' && 'Erro'}
+                      </span>
+                    </div>
+                    <div className="historico-date">{formatDate(remessa.dataGeracao)}</div>
+                  </div>
+                  <div className="historico-details">
+                    <span>{remessa.quantidadeBoletos} boletos</span>
+                    <span className="historico-value">{formatCurrency(remessa.valorTotal)}</span>
+                  </div>
+                  {remessa.observacoes && (
+                    <div className="historico-observacoes">
+                      <small>{remessa.observacoes}</small>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="historico-retornos">
+          <h2>Histórico de Retornos</h2>
+          {retornosHistorico.length === 0 ? (
+            <div className="empty-state">Nenhum retorno processado ainda</div>
+          ) : (
+            <div className="historico-list">
+              {retornosHistorico.map((retorno: RetornoHistorico) => (
+                <div key={retorno.id} className="historico-item">
+                  <div className="historico-header">
+                    <div className="historico-title">
+                      <strong>{retorno.numeroRetorno}</strong>
+                    </div>
+                    <div className="historico-date">{formatDate(retorno.dataProcessamento)}</div>
+                  </div>
+                  <div className="historico-details">
+                    <span>{retorno.quantidadeRegistros} registros</span>
+                    <span className="historico-success">
+                      {retorno.quantidadeAceitos} aceitos
+                    </span>
+                    {retorno.quantidadeRejeitados > 0 && (
+                      <span className="historico-error">
+                        {retorno.quantidadeRejeitados} rejeitados
+                      </span>
+                    )}
+                  </div>
+                  {retorno.observacoes && (
+                    <div className="historico-observacoes">
+                      <small>{retorno.observacoes}</small>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
       {/* Modal Gerar Remessa */}
       <Modal
         isOpen={isRemessaModalOpen}
@@ -222,6 +376,26 @@ export const CNAB = () => {
         }}
       >
         <div className="remessa-form">
+          {/* Aviso sobre dados da empresa */}
+          {!dadosEmpresaConfigurados && (
+            <div className="alert-warning">
+              <strong>⚠️ Atenção:</strong> Os dados da empresa não estão configurados. 
+              Configure os dados em <strong>"Dados da Empresa"</strong> antes de gerar a remessa.
+            </div>
+          )}
+
+          {/* Nota sobre configuração do Sicoob */}
+          <div className="alert-info">
+            <strong>ℹ️ Informação:</strong> Configurações do Sicoob para geração da remessa:
+            <ul>
+              <li>Carteira: {empresa?.carteira || '1'}</li>
+              <li>Cooperativa: {empresa?.codigo_cooperativa || '3042'}</li>
+              <li>Código do Cliente: {empresa?.codigo_cliente || '0002317354'}</li>
+              <li>Modalidade: {empresa?.modalidade || '01'}</li>
+            </ul>
+            <small>Configure em "Dados da Empresa" os valores</small>
+          </div>
+
           <div className="form-section">
             <h3>📋 Configurações da Remessa</h3>
             
@@ -337,7 +511,13 @@ export const CNAB = () => {
                 <select
                   value={extensaoArquivo}
                   onChange={(e) => {
-                    setExtensaoArquivo(e.target.value as 'txt' | 'REM');
+                    const novaExtensao = e.target.value as 'txt' | 'REM';
+                    setExtensaoArquivo(novaExtensao);
+                    // Atualizar extensão no nome do arquivo se já houver um nome
+                    if (nomeArquivo) {
+                      const nomeSemExtensao = nomeArquivo.replace(/\.(txt|REM)$/i, '');
+                      setNomeArquivo(`${nomeSemExtensao}.${novaExtensao === 'REM' ? 'REM' : 'txt'}`);
+                    }
                     setHasChangesRemessa(true);
                   }}
                 >
@@ -362,7 +542,7 @@ export const CNAB = () => {
                   }}
                   placeholder={extensaoArquivo === 'REM' ? 'CBR2017030201.REM' : 'CBR2017030201.txt'}
                 />
-                <small>Nome do arquivo a ser salvo (inclua extensão .txt ou .REM). Caracteres especiais e path traversal são removidos automaticamente</small>
+                <small>Nome do arquivo a ser salvo (inclua extensão .{extensaoArquivo}). Caracteres especiais e path traversal são removidos automaticamente</small>
               </div>
             </div>
 
@@ -404,6 +584,11 @@ export const CNAB = () => {
             </div>
             <p className="selected-count">
               {selectedBoletos.length} de {boletos.length} boletos selecionados
+              {selectedBoletos.length > 10000 && (
+                <span className="warning-text">
+                  ⚠️ Limite de 10.000 boletos excedido!
+                </span>
+              )}
             </p>
 
             {isLoading ? (
