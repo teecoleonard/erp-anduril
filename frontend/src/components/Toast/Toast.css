@@ -1,4 +1,4 @@
-/* Toast Container */
+/* Toast Container - fixo para aplicativo desktop */
 .toast-container {
   position: fixed;
   bottom: 20px;
@@ -6,7 +6,7 @@
   z-index: 9999;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   max-width: 400px;
   pointer-events: none;
 }
@@ -16,15 +16,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 16px;
-  border-radius: 8px;
-  font-size: 14px;
-  line-height: 1.5;
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.4;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   animation: slideIn 0.3s ease-out;
   pointer-events: auto;
   background-color: #fff;
-  border-left: 4px solid #ccc;
+  border-left: 3px solid #ccc;
 }
 
 @keyframes slideIn {
@@ -100,30 +100,31 @@
 
 .toast-icon {
   flex-shrink: 0;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: bold;
-  font-size: 16px;
+  font-size: 14px;
 }
 
 .toast-message {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .toast-title {
   font-weight: 600;
+  font-size: 12px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .toast-description {
-  font-size: 13px;
+  font-size: 11px;
   opacity: 0.9;
   word-break: break-word;
 }
@@ -131,12 +132,12 @@
 /* Toast Close Button */
 .toast-close {
   flex-shrink: 0;
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
   border: none;
   background: none;
   cursor: pointer;
-  font-size: 16px;
+  font-size: 14px;
   padding: 0;
   display: flex;
   align-items: center;
@@ -144,28 +145,9 @@
   color: currentColor;
   opacity: 0.6;
   transition: opacity 0.2s;
-  margin-left: 12px;
+  margin-left: 10px;
 }
 
 .toast-close:hover {
   opacity: 1;
-}
-
-/* Mobile */
-@media (max-width: 640px) {
-  .toast-container {
-    left: 10px;
-    right: 10px;
-    bottom: 10px;
-    max-width: none;
-  }
-
-  .toast {
-    padding: 12px 14px;
-    font-size: 13px;
-  }
-
-  .toast-message {
-    gap: 2px;
-  }
 }

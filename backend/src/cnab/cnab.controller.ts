@@ -1,7 +1,9 @@
 import {
   Controller,
   Post,
+  Get,
   Body,
+  Query,
   HttpCode,
   HttpStatus,
   BadRequestException,
@@ -91,6 +93,34 @@ export class CnabController {
     return await this.cnabService.processarRetorno(
       importarRetornoDto.arquivo_path,
     );
+  }
+
+  /**
+   * Lista remessas CNAB ordenadas por data de geração (mais recentes primeiro)
+   * GET /cnab/remessas?limit=10
+   */
+  @Get('remessas')
+  @HttpCode(HttpStatus.OK)
+  async listarRemessas(@Query('limit') limit?: string) {
+    const limitNum = limit ? parseInt(limit, 10) : 10;
+    if (isNaN(limitNum) || limitNum < 1 || limitNum > 100) {
+      throw new BadRequestException('Limit deve ser um número entre 1 e 100');
+    }
+    return await this.cnabService.listarRemessas(limitNum);
+  }
+
+  /**
+   * Lista retornos CNAB ordenados por data de processamento (mais recentes primeiro)
+   * GET /cnab/retornos?limit=10
+   */
+  @Get('retornos')
+  @HttpCode(HttpStatus.OK)
+  async listarRetornos(@Query('limit') limit?: string) {
+    const limitNum = limit ? parseInt(limit, 10) : 10;
+    if (isNaN(limitNum) || limitNum < 1 || limitNum > 100) {
+      throw new BadRequestException('Limit deve ser um número entre 1 e 100');
+    }
+    return await this.cnabService.listarRetornos(limitNum);
   }
 }
 

@@ -39,7 +39,7 @@ export class TerrenosService {
       throw new ConflictException('Código já cadastrado');
     }
 
-    // Inserir no banco
+    // Inserir no banco - apenas campos que pertencem ao terreno
     const result = db
       .prepare(
         `INSERT INTO terrenos (
@@ -243,11 +243,12 @@ export class TerrenosService {
     // Se está tentando mudar de VENDIDO para outro status
     if (statusAtual === StatusTerreno.VENDIDO) {
       // Verificar se tem contratos ativos vinculados
+      // Considera apenas contratos com status 'ativo' (contratos deletados não aparecem na query)
       const contratos = db
         .prepare(
-          'SELECT id, status FROM contratos WHERE terreno_id = ? AND status != ?',
+          'SELECT id, status FROM contratos WHERE terreno_id = ? AND status = ?',
         )
-        .all(terrenoId, 'cancelado') as Array<{ id: number; status: string }>;
+        .all(terrenoId, 'ativo') as Array<{ id: number; status: string }>;
 
       if (contratos.length > 0) {
         throw new BadRequestException(
@@ -255,9 +256,7 @@ export class TerrenosService {
         );
       }
 
-      // Se não tem contratos ativos, permite mudança (ex: contrato foi cancelado)
-      // Mas avisa que é uma operação incomum
-      // Por enquanto, vamos permitir mas com validação
+      // Se não tem contratos ativos, permite mudança (ex: contrato foi cancelado ou deletado)
     }
 
     // Se está tentando mudar para VENDIDO de um status que não permite

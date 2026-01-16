@@ -32,6 +32,31 @@ export interface ImportarRetornoResponse {
   erros: number;
 }
 
+export interface RemessaHistorico {
+  id: number;
+  numeroRemessa: string;
+  dataGeracao: string;
+  quantidadeBoletos: number;
+  valorTotal: number;
+  status: 'pendente' | 'enviada' | 'processada' | 'erro';
+  arquivoGerado: string | null;
+  observacoes: string | null;
+  createdAt: string;
+}
+
+export interface RetornoHistorico {
+  id: number;
+  remessaId: number | null;
+  numeroRetorno: string;
+  dataProcessamento: string;
+  quantidadeRegistros: number;
+  quantidadeAceitos: number;
+  quantidadeRejeitados: number;
+  arquivoProcessado: string | null;
+  observacoes: string | null;
+  createdAt: string;
+}
+
 export const cnabService = {
   /**
    * Gera arquivo de remessa CNAB 240
@@ -46,6 +71,26 @@ export const cnabService = {
    */
   importarRetorno: async (data: ImportarRetornoDto): Promise<ImportarRetornoResponse> => {
     const response = await api.post<ImportarRetornoResponse>('/cnab/retorno/importar', data);
+    return response.data;
+  },
+
+  /**
+   * Lista remessas CNAB (histórico)
+   */
+  listarRemessas: async (limit: number = 10): Promise<RemessaHistorico[]> => {
+    const response = await api.get<RemessaHistorico[]>('/cnab/remessas', {
+      params: { limit },
+    });
+    return response.data;
+  },
+
+  /**
+   * Lista retornos CNAB (histórico)
+   */
+  listarRetornos: async (limit: number = 10): Promise<RetornoHistorico[]> => {
+    const response = await api.get<RetornoHistorico[]>('/cnab/retornos', {
+      params: { limit },
+    });
     return response.data;
   },
 };

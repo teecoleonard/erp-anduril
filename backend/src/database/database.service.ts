@@ -49,32 +49,13 @@ export class DatabaseService implements OnModuleInit {
   }
 
   /**
-   * Valida configuração de empresa no .env na inicialização
-   * Fail-fast para evitar erros em runtime durante geração de CNAB
+   * NOTA: Validação de dados da empresa removida
+   * Dados da empresa DEVEM ser preenchidos no formulário (frontend) e salvos no banco de dados
+   * Não há mais validação de dados da empresa do .env
    */
   private validarConfiguracaoEmpresa(): void {
-    const tipoInscricao = process.env.EMPRESA_TIPO_INSCRICAO || '2';
-    const numeroInscricao = process.env.EMPRESA_NUMERO_INSCRICAO || '00000000000000';
-
-    // Apenas validar se os valores foram explicitamente configurados no .env
-    // (se forem valores padrão, serão validados no momento do uso)
-    if (process.env.EMPRESA_NUMERO_INSCRICAO) {
-      if (tipoInscricao === '1') {
-        if (!validarCPF(numeroInscricao)) {
-          throw new BadRequestException(
-            `CPF da empresa inválido em EMPRESA_NUMERO_INSCRICAO: ${numeroInscricao}. Verifique a configuração no arquivo .env`,
-          );
-        }
-        this.logger.log('✓ CPF da empresa validado com sucesso', 'DatabaseService');
-      } else if (tipoInscricao === '2') {
-        if (!validarCNPJ(numeroInscricao)) {
-          throw new BadRequestException(
-            `CNPJ da empresa inválido em EMPRESA_NUMERO_INSCRICAO: ${numeroInscricao}. Verifique a configuração no arquivo .env`,
-          );
-        }
-        this.logger.log('✓ CNPJ da empresa validado com sucesso', 'DatabaseService');
-      }
-    }
+    // Dados da empresa não devem estar no .env
+    // A validação é feita no EmpresaService quando os dados são salvos no banco
   }
 
   private initTables() {
@@ -211,12 +192,109 @@ export class DatabaseService implements OnModuleInit {
         }
       }
 
-      // NOTA: SQLite não suporta DROP COLUMN diretamente
-      // Os campos antigos (valor_bruto, valor_nominal, valor_entrada, quantidade_parcelas, correcao)
-      // permanecerão no banco mas não serão mais usados pelo código
-      // Podem ser removidos manualmente em uma migração futura se necessário
+      // Migração: Remover colunas antigas que não pertencem ao terreno
+      // Como SQLite não suporta DROP COLUMN diretamente, criamos uma nova tabela sem essas colunas
+      // hasValorBruto e hasValorNominal já foram declaradas acima
+      const hasValorEntrada = tableInfo.some((col) => col.name === 'valor_entrada');
+      const hasQuantidadeParcelas = tableInfo.some((col) => col.name === 'quantidade_parcelas');
+      const hasCorrecao = tableInfo.some((col) => col.name === 'correcao');
+
+      // Log para debug
+      if (hasValorBruto || hasValorNominal || hasValorEntrada || hasQuantidadeParcelas || hasCorrecao) {
+        this.logger.log(
+          `Migração detectada: valor_bruto=${hasValorBruto}, valor_nominal=${hasValorNominal}, valor_entrada=${hasValorEntrada}, quantidade_parcelas=${hasQuantidadeParcelas}, correcao=${hasCorrecao}`,
+          'DatabaseService',
+        );
+      }
+
+      // Se existem colunas antigas que não deveriam estar aqui, fazer migração
+      if (hasValorBruto || hasValorNominal || hasValorEntrada || hasQuantidadeParcelas || hasCorrecao) {
+        try {
+          // Verificar se já foi migrado (verificar se existe tabela temporária de migração)
+          const migrationCheck = this.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='terrenos_migrated'").get();
+          
+          if (!migrationCheck) {
+            this.logger.log('Migração: Removendo colunas antigas da tabela terrenos...', 'DatabaseService');
+            
+            // Desabilitar foreign keys temporariamente
+            this.db.exec(`PRAGMA foreign_keys = OFF;`);
+            
+            // Limpar tabela temporária se existir de tentativa anterior
+            const tempTableCheck = this.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='terrenos_new'").get();
+            if (tempTableCheck) {
+              this.logger.log('Migração: Removendo tabela temporária terrenos_new de tentativa anterior...', 'DatabaseService');
+              this.db.exec(`DROP TABLE IF EXISTS terrenos_new;`);
+            }
+            
+            // Criar nova tabela sem as colunas antigas
+            this.db.exec(`
+              CREATE TABLE terrenos_new (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                codigo TEXT UNIQUE NOT NULL,
+                descricao TEXT,
+                lote TEXT,
+                quadra TEXT,
+                area REAL,
+                logradouro TEXT,
+                preco REAL NOT NULL,
+                condicoes_pagamento TEXT,
+                status TEXT DEFAULT 'disponivel' CHECK(status IN ('disponivel', 'reservado', 'vendido')),
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+              );
+            `);
+
+            // Copiar dados (apenas colunas que existem na nova tabela)
+            this.db.exec(`
+              INSERT INTO terrenos_new (
+                id, codigo, descricao, lote, quadra, area, logradouro, preco, 
+                condicoes_pagamento, status, created_at, updated_at
+              )
+              SELECT 
+                id, codigo, descricao, lote, quadra, area, logradouro, preco, 
+                condicoes_pagamento, status, created_at, updated_at
+              FROM terrenos;
+            `);
+
+            // Remover tabela antiga e renomear nova
+            this.db.exec(`DROP TABLE terrenos;`);
+            this.db.exec(`ALTER TABLE terrenos_new RENAME TO terrenos;`);
+
+            // Recriar índices
+            this.db.exec(`CREATE INDEX IF NOT EXISTS idx_terrenos_codigo ON terrenos(codigo);`);
+            this.db.exec(`CREATE INDEX IF NOT EXISTS idx_terrenos_status ON terrenos(status);`);
+
+            // Reabilitar foreign keys
+            this.db.exec(`PRAGMA foreign_keys = ON;`);
+
+            // Marcar migração como concluída
+            this.db.exec(`CREATE TABLE IF NOT EXISTS terrenos_migrated (id INTEGER PRIMARY KEY, migrated_at DATETIME DEFAULT CURRENT_TIMESTAMP);`);
+            const insertCheck = this.db.prepare("SELECT id FROM terrenos_migrated WHERE id = 1").get();
+            if (!insertCheck) {
+              this.db.exec(`INSERT INTO terrenos_migrated (id) VALUES (1);`);
+            }
+
+            this.logger.log('Migração: Colunas antigas removidas da tabela terrenos com sucesso', 'DatabaseService');
+          } else {
+            this.logger.log('Migração: Tabela terrenos já foi migrada anteriormente', 'DatabaseService');
+          }
+        } catch (error) {
+          // Reabilitar foreign keys em caso de erro
+          try {
+            this.db.exec(`PRAGMA foreign_keys = ON;`);
+          } catch (e) {
+            // Ignorar erro ao reabilitar
+          }
+          this.logger.error(
+            `Erro na migração de remoção de colunas antigas: ${error instanceof Error ? error.message : String(error)}`,
+            'DatabaseService',
+          );
+          // Não falhar a inicialização se a migração der erro, mas logar o erro
+        }
+      }
     } catch (error) {
       // Ignorar erros de migração (colunas já existem)
+      this.logger.error(`Erro na migração de terrenos: ${error instanceof Error ? error.message : String(error)}`, 'DatabaseService');
     }
 
     // ============================================
@@ -292,6 +370,9 @@ export class DatabaseService implements OnModuleInit {
         conta_corrente TEXT, -- Conta corrente
         digito_conta TEXT, -- Dígito da conta
         carteira TEXT, -- Carteira
+        codigo_cooperativa TEXT, -- Código da cooperativa (4 dígitos) para Sicoob
+        codigo_cliente TEXT, -- Código do cliente/beneficiário (10 dígitos) para Sicoob
+        modalidade TEXT, -- Modalidade (2 dígitos) para Sicoob
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
       );
@@ -303,10 +384,12 @@ export class DatabaseService implements OnModuleInit {
       this.db.exec(`
         INSERT INTO dados_empresa (
           tipo_inscricao, numero_inscricao, codigo_transmissao, nome_empresa,
-          agencia, digito_agencia, conta_corrente, digito_conta, carteira
+          agencia, digito_agencia, conta_corrente, digito_conta, carteira,
+          codigo_cooperativa, codigo_cliente, modalidade
         ) VALUES (
           '2', '00000000000000', '00000000000000000000', 'EMPRESA LTDA',
-          '00000', '', '000000000', '', '01'
+          '00000', '', '000000000', '', '01',
+          '0001', '0000000001', '01'
         );
       `);
     }
@@ -441,6 +524,9 @@ export class DatabaseService implements OnModuleInit {
       // Migração: Adicionar 'baixado' ao CHECK constraint da tabela boletos
       // SQLite não permite alterar CHECK constraints diretamente, então recriamos a tabela
       this.migrarStatusBoletos();
+
+      // Migração: Adicionar campos Sicoob (cooperativa, código cliente, modalidade)
+      this.migrarCamposSicoob();
     } catch (error) {
       console.error('Erro ao aplicar migrações:', error);
     }
@@ -627,6 +713,57 @@ export class DatabaseService implements OnModuleInit {
       this.logger.error(`Erro ao migrar tabela boletos: ${error}`, 'DatabaseService');
       // A transação já foi revertida, então a tabela original está intacta
       // Não é necessário fazer cleanup adicional
+    }
+  }
+
+  /**
+   * Migra a tabela dados_empresa para adicionar campos Sicoob
+   * Adiciona: codigo_cooperativa, codigo_cliente, modalidade
+   */
+  private migrarCamposSicoob() {
+    try {
+      // Verificar se a tabela dados_empresa existe
+      const tabelaExiste = this.db
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='dados_empresa'")
+        .get() as { name: string } | undefined;
+
+      if (!tabelaExiste) {
+        return; // Tabela não existe ainda, será criada com os campos corretos
+      }
+
+      // Verificar quais colunas já existem
+      const colunas = this.db
+        .prepare("PRAGMA table_info(dados_empresa)")
+        .all() as Array<{ name: string; type: string }>;
+
+      const temCooperativa = colunas.some(col => col.name === 'codigo_cooperativa');
+      const temCodigoCliente = colunas.some(col => col.name === 'codigo_cliente');
+      const temModalidade = colunas.some(col => col.name === 'modalidade');
+
+      // Adicionar colunas que não existem
+      if (!temCooperativa) {
+        this.db.exec(`ALTER TABLE dados_empresa ADD COLUMN codigo_cooperativa TEXT;`);
+        this.logger.log('Coluna codigo_cooperativa adicionada à tabela dados_empresa', 'DatabaseService');
+      }
+
+      if (!temCodigoCliente) {
+        this.db.exec(`ALTER TABLE dados_empresa ADD COLUMN codigo_cliente TEXT;`);
+        this.logger.log('Coluna codigo_cliente adicionada à tabela dados_empresa', 'DatabaseService');
+      }
+
+      if (!temModalidade) {
+        this.db.exec(`ALTER TABLE dados_empresa ADD COLUMN modalidade TEXT;`);
+        this.logger.log('Coluna modalidade adicionada à tabela dados_empresa', 'DatabaseService');
+      }
+
+      // Se todas as colunas já existem, não precisa fazer nada
+      if (temCooperativa && temCodigoCliente && temModalidade) {
+        return;
+      }
+
+      this.logger.log('Migração dos campos Sicoob concluída com sucesso', 'DatabaseService');
+    } catch (error) {
+      this.logger.error(`Erro ao migrar campos Sicoob: ${error}`, 'DatabaseService');
     }
   }
 

@@ -108,11 +108,23 @@ export class BackupService {
       const errorMessage = error instanceof Error ? error.message : String(error);
       const errorStack = error instanceof Error ? error.stack : undefined;
       this.backupAccess.audit('critical', 'failed');
-      this.logger.error(
-        `Erro ao executar backup crítico: ${errorMessage}`,
-        errorStack,
-        'BackupService',
-      );
+      
+      // Se o erro é porque o arquivo não existe, loga mais informações
+      if (errorMessage.includes('não encontrado') || errorMessage.includes('ENOENT')) {
+        const dbPath = this.databaseService.getDbPath();
+        this.logger.error(
+          `Erro ao executar backup crítico: ${errorMessage}. Caminho esperado: ${dbPath}. Verifique se o banco foi inicializado corretamente.`,
+          errorStack,
+          'BackupService',
+        );
+      } else {
+        this.logger.error(
+          `Erro ao executar backup crítico: ${errorMessage}`,
+          errorStack,
+          'BackupService',
+        );
+      }
+      
       throw error;
     }
   }
@@ -242,12 +254,91 @@ export class BackupService {
     }
 
     const dbPath = this.databaseService.getDbPath();
-
-    // Verifica se o arquivo do banco existe (assíncrono)
+    
+    // No Electron, o process.cwd() pode mudar entre a inicialização e o backup
+    // Sempre resolve para caminho absoluto para garantir consistência
+    let dbPathToUse: string;
+    
+    if (path.isAbsolute(dbPath)) {
+      dbPathToUse = dbPath;
+    } else {
+      const backendDir = path.join(__dirname, '..', '..');
+      const resolvedFromBackend = path.resolve(backendDir, dbPath);
+      const resolvedFromCwd = path.resolve(process.cwd(), dbPath);
+      
+      if (fs.existsSync(resolvedFromBackend)) {
+        dbPathToUse = resolvedFromBackend;
+      } else if (fs.existsSync(resolvedFromCwd)) {
+        dbPathToUse = resolvedFromCwd;
+      } else {
+        dbPathToUse = resolvedFromCwd;
+      }
+    }
+    
+    // Verifica se o arquivo existe
+    let fileExists = false;
+    let fileStats: fs.Stats | null = null;
+    
     try {
-      await fsPromises.stat(dbPath);
-    } catch {
-      throw new Error(`Arquivo do banco de dados não encontrado: ${dbPath}`);
+      fileStats = fs.statSync(dbPathToUse);
+      fileExists = fileStats.isFile();
+    } catch (statError) {
+      fileExists = fs.existsSync(dbPathToUse);
+      
+      if (!fileExists) {
+        try {
+          fs.accessSync(dbPathToUse, fs.constants.F_OK);
+          fileExists = true;
+        } catch {
+          // Ignora erro de acesso
+        }
+        
+        if (!fileExists) {
+          throw new Error(`Arquivo do banco de dados não encontrado: ${dbPathToUse}. Verifique se o banco foi inicializado corretamente.`);
+        }
+      }
+    }
+
+    // Se já temos stats do arquivo, usa eles. Senão, tenta obter novamente
+    let dbStats = fileStats;
+    if (!dbStats) {
+      try {
+        dbStats = await fsPromises.stat(dbPathToUse);
+        
+        // Verifica se é um arquivo (não um diretório)
+        if (!dbStats.isFile()) {
+          throw new Error(`O caminho ${dbPathToUse} existe mas não é um arquivo`);
+        }
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        this.logger.error(
+          `Erro ao acessar arquivo do banco de dados: ${dbPathToUse}. Erro: ${errorMessage}`,
+          undefined,
+          'BackupService',
+        );
+        throw new Error(`Erro ao acessar arquivo do banco de dados: ${dbPathToUse}. Erro: ${errorMessage}`);
+      }
+    }
+
+    // Garante que o diretório de backups existe antes de copiar
+    // Usa recursive: true para criar todos os diretórios necessários na hierarquia
+    try {
+      // Sempre tenta criar o diretório (recursive: true não falha se já existir)
+      await fsPromises.mkdir(this.backupsDir, { recursive: true });
+      
+      // Verifica se o diretório foi criado com sucesso
+      const stats = await fsPromises.stat(this.backupsDir);
+      if (!stats.isDirectory()) {
+        throw new Error(`O caminho ${this.backupsDir} existe mas não é um diretório`);
+      }
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      this.logger.error(
+        `Erro ao criar/verificar diretório de backups: ${errorMessage}`,
+        undefined,
+        'BackupService',
+      );
+      throw new Error(`Erro ao criar diretório de backups: ${errorMessage}`);
     }
 
     // Gera nome do arquivo de backup com timestamp em formato brasileiro
@@ -255,8 +346,24 @@ export class BackupService {
     const backupFileName = `database-backup-${dataFormatada}.sqlite`;
     const backupPath = path.join(this.backupsDir, backupFileName);
 
-    // Copia o arquivo do banco para o diretório de backups (assíncrono)
-    await fsPromises.copyFile(dbPath, backupPath);
+    // Copia o arquivo do banco para o diretório de backups
+    // No Windows, o SQLite pode manter o arquivo aberto, então tentamos múltiplas abordagens
+    try {
+      await fsPromises.copyFile(dbPathToUse, backupPath);
+    } catch (copyError) {
+      try {
+        fs.copyFileSync(dbPathToUse, backupPath);
+      } catch (syncError) {
+        // Fallback final: ler o arquivo e escrever manualmente
+        const backupDir = path.dirname(backupPath);
+        if (!fs.existsSync(backupDir)) {
+          fs.mkdirSync(backupDir, { recursive: true });
+        }
+        
+        const fileContent = fs.readFileSync(dbPathToUse);
+        fs.writeFileSync(backupPath, fileContent);
+      }
+    }
 
     // Obtém informações do arquivo para log
     const stats = await fsPromises.stat(backupPath);

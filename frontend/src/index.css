@@ -1,6 +1,10 @@
 /* Importar estilos padronizados de botões */
 @import './styles/buttons.css';
 
+/* Importar fontes do Google Fonts */
+@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Montserrat:wght@300&family=Roboto:ital,wght@0,300;1,300&display=swap');
+
+/* Padrão fixo para aplicativo desktop - sem responsividade */
 * {
   margin: 0;
   padding: 0;
@@ -11,6 +15,8 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
     'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
     sans-serif;
+  font-size: 12px;
+  line-height: 1.4;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }

@@ -109,7 +109,9 @@ export const ProcessRetornoSchema = z.object({
       mimetype: z.string().optional(),
       size: z.number().positive(),
     })
-    .required('Arquivo de retorno é obrigatório'),
+    .refine((arquivo) => arquivo !== null && arquivo !== undefined, {
+      message: 'Arquivo de retorno é obrigatório',
+    }),
 });
 
 export type ProcessRetornoPayload = z.infer<typeof ProcessRetornoSchema>;

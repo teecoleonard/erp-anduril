@@ -262,6 +262,7 @@ Armazena informações cadastrais completas dos clientes do sistema, incluindo d
 | Campo | Tipo | Restrições | Descrição |
 |-------|------|------------|-----------|
 | `nome_do_conjuge` | TEXT | NULL | Nome completo do cônjuge/companheiro |
+| `data_do_casamento` | DATE | NULL | Data do casamento |
 | `regime_de_bens` | TEXT | NULL | Regime de bens do casamento |
 | `livro_do_casamento` | TEXT | NULL | Livro do casamento |
 | `folhas` | TEXT | NULL | Folhas do registro |
@@ -395,7 +396,7 @@ Armazena os contratos de compra e venda entre clientes e terrenos. Esta tabela c
 | `terreno_id` | INTEGER | NOT NULL, FOREIGN KEY | Referência ao terreno (tabela `terrenos`) |
 | `numero_contrato` | TEXT | UNIQUE, NOT NULL | Número único do contrato (formato: "ANO-TIMESTAMP-SEQUENCIAL") |
 | `data_minuta` | DATE | NOT NULL | Data em que o contrato foi criado (preenchido automaticamente) |
-| `status` | TEXT | DEFAULT 'ativo', CHECK | Status do contrato: 'ativo', 'inativo', 'cancelado', 'finalizado' |
+| `status` | TEXT | DEFAULT 'ativo', CHECK | Status do contrato: 'ativo', 'inativo', 'cancelado', 'finalizado', 'inadimplente' |
 
 #### Valores Financeiros
 
@@ -437,6 +438,7 @@ Armazena os contratos de compra e venda entre clientes e terrenos. Esta tabela c
 - `'inativo'`: Contrato inativo (temporariamente suspenso)
 - `'cancelado'`: Contrato cancelado
 - `'finalizado'`: Contrato finalizado (todas as parcelas pagas)
+- `'inadimplente'`: Contrato com pagamentos em atraso
 
 ### Cálculos Automáticos
 
@@ -483,7 +485,7 @@ Armazena os boletos bancários gerados para pagamento das parcelas dos contratos
 | `data_vencimento` | DATE | NOT NULL | Data de vencimento do boleto |
 | `data_pagamento` | DATE | NULL | Data em que o boleto foi pago (NULL se não pago) |
 | `valor_pago` | REAL | NULL | Valor efetivamente pago (pode ser diferente de valor_parcela) |
-| `status` | TEXT | DEFAULT 'aberto', CHECK | Status: 'aberto', 'liquidado', 'cancelado', 'vencido', 'rejeitado' |
+| `status` | TEXT | DEFAULT 'aberto', CHECK | Status: 'aberto', 'liquidado', 'baixado', 'cancelado', 'vencido', 'rejeitado' |
 | `codigo_barras` | TEXT | NULL | Código de barras do boleto |
 | `linha_digitavel` | TEXT | NULL | Linha digitável do boleto |
 | `observacoes` | TEXT | NULL | Observações e anotações sobre o boleto |
@@ -499,7 +501,8 @@ Armazena os boletos bancários gerados para pagamento das parcelas dos contratos
 ### Valores Possíveis para `status`
 
 - `'aberto'`: Boleto gerado, aguardando pagamento
-- `'liquidado'`: Boleto pago/liquidado
+- `'liquidado'`: Boleto pago/liquidado via retorno CNAB
+- `'baixado'`: Boleto pago/liquidado manualmente (não via CNAB)
 - `'cancelado'`: Boleto cancelado
 - `'vencido'`: Boleto vencido (não pago)
 - `'rejeitado'`: Boleto rejeitado pelo banco no retorno CNAB
@@ -550,6 +553,9 @@ CREATE TABLE dados_empresa (
 | `conta_corrente` | TEXT | Conta corrente | ❌ | 9-12 bytes conforme CNAB 240 |
 | `digito_conta` | TEXT | Dígito verificador da conta | ❌ | 1 byte |
 | `carteira` | TEXT | Carteira bancária | ❌ | Padrão: '01' |
+| `codigo_cooperativa` | TEXT | Código da cooperativa (Sicoob) | ❌ | 4 dígitos - usado no cálculo do nosso número e código de barras |
+| `codigo_cliente` | TEXT | Código do cliente/beneficiário (Sicoob) | ❌ | 10 dígitos - usado no cálculo do nosso número e código de barras |
+| `modalidade` | TEXT | Modalidade (Sicoob) | ❌ | 2 dígitos - usado no código de barras |
 | `created_at` | DATETIME | Data de criação | ✅ | Auto preenchido |
 | `updated_at` | DATETIME | Data de atualização | ✅ | Auto atualizado |
 
@@ -559,8 +565,12 @@ CREATE TABLE dados_empresa (
 - **Validações**: 
   - CPF/CNPJ deve ser válido conforme validação implementada
   - Nome da empresa limitado a 30 caracteres (conforme especificação CNAB 240)
-- **Uso em CNAB**: Os dados são utilizados no Header do Arquivo e Header de Lote das remessas CNAB 240
-- **Fallback**: Se os dados não estiverem cadastrados, o sistema usa valores das variáveis de ambiente (.env) como fallback
+- **Uso em CNAB**: 
+  - Os dados são utilizados no Header do Arquivo e Header de Lote das remessas CNAB 240
+  - Os campos `codigo_cooperativa`, `codigo_cliente` e `modalidade` são usados para gerar o nosso número e código de barras
+- **Fallback**: 
+  - Se os dados da empresa não estiverem cadastrados, o sistema usa valores das variáveis de ambiente (.env) como fallback
+  - Para os dados do Sicoob (`codigo_cooperativa`, `codigo_cliente`, `modalidade`): se não estiverem no banco, usa `SICOOB_COOPERATIVA`, `SICOOB_CODIGO_CLIENTE` e `SICOOB_MODALIDADE` do .env como fallback
 
 ### Endpoints Relacionados
 
@@ -695,6 +705,7 @@ O sistema cria índices automáticos para otimizar consultas frequentes:
 - `idx_remessas_data`: Índice no campo `data_geracao` (filtros e ordenação por data)
 
 ### Índices em `retornos_cnab`
+- `idx_retornos_numero`: Índice no campo `numero_retorno` (busca por número)
 - `idx_retornos_remessa`: Índice no campo `remessa_id` (join com remessas)
 
 ### Índices em `remessa_boletos`

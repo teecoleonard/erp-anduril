@@ -52,7 +52,6 @@ export const ContratoForm = ({
     register,
     handleSubmit,
     watch,
-    getValues,
     setValue,
     reset,
     formState: { errors, isDirty },
@@ -80,26 +79,20 @@ export const ContratoForm = ({
   const quantidadeParcelas = watch('quantidade_parcelas');
   const primeiraParcela = watch('primeira_parcela');
 
-  // Preencher valores do terreno quando um terreno for selecionado (apenas como sugestão inicial)
+  // Preencher valor_total automaticamente quando um terreno for selecionado
   // IMPORTANTE: Este efeito só deve rodar quando o terreno muda, não quando os valores do formulário mudam
   useEffect(() => {
     if (terrenoId && !contrato) {
-      // Preenche automaticamente apenas uma vez quando o terreno é selecionado (sugestão inicial)
+      // Preenche automaticamente o valor_total com o preço do terreno quando um terreno é selecionado
       const terrenoSelecionado = terrenos.find((t) => t.id === terrenoId);
-      if (terrenoSelecionado) {
-        // Usar getValues() para obter valores atuais sem criar dependência reativa
-        const valoresAtuais = getValues();
-        
-        // Preencher apenas se o campo estiver vazio, null ou undefined (não zero, pois zero é válido)
-        // Usar preco do terreno como sugestão para valor_total
-        if ((valoresAtuais.valor_total === undefined || valoresAtuais.valor_total === null) && terrenoSelecionado.preco) {
-          setValue('valor_total', terrenoSelecionado.preco);
-        }
+      if (terrenoSelecionado && terrenoSelecionado.preco) {
+        // Sempre preencher o valor_total com o preço do terreno quando selecionar um terreno
+        setValue('valor_total', terrenoSelecionado.preco, { shouldDirty: true });
       }
     }
     // Removidas as dependências dos valores observados para evitar loop infinito e permitir edição livre
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [terrenoId, terrenos, setValue, contrato, getValues]);
+  }, [terrenoId, terrenos, setValue, contrato]);
   
   // Calcular valores derivados em tempo real
   const saldoFinanciado = 
@@ -112,13 +105,14 @@ export const ContratoForm = ({
       ? Math.round((saldoFinanciado / Number(quantidadeParcelas)) * 100) / 100
       : null;
 
-  // Atualizar primeira_parcela automaticamente se não estiver preenchida
-  // IMPORTANTE: Verificar explicitamente undefined/null, pois 0 é um valor válido
+  // Atualizar primeira_parcela automaticamente com o valor calculado
+  // O valor é atualizado sempre que o cálculo mudar, mas o usuário pode editar manualmente
   useEffect(() => {
-    if (valorParcelaCalculado !== null && (primeiraParcela === undefined || primeiraParcela === null)) {
+    if (valorParcelaCalculado !== null && !isNaN(valorParcelaCalculado)) {
+      // Sempre atualizar com o valor calculado (usuário pode editar depois)
       setValue('primeira_parcela', valorParcelaCalculado, { shouldDirty: false });
     }
-  }, [valorParcelaCalculado, primeiraParcela, setValue]);
+  }, [valorParcelaCalculado, setValue]);
 
   return (
     <form onSubmit={handleSubmit(onSubmit as any)} className="contrato-form">
@@ -167,7 +161,12 @@ export const ContratoForm = ({
       </div>
 
       <div className="form-row">
-        <FormField label="Valor Total (R$)" error={errors.valor_total?.message} required>
+        <FormField 
+          label="Valor Total (R$)" 
+          error={errors.valor_total?.message} 
+          required
+          hint="Preencha sem ponto, apenas vírgula."
+        >
           <input
             type="number"
             step="0.01"
@@ -177,7 +176,11 @@ export const ContratoForm = ({
           />
         </FormField>
 
-        <FormField label="Valor Entrada (R$)" error={errors.valor_entrada?.message}>
+        <FormField 
+          label="Valor Entrada (R$)" 
+          error={errors.valor_entrada?.message}
+          hint="Preencha sem ponto, apenas vírgula."
+        >
           <input
             type="number"
             step="0.01"
@@ -216,7 +219,10 @@ export const ContratoForm = ({
             type="number"
             step="0.01"
             min="0"
-            {...register('taxa', { valueAsNumber: true })}
+            {...register('taxa', { 
+              valueAsNumber: true,
+              setValueAs: (v) => (v === '' || v === null || v === undefined ? undefined : Number(v))
+            })}
           />
         </FormField>
 
@@ -230,7 +236,14 @@ export const ContratoForm = ({
           <input type="text" {...register('corretor')} />
         </FormField>
 
-        <FormField label="Primeira Parcela (R$)" error={errors.primeira_parcela?.message}>
+        <FormField 
+          label="Primeira Parcela (R$)" 
+          error={errors.primeira_parcela?.message}
+          hint={valorParcelaCalculado !== null 
+            ? "Valor calculado automaticamente. Você pode editar se necessário."
+            : "Preencha sem ponto, apenas vírgula."
+          }
+        >
           <input
             type="number"
             step="0.01"
@@ -240,55 +253,67 @@ export const ContratoForm = ({
         </FormField>
       </div>
 
-      <FormField label="Status" error={errors.status?.message}>
-        <select {...register('status')}>
-          <option value="ativo">Ativo</option>
-          <option value="inativo">Inativo</option>
-          <option value="cancelado">Cancelado</option>
-          <option value="finalizado">Finalizado</option>
-          <option value="inadimplente">Inadimplente</option>
-        </select>
-      </FormField>
+      {/* Campo de status só aparece na edição de contratos existentes */}
+      {contrato && (
+        <FormField label="Status" error={errors.status?.message}>
+          <select {...register('status')}>
+            <option value="ativo">Ativo</option>
+            <option value="inativo">Inativo</option>
+            <option value="cancelado">Cancelado</option>
+            <option value="finalizado">Finalizado</option>
+            <option value="inadimplente">Inadimplente</option>
+          </select>
+        </FormField>
+      )}
 
-      {valorTotal && quantidadeParcelas && saldoFinanciado !== null && valorParcelaCalculado !== null && !isNaN(saldoFinanciado) && !isNaN(valorParcelaCalculado) && (
-        <div className="form-calculations">
-          <h4>Resumo do Financiamento</h4>
-          <div className="calculation-row">
-            <span>Valor Total:</span>
-            <strong>R$ {Number(valorTotal).toFixed(2)}</strong>
-          </div>
-          {valorEntrada && valorEntrada > 0 && (
+      <div className="form-calculations">
+        <h4>Resumo do Financiamento</h4>
+        {valorTotal && quantidadeParcelas && saldoFinanciado !== null && valorParcelaCalculado !== null && !isNaN(saldoFinanciado) && !isNaN(valorParcelaCalculado) ? (
+          <>
             <div className="calculation-row">
-              <span>Valor Entrada:</span>
-              <strong>R$ {Number(valorEntrada).toFixed(2)}</strong>
+              <span>Valor Total:</span>
+              <strong>R$ {Number(valorTotal).toFixed(2)}</strong>
             </div>
-          )}
-          <div className="calculation-row">
-            <span>Saldo Financiado:</span>
-            <strong>R$ {saldoFinanciado.toFixed(2)}</strong>
-          </div>
-          <div className="calculation-row">
-            <span>Quantidade de Parcelas:</span>
-            <strong>{quantidadeParcelas}</strong>
-          </div>
-          <div className="calculation-row">
-            <span>Valor da Parcela (calculado):</span>
-            <strong>R$ {valorParcelaCalculado.toFixed(2)}</strong>
-          </div>
-          {primeiraParcela && primeiraParcela !== valorParcelaCalculado && (
+            {valorEntrada && valorEntrada > 0 && (
+              <div className="calculation-row">
+                <span>Valor Entrada:</span>
+                <strong>R$ {Number(valorEntrada).toFixed(2)}</strong>
+              </div>
+            )}
             <div className="calculation-row">
-              <span>Primeira Parcela (personalizada):</span>
-              <strong>R$ {Number(primeiraParcela).toFixed(2)}</strong>
-            </div>
-          )}
-          {quantidadeParcelas && valorParcelaCalculado && saldoFinanciado !== null && (
-            <div className="calculation-row calculation-total">
-              <span>Total a Financiar:</span>
+              <span>Saldo Financiado:</span>
               <strong>R$ {saldoFinanciado.toFixed(2)}</strong>
             </div>
-          )}
-        </div>
-      )}
+            <div className="calculation-row">
+              <span>Quantidade de Parcelas:</span>
+              <strong>{quantidadeParcelas}</strong>
+            </div>
+            <div className="calculation-row">
+              <span>Primeira Parcela:</span>
+              <strong>R$ {Number(primeiraParcela || valorParcelaCalculado).toFixed(2)}</strong>
+              {primeiraParcela && primeiraParcela !== valorParcelaCalculado && (
+                <span style={{ fontSize: '0.85rem', color: '#6c757d', marginLeft: '0.5rem' }}>
+                  (personalizada)
+                </span>
+              )}
+            </div>
+            {quantidadeParcelas && valorParcelaCalculado && saldoFinanciado !== null && (
+              <div className="calculation-row calculation-total">
+                <span>Total a Financiar:</span>
+                <strong>R$ {saldoFinanciado.toFixed(2)}</strong>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="calculation-message">
+            <p>Preencha os campos obrigatórios abaixo para visualizar o resumo do financiamento:</p>
+            <ul>
+              {!valorTotal && <li>Valor Total (R$)</li>}
+              {!quantidadeParcelas && <li>Quantidade de Parcelas</li>}
+            </ul>
+          </div>
+        )}
+      </div>
 
       <div className="form-actions">
         <button type="button" className="btn-secondary" onClick={onCancel} disabled={isLoading}>

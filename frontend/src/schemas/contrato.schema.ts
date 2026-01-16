@@ -8,7 +8,10 @@ export const contratoSchema = z.object({
   valor_entrada: z.number().min(0, 'Valor entrada deve ser maior ou igual a zero').optional(),
   quantidade_parcelas: z.number().int().min(1, 'Quantidade de parcelas deve ser maior que zero'),
   prazo: z.number().int().min(1, 'Prazo deve ser maior que zero').optional(),
-  taxa: z.number().min(0, 'Taxa deve ser maior ou igual a zero').optional(),
+  taxa: z.preprocess(
+    (val) => (val === '' || val === null || val === undefined || (typeof val === 'number' && isNaN(val)) ? undefined : val),
+    z.number().min(0, 'Taxa deve ser maior ou igual a zero').optional()
+  ),
   corretor: z.string().optional(),
   vencimento: z.string().optional(),
   primeira_parcela: z.number().min(0, 'Primeira parcela deve ser maior ou igual a zero').optional(),

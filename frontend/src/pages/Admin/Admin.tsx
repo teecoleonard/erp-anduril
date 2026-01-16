@@ -199,44 +199,46 @@ export const Admin: React.FC = () => {
   return (
     <div className="admin-container">
       <div className="admin-header">
-        <h1>🔧 Painel Admin - Gerenciamento de Backups</h1>
+        <h1>Gerenciamento de Backups e Exportação Automática</h1>
       </div>
 
-      {/* Seção de Status */}
-      <div className="backup-status-section">
-        <h2>📦 Status dos Backups</h2>
+      {/* Grid com as duas seções principais */}
+      <div className="admin-grid">
+        {/* Seção de Status */}
+        <div className="backup-status-section">
+          <h2>📦 Status dos Backups</h2>
 
-        {ultimoBackup ? (
-          <div className="ultimo-backup-info">
-            <div className="status-header">
-              <span className="status-badge">✓ Último backup automático</span>
+          {ultimoBackup ? (
+            <div className="ultimo-backup-info">
+              <div className="status-header">
+                <span className="status-badge">✓ Último backup automático</span>
+              </div>
+              <div className="status-details">
+                <p>
+                  <strong>Data:</strong> {ultimoBackup.dataFormatada}
+                </p>
+                <p>
+                  <strong>Tamanho:</strong> {formatarTamanho(ultimoBackup.tamanho)}
+                </p>
+              </div>
             </div>
-            <div className="status-details">
-              <p>
-                <strong>Data:</strong> {ultimoBackup.dataFormatada}
-              </p>
-              <p>
-                <strong>Tamanho:</strong> {formatarTamanho(ultimoBackup.tamanho)}
-              </p>
+          ) : (
+            <div className="info-message">
+              <p>Nenhum backup encontrado</p>
             </div>
-          </div>
-        ) : (
-          <div className="info-message">
-            <p>Nenhum backup encontrado</p>
-          </div>
-        )}
+          )}
 
-        <button
-          className="btn btn-primary"
-          onClick={handleFazerBackup}
-          disabled={fazendoBackup}
-        >
-          {fazendoBackup ? 'Criando backup...' : '💾 Fazer Backup Agora'}
-        </button>
-      </div>
+          <button
+            className="btn btn-primary"
+            onClick={handleFazerBackup}
+            disabled={fazendoBackup}
+          >
+            {fazendoBackup ? 'Criando backup...' : '💾 Fazer Backup Agora'}
+          </button>
+        </div>
 
-      {/* Seção de Exportação Automática */}
-      <div className="exportacao-section">
+        {/* Seção de Exportação Automática */}
+        <div className="exportacao-section">
         <h2>📊 Exportação Automática de Excel</h2>
         <div className="exportacao-content">
           <div className="exportacao-pasta-config-small">
@@ -270,11 +272,7 @@ export const Admin: React.FC = () => {
             <div className="exportacao-info-small">
               <p className="exportacao-text-small">✓ Arquivos salvos automaticamente:</p>
               <ul className="exportacao-list-small">
-                <li>clientes_YYYY-MM-DD.xlsx</li>
-                <li>terrenos_YYYY-MM-DD.xlsx</li>
-                <li>contratos_YYYY-MM-DD.xlsx</li>
-                <li>boletos_YYYY-MM-DD.xlsx</li>
-                <li>relatorio_completo_YYYY-MM-DD.xlsx</li>
+                <li>relatorio_DD-MM-YYYY.xlsx</li>
               </ul>
               <p className="exportacao-note-small">
                 Atualizados automaticamente quando há mudanças no banco de dados.
@@ -282,6 +280,7 @@ export const Admin: React.FC = () => {
             </div>
           )}
         </div>
+      </div>
       </div>
 
       {/* Seção de Histórico */}

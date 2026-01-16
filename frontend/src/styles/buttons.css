@@ -1,19 +1,20 @@
-/* Estilos padronizados para botões */
+/* Estilos padronizados para botões - tamanhos fixos em pixels */
 
 .btn-primary {
   background-color: #4A9A2A;
   color: white;
   border: none;
-  padding: 0.75rem 1.5rem;
-  border-radius: 4px;
+  padding: 8px 16px;
+  border-radius: 3px;
   cursor: pointer;
   font-weight: 500;
-  font-size: 0.95rem;
+  font-size: 11px;
   transition: all 0.2s;
-  min-height: 2.75rem;
+  min-height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  font-family: 'Roboto', sans-serif !important;
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -32,16 +33,17 @@
   background-color: #27ae60;
   color: white;
   border: none;
-  padding: 0.75rem 1.5rem;
-  border-radius: 4px;
+  padding: 8px 16px;
+  border-radius: 3px;
   cursor: pointer;
   font-weight: 500;
-  font-size: 0.95rem;
+  font-size: 11px;
   transition: all 0.2s;
-  min-height: 2.75rem;
+  min-height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  font-family: 'Roboto', sans-serif !important;
 }
 
 .btn-secondary:hover:not(:disabled) {
@@ -60,13 +62,13 @@
   background-color: #f39c12;
   color: white;
   border: none;
-  padding: 0.5rem 1rem;
-  border-radius: 4px;
+  padding: 6px 12px;
+  border-radius: 3px;
   cursor: pointer;
-  font-size: 0.9rem;
+  font-size: 11px;
   font-weight: 500;
   transition: all 0.2s;
-  min-height: 2.25rem;
+  min-height: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -88,13 +90,13 @@
   background-color: #e74c3c;
   color: white;
   border: none;
-  padding: 0.5rem 1rem;
-  border-radius: 4px;
+  padding: 6px 12px;
+  border-radius: 3px;
   cursor: pointer;
-  font-size: 0.9rem;
+  font-size: 11px;
   font-weight: 500;
   transition: all 0.2s;
-  min-height: 2.25rem;
+  min-height: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -116,13 +118,13 @@
   background-color: #95a5a6;
   color: white;
   border: none;
-  padding: 0.75rem 1.5rem;
-  border-radius: 4px;
+  padding: 8px 16px;
+  border-radius: 3px;
   cursor: pointer;
   font-weight: 500;
-  font-size: 0.95rem;
+  font-size: 11px;
   transition: all 0.2s;
-  min-height: 2.75rem;
+  min-height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;

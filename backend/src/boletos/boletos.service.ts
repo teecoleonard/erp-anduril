@@ -362,26 +362,47 @@ export class BoletosService {
           const diaFinal = Math.min(diaBase, ultimoDiaDoMes);
           dataVencimento.setDate(diaFinal);
 
+          const dataVencimentoStr = dataVencimento.toISOString().split('T')[0];
+          
+          // Se há filtros de período, verificar se a data está dentro do intervalo
+          if (filtros.data_vencimento_inicio || filtros.data_vencimento_fim) {
+            const dentroIntervalo = 
+              (!filtros.data_vencimento_inicio || dataVencimentoStr >= filtros.data_vencimento_inicio) &&
+              (!filtros.data_vencimento_fim || dataVencimentoStr <= filtros.data_vencimento_fim);
+            
+            if (!dentroIntervalo) {
+              // Data fora do intervalo, pular esta parcela
+              continue;
+            }
+          }
+
           const valorParcelaAtual = parcela === 1 
             ? (contrato.primeira_parcela ?? contrato.valor_parcela) 
             : contrato.valor_parcela;
 
           const numeroBoleto = `BOL-${contratoId}-${parcela.toString().padStart(3, '0')}-${Date.now().toString().slice(-8)}`;
 
+          // Buscar cadastro_simplificado_id do cliente (se existir)
+          const cadastroSimplificado = db
+            .prepare('SELECT id FROM cadastro_simplificado WHERE cadastro_contratual_id = ? LIMIT 1')
+            .get(contrato.cliente_id) as { id: number } | undefined;
+          const cadastroSimplificadoId = cadastroSimplificado?.id || null;
+
           const result = db
             .prepare(
               `INSERT INTO boletos (
-                contrato_id, cliente_id, numero_boleto, parcela,
+                contrato_id, cliente_id, cadastro_simplificado_id, numero_boleto, parcela,
                 valor_parcela, data_vencimento, status
-              ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
             )
             .run(
               contratoId,
               contrato.cliente_id,
+              cadastroSimplificadoId,
               numeroBoleto,
               parcela,
               valorParcelaAtual,
-              dataVencimento.toISOString().split('T')[0],
+              dataVencimentoStr,
               'aberto',
             );
 
@@ -438,16 +459,23 @@ export class BoletosService {
 
             const numeroBoleto = `BOL-${contrato.id}-${parcela.toString().padStart(3, '0')}-${Date.now().toString().slice(-8)}`;
 
+            // Buscar cadastro_simplificado_id do cliente (se existir)
+            const cadastroSimplificado = db
+              .prepare('SELECT id FROM cadastro_simplificado WHERE cadastro_contratual_id = ? LIMIT 1')
+              .get(contrato.cliente_id) as { id: number } | undefined;
+            const cadastroSimplificadoId = cadastroSimplificado?.id || null;
+
             const result = db
               .prepare(
                 `INSERT INTO boletos (
-                  contrato_id, cliente_id, numero_boleto, parcela,
+                  contrato_id, cliente_id, cadastro_simplificado_id, numero_boleto, parcela,
                   valor_parcela, data_vencimento, status
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
               )
               .run(
                 contrato.id,
                 contrato.cliente_id,
+                cadastroSimplificadoId,
                 numeroBoleto,
                 parcela,
                 valorParcelaAtual,
@@ -515,16 +543,23 @@ export class BoletosService {
 
             const numeroBoleto = `BOL-${contrato.id}-${parcela.toString().padStart(3, '0')}-${Date.now().toString().slice(-8)}`;
 
+            // Buscar cadastro_simplificado_id do cliente (se existir)
+            const cadastroSimplificado = db
+              .prepare('SELECT id FROM cadastro_simplificado WHERE cadastro_contratual_id = ? LIMIT 1')
+              .get(contrato.cliente_id) as { id: number } | undefined;
+            const cadastroSimplificadoId = cadastroSimplificado?.id || null;
+
             const result = db
               .prepare(
                 `INSERT INTO boletos (
-                  contrato_id, cliente_id, numero_boleto, parcela,
+                  contrato_id, cliente_id, cadastro_simplificado_id, numero_boleto, parcela,
                   valor_parcela, data_vencimento, status
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
               )
               .run(
                 contrato.id,
                 contrato.cliente_id,
+                cadastroSimplificadoId,
                 numeroBoleto,
                 parcela,
                 valorParcelaAtual,

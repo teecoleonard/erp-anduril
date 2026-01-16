@@ -48,20 +48,67 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
   /**
    * Formata valor monetário (multiplica por 100 e preenche com zeros)
    */
+  /**
+   * Formata valor numérico (em centavos)
+   * IMPORTANTE: Retorna string numérica pura (sem espaços ou caracteres não numéricos)
+   */
   private formatarValor(valor: number, tamanho: number): string {
     const valorCentavos = Math.round(valor * 100);
-    return String(valorCentavos).padStart(tamanho, '0').slice(0, tamanho);
+    const valorFormatado = String(valorCentavos).padStart(tamanho, '0').slice(0, tamanho);
+    // Garantir que é numérico puro (sem espaços)
+    return valorFormatado.replace(/\D/g, '').padStart(tamanho, '0').slice(0, tamanho);
   }
 
   /**
    * Formata data DDMMAAAA
+   * IMPORTANTE: Se a data for inválida ou não fornecida, retorna '00000000'
    */
-  private formatarData(data: string | Date): string {
-    const date = typeof data === 'string' ? new Date(data) : data;
-    const dia = String(date.getDate()).padStart(2, '0');
-    const mes = String(date.getMonth() + 1).padStart(2, '0');
-    const ano = String(date.getFullYear());
-    return `${dia}${mes}${ano}`;
+  private formatarData(data: string | Date | null | undefined): string {
+    // Verificar se data é null, undefined ou string vazia
+    if (!data || (typeof data === 'string' && data.trim() === '')) {
+      return '00000000';
+    }
+    try {
+      let date: Date;
+      if (typeof data === 'string') {
+        // Se for string no formato YYYY-MM-DD, parsear manualmente para evitar problemas de timezone
+        const match = data.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (match) {
+          const [, ano, mes, dia] = match;
+          date = new Date(parseInt(ano), parseInt(mes) - 1, parseInt(dia));
+        } else {
+          date = new Date(data);
+        }
+      } else {
+        date = data;
+      }
+      
+      // Verificar se a data é válida
+      if (!date || isNaN(date.getTime())) {
+        return '00000000';
+      }
+      
+      const dia = String(date.getDate()).padStart(2, '0');
+      const mes = String(date.getMonth() + 1).padStart(2, '0');
+      const ano = String(date.getFullYear());
+      const dataFormatada = `${dia}${mes}${ano}`;
+      
+      // Validar se a data formatada tem exatamente 8 dígitos e é válida
+      const diaNum = parseInt(dia);
+      const mesNum = parseInt(mes);
+      const anoNum = parseInt(ano);
+      if (dataFormatada.length !== 8 || 
+          dataFormatada.includes('NaN') || 
+          isNaN(diaNum) || isNaN(mesNum) || isNaN(anoNum) ||
+          diaNum < 1 || diaNum > 31 || 
+          mesNum < 1 || mesNum > 12 ||
+          anoNum < 1900 || anoNum > 2100) {
+        return '00000000';
+      }
+      return dataFormatada;
+    } catch (error) {
+      return '00000000';
+    }
   }
 
   /**
@@ -82,8 +129,50 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
     return documento.replace(/\D/g, '');
   }
 
+  /**
+   * Formata código da cooperativa para 5 dígitos conforme especificação Sicoob
+   * Regra: Se tiver 4 dígitos, adiciona zero à direita (0001 -> 00010)
+   *        Se tiver menos de 4, preenche à esquerda até 4, depois adiciona zero à direita (1 -> 00010)
+   *        Se tiver 5 ou mais, corta para 5 dígitos
+   */
+  private formatarCooperativa(codigoCooperativa: string | undefined): string {
+    const cooperativaRaw = (codigoCooperativa || '0001').replace(/\D/g, '');
+    
+    if (cooperativaRaw.length === 4) {
+      // Se tiver exatamente 4 dígitos, adiciona zero à direita
+      return (cooperativaRaw + '0').slice(0, 5);
+    } else if (cooperativaRaw.length < 4) {
+      // Se tiver menos de 4, preenche à esquerda até 4, depois adiciona zero à direita
+      return (cooperativaRaw.padStart(4, '0') + '0').slice(0, 5);
+    } else {
+      // Se tiver 5 ou mais, corta para 5
+      return cooperativaRaw.slice(0, 5);
+    }
+  }
+
   gerarHeaderArquivo(dadosEmpresa: DadosEmpresa, numeroSequencial: number): HeaderArquivo {
     const dataHora = new Date();
+    
+    // Validação: CNPJ/CPF não pode estar vazio
+    if (!dadosEmpresa.numeroInscricao || dadosEmpresa.numeroInscricao.trim() === '') {
+      throw new BadRequestException('Número de inscrição (CNPJ/CPF) da empresa não pode estar vazio');
+    }
+    
+    // IMPORTANTE: Conta corrente deve ter exatamente 12 dígitos (posições 59-70)
+    // Remove caracteres não numéricos, limita a 12 dígitos e preenche com zeros à esquerda
+    // IMPORTANTE: NÃO incluir o dígito verificador na conta corrente
+    const contaCorrenteLimpa = (dadosEmpresa.contaCorrente || '').replace(/\D/g, '');
+    const contaCorrente = contaCorrenteLimpa.slice(0, 12).padStart(12, '0');
+    
+    // IMPORTANTE: Posições 53-57 devem conter o "Prefixo da Cooperativa" (5 dígitos)
+    // Usar APENAS codigoCooperativa (já vem do banco ou .env como fallback no remessa.service.ts)
+    // NÃO usar agencia como fallback - são campos diferentes
+    const cooperativa = this.formatarCooperativa(dadosEmpresa.codigoCooperativa);
+    
+    // IMPORTANTE: Pos 19-32 - Número de inscrição (14 dígitos para CNPJ, 11 para CPF)
+    // Remove formatação, limita ao tamanho correto e preenche com zeros à esquerda
+    const numeroInscricaoLimpo = dadosEmpresa.numeroInscricao.replace(/\D/g, '');
+    const numeroInscricao = numeroInscricaoLimpo.padStart(14, '0').slice(0, 14);
     
     return {
       codigoBanco: this.codigoBanco,
@@ -91,11 +180,11 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
       tipoRegistro: '0',
       filler1: this.formatarCampo('', 9), // Pos 9-17: CNAB
       tipoInscricao: dadosEmpresa.tipoInscricao, // Pos 18
-      numeroInscricao: this.formatarNumero(dadosEmpresa.numeroInscricao, 14), // Pos 19-32
+      numeroInscricao: numeroInscricao, // Pos 19-32: CNPJ/CPF (14 dígitos)
       codigoConvenio: this.formatarCampo('', 20), // Pos 33-52: Preencher com espaços em branco
-      agencia: this.formatarNumero(dadosEmpresa.agencia || '', 5), // Pos 53-57: Prefixo da Cooperativa
+      agencia: cooperativa, // Pos 53-57: Prefixo da Cooperativa (5 dígitos)
       digitoAgencia: this.formatarCampo(dadosEmpresa.digitoAgencia || '', 1), // Pos 58: DV Prefixo
-      contaCorrente: this.formatarNumero(dadosEmpresa.contaCorrente || '', 12), // Pos 59-70: Conta Corrente
+      contaCorrente: contaCorrente, // Pos 59-70: Conta Corrente (12 dígitos)
       digitoConta: this.formatarCampo(dadosEmpresa.digitoConta || '', 1), // Pos 71: DV Conta
       digitoAgenciaConta: this.formatarNumero('0', 1), // Pos 72: DV Ag/Conta - Preencher com zero
       nomeEmpresa: this.formatarCampo(dadosEmpresa.nomeEmpresa, 30), // Pos 73-102: Nome da Empresa (30 bytes)
@@ -116,6 +205,27 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
   gerarHeaderLote(dadosEmpresa: DadosEmpresa, numeroLote: number, numeroRemessa: string): HeaderLote {
     const dataHora = new Date();
     
+    // Validação: CNPJ/CPF não pode estar vazio
+    if (!dadosEmpresa.numeroInscricao || dadosEmpresa.numeroInscricao.trim() === '') {
+      throw new BadRequestException('Número de inscrição (CNPJ/CPF) da empresa não pode estar vazio');
+    }
+    
+    // IMPORTANTE: Conta corrente deve ter exatamente 12 dígitos (posições 60-71)
+    // Remove caracteres não numéricos, limita a 12 dígitos e preenche com zeros à esquerda
+    // IMPORTANTE: NÃO incluir o dígito verificador na conta corrente
+    const contaCorrenteLimpa = (dadosEmpresa.contaCorrente || '').replace(/\D/g, '');
+    const contaCorrente = contaCorrenteLimpa.slice(0, 12).padStart(12, '0');
+    
+    // IMPORTANTE: Posições 54-58 devem conter o "Prefixo da Cooperativa" (5 dígitos)
+    // Usar APENAS codigoCooperativa (já vem do banco ou .env como fallback no remessa.service.ts)
+    // NÃO usar agencia como fallback - são campos diferentes
+    const cooperativa = this.formatarCooperativa(dadosEmpresa.codigoCooperativa);
+    
+    // IMPORTANTE: Pos 19-33 - Número de inscrição (15 dígitos - CNPJ com zero à esquerda ou CPF)
+    // Remove formatação, limita a 15 dígitos e preenche com zeros à esquerda
+    const numeroInscricaoLimpo = dadosEmpresa.numeroInscricao.replace(/\D/g, '');
+    const numeroInscricao = numeroInscricaoLimpo.padStart(15, '0').slice(0, 15);
+    
     return {
       codigoBanco: this.codigoBanco,
       loteServico: this.formatarNumero(numeroLote, 4), // Pos 4-7
@@ -126,11 +236,11 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
       versaoLayoutLote: '040', // Pos 14-16
       filler2: this.formatarCampo('', 1), // Pos 17: CNAB
       tipoInscricao: dadosEmpresa.tipoInscricao, // Pos 18
-      numeroInscricao: this.formatarNumero(dadosEmpresa.numeroInscricao, 15), // Pos 19-33 (15 bytes)
+      numeroInscricao: numeroInscricao, // Pos 19-33: CNPJ/CPF (15 dígitos)
       codigoConvenio: this.formatarCampo('', 20), // Pos 34-53: Preencher com espaços em branco
-      agencia: this.formatarNumero(dadosEmpresa.agencia || '', 5), // Pos 54-58: Prefixo da Cooperativa
+      agencia: cooperativa, // Pos 54-58: Prefixo da Cooperativa (5 dígitos)
       digitoAgencia: this.formatarCampo(dadosEmpresa.digitoAgencia || '', 1), // Pos 59: DV Prefixo
-      contaCorrente: this.formatarNumero(dadosEmpresa.contaCorrente || '', 12), // Pos 60-71: Conta Corrente
+      contaCorrente: contaCorrente, // Pos 60-71: Conta Corrente (12 dígitos)
       digitoConta: this.formatarCampo(dadosEmpresa.digitoConta || '', 1), // Pos 72: DV Conta
       digitoAgenciaConta: this.formatarCampo('', 1), // Pos 73: DV Ag/Conta - Preencher com espaço
       nomeEmpresa: this.formatarCampo(dadosEmpresa.nomeEmpresa, 30), // Pos 74-103: Nome da Empresa (30 bytes)
@@ -148,8 +258,33 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
     if (!boleto.nosso_numero) {
       throw new BadRequestException(`Boleto ${boleto.id} não possui nosso número. O nosso número só é gerado quando o CNAB (remessa) é gerado.`);
     }
-    const nossoNumero = boleto.nosso_numero.replace(/\D/g, '').padStart(20, '0').slice(0, 20);
-    const contaCorrente = (dadosEmpresa.contaCorrente || '').replace(/\D/g, '').padStart(9, '0').slice(0, 9);
+    
+    // Formatar campo "Nosso Número" conforme especificação Sicoob (SEQ 13.3P, Posições 38-57, 20 caracteres)
+    // Estrutura: NumTitulo(10) + Parcela(2) + Modalidade(2) + TipoFormulario(1) + Brancos(5)
+    // Se Beneficiário Emite (identificacaoEmissao = '2'):
+    // - NumTitulo: nosso número gerado (8 dígitos) + 2 zeros à esquerda = 10 posições
+    // - Parcela: número da parcela formatado como "01" se não houver ou parcela única
+    // - Modalidade: código da modalidade (2 dígitos)
+    // - Tipo Formulário: "4" = A4 sem envelopamento (padrão)
+    // - 5 espaços em branco
+    const nossoNumeroGerado = boleto.nosso_numero.replace(/\D/g, '').padStart(8, '0').slice(0, 8); // 8 dígitos
+    const numTitulo = nossoNumeroGerado.padStart(10, '0').slice(0, 10); // 10 posições (8 dígitos + 2 zeros à esquerda)
+    const parcela = boleto.parcela ? this.formatarNumero(boleto.parcela, 2) : '01'; // 2 posições ("01" se parcela única)
+    const modalidade = (dadosEmpresa.modalidade || '01').padStart(2, '0').slice(0, 2); // 2 posições
+    const tipoFormulario = '4'; // 1 posição: "4" = A4 sem envelopamento
+    const brancos = this.formatarCampo('', 5); // 5 espaços em branco
+    const nossoNumero = `${numTitulo}${parcela}${modalidade}${tipoFormulario}${brancos}`; // Total: 20 caracteres
+    
+    // IMPORTANTE: Conta corrente deve ter exatamente 12 dígitos (posições 24-35 do Segmento P)
+    // Remove caracteres não numéricos, limita a 12 dígitos e preenche com zeros à esquerda
+    // IMPORTANTE: NÃO incluir o dígito verificador na conta corrente
+    const contaCorrenteLimpa = (dadosEmpresa.contaCorrente || '').replace(/\D/g, '');
+    const contaCorrente = contaCorrenteLimpa.slice(0, 12).padStart(12, '0');
+    
+    // IMPORTANTE: Posições 18-22 devem conter o "Prefixo da Cooperativa" (5 dígitos)
+    // Usar APENAS codigoCooperativa (já vem do banco ou .env como fallback no remessa.service.ts)
+    // NÃO usar agencia como fallback - são campos diferentes
+    const cooperativa = this.formatarCooperativa(dadosEmpresa.codigoCooperativa);
     
     return {
       codigoBanco: this.codigoBanco,
@@ -159,40 +294,46 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
       codigoSegmento: 'P',
       filler1: this.formatarCampo('', 1),
       codigoMovimentoRemessa: '01', // 01 = Entrada de título
-      agencia: this.formatarNumero(dadosEmpresa.agencia || '', 5),
-      digitoAgencia: this.formatarCampo(dadosEmpresa.digitoAgencia || '', 1),
-      numeroConta: this.formatarNumero(contaCorrente, 12),
+      agencia: cooperativa, // Pos 18-22: Prefixo da Cooperativa (5 dígitos)
+      digitoAgencia: this.formatarCampo(dadosEmpresa.digitoAgencia || '', 1), // Pos 23: DV Prefixo
+      numeroConta: contaCorrente, // Pos 24-35: Conta Corrente (12 dígitos)
       digitoConta: this.formatarCampo(dadosEmpresa.digitoConta || '', 1),
       digitoAgenciaConta: this.formatarCampo('', 1),
       nossoNumero: nossoNumero,
-      codigoCarteira: '1', // 1 = Simples
+      codigoCarteira: (() => {
+        // Usar carteira do banco se disponível e válida ('1', '2' ou '3'), senão usar '1' como padrão
+        const carteiraLimpa = (dadosEmpresa.carteira || '').replace(/\D/g, '').slice(0, 1);
+        return (carteiraLimpa === '1' || carteiraLimpa === '2' || carteiraLimpa === '3') ? carteiraLimpa : '1';
+      })(), // 1 = Simples (usar dadosEmpresa.carteira se disponível e válida, senão '1')
       formaCadastramento: '0', // 0 conforme layout Sicoob
       tipoDocumento: this.formatarCampo('', 1), // Espaço em branco conforme layout Sicoob
       identificacaoEmissao: '2', // 2 = Cliente emite
-      identificacaoEntrega: '1', // 1 = Entrega via correio
+      identificacaoEntrega: '2', // 2 = Beneficiário Distribui (conforme especificação SEQ 18.3P)
       numeroDocumento: this.formatarCampo(boleto.numero_boleto, 15),
       dataVencimento: this.formatarData(boleto.data_vencimento),
-      valorTitulo: this.formatarValor(boleto.valor_parcela, 13), // 13 bytes conforme layout Sicoob
-      agenciaCobradora: this.formatarNumero('00000', 5),
-      digitoAgenciaCobradora: this.formatarCampo('', 1),
-      especieTitulo: '01', // 01 = Duplicata
-      aceite: 'N', // N = Não aceito
-      dataEmissao: this.formatarData(new Date()),
-      codigoJurosMora: '1', // 1 = Valor por dia
-      dataJurosMora: this.formatarData(boleto.data_vencimento),
-      valorJurosMora: this.formatarValor(0, 13), // 13 bytes conforme layout Sicoob
-      codigoDesconto1: '0', // 0 = Sem desconto
-      dataDesconto1: this.formatarData(new Date()),
-      valorDesconto1: this.formatarValor(0, 13), // 13 bytes conforme layout Sicoob
-      valorIOF: this.formatarValor(0, 13), // 13 bytes conforme layout Sicoob
-      valorAbatimento: this.formatarValor(0, 13), // 13 bytes conforme layout Sicoob
-      identificacaoTituloEmpresa: this.formatarCampo(boleto.numero_boleto, 25),
-      codigoProtesto: '3', // 3 = Não protestar
-      numeroDiasProtesto: this.formatarNumero('0', 2),
-      codigoBaixaDevolucao: '0', // 0 conforme layout Sicoob
-      numeroDiasBaixaDevolucao: this.formatarCampo('', 3), // Espaços em branco conforme layout Sicoob
-      codigoMoeda: '09', // 09 = Real
-      numeroContratoOperacao: this.formatarCampo('0000000000', 10), // 10 bytes conforme layout Sicoob
+      valorTitulo: this.formatarValor(boleto.valor_parcela, 15), // Pos 86-100: 15 bytes conforme validador Sicoob (especificação indica 13 bytes de dados, mas validador exige 15 bytes nas posições)
+      agenciaCobradora: '00000', // Pos 101-105: Numérico 5 dígitos - "00000" (sem espaços)
+      digitoAgenciaCobradora: this.formatarCampo('', 1), // Pos 106: Espaço em branco conforme validador Sicoob
+      especieTitulo: '02', // Pos 107-108: Numérico 2 dígitos - "02" = Duplicata Mercantil (não "01" que pode estar sendo interpretado como "N1")
+      aceite: 'N', // Pos 109: N = Não aceito
+      dataEmissao: this.formatarData(boleto.created_at || new Date()), // Pos 110-117: DDMMAAAA (usa created_at como data de emissão)
+      codigoJurosMora: '0', // Pos 118: '0' = Isento conforme validador Sicoob (aceita apenas '0', '1' ou '2')
+      dataJurosMora: '00000000', // Pos 119-126: Quando código é '0' (Isento), não deve informar data conforme validador Sicoob
+      valorJurosMora: this.formatarValor(0, 15), // Pos 127-141: 15 bytes conforme validador Sicoob (especificação indica 13 bytes de dados, mas validador exige 15 bytes nas posições)
+      codigoDesconto1: '0', // Pos 142: 0 = Sem desconto
+      dataDesconto1: '00000000', // Pos 143-150: DDMMAAAA ou 00000000 (não usar data atual se não houver desconto)
+      valorDesconto1: this.formatarValor(0, 15), // Pos 151-165: 15 bytes conforme validador Sicoob (especificação indica 13 bytes de dados, mas validador exige 15 bytes nas posições)
+      valorIOF: this.formatarValor(0, 15), // Pos 166-180: 15 bytes conforme validador Sicoob (especificação indica 13 bytes de dados, mas validador exige 15 bytes nas posições)
+      valorAbatimento: this.formatarValor(0, 15), // Pos 181-195: 15 bytes NUMÉRICO conforme validador Sicoob (especificação indica 13 bytes de dados, mas validador exige 15 bytes nas posições)
+      identificacaoTituloEmpresa: this.formatarCampo(boleto.numero_boleto || '', 25), // Pos 196-220: 25 bytes alfanumérico
+      codigoProtesto: '3', // Pos 221: 3 = Não protestar
+      numeroDiasProtesto: '00', // Pos 222-223: Numérico 2 dígitos - "00" (não "0")
+      codigoBaixaDevolucao: '0', // Pos 224: 0 conforme layout Sicoob
+      numeroDiasBaixaDevolucao: this.formatarCampo('', 3), // Pos 225-227: Espaços em branco conforme layout Sicoob
+      codigoMoeda: '09', // Pos 228-229: 09 = Real
+      numeroContratoOperacao: boleto.contrato_id 
+        ? this.formatarNumero(String(boleto.contrato_id).replace(/\D/g, ''), 10) 
+        : '0000000000', // Pos 230-239: Numérico 10 dígitos (não alfanumérico, não pode ser vazio)
     };
   }
 
@@ -224,11 +365,11 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
       sufixoCep: this.formatarNumero(cepPartes[1], 3), // Pos 134-136 (3 bytes)
       cidadeSacado: this.formatarCampo(cliente.cidade || '', 15), // Pos 137-151 (15 bytes)
       ufSacado: this.formatarCampo(cliente.uf || '', 2), // Pos 152-153 (2 bytes)
-      tipoInscricaoSacador: '0', // Pos 154: 0 = Não informado
-      numeroInscricaoSacador: this.formatarCampo('', 15), // Pos 155-169 (15 bytes)
-      nomeSacador: this.formatarCampo('', 40), // Pos 170-209 (40 bytes)
+      tipoInscricaoSacador: '0', // Pos 154: '0' = Não informado
+      numeroInscricaoSacador: this.formatarNumero('0', 15), // Pos 155-169: Numérico 15 dígitos (preencher com zeros, não espaços)
+      nomeSacador: this.formatarCampo('', 40), // Pos 170-209: 40 bytes - Espaços em branco
       codigoBancoCorrespondente: '000', // Pos 210-212: "000" se não usar banco correspondente
-      nossoNumeroBancoCorrespondente: this.formatarCampo('000', 20), // Pos 213-232: "000" alinhado à esquerda
+      nossoNumeroBancoCorrespondente: this.formatarCampo('', 20), // Pos 213-232: 20 bytes - Espaços em branco (não "000")
       filler2: this.formatarCampo('', 8), // Pos 233-240: CNAB (8 bytes)
     };
   }
@@ -244,25 +385,25 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
       codigoMovimentoRemessa: '01', // 01 = Entrada de título
       codigoDesconto2: '0', // 0 = Não Conceder desconto
       dataDesconto2: '00000000', // DDMMAAAA
-      valorDesconto2: this.formatarValor(0, 13), // 13 bytes com 2 decimais conforme layout Sicoob
+      valorDesconto2: this.formatarValor(0, 15), // Pos 27-41: 15 bytes conforme validador Sicoob (especificação indica 13 bytes de dados, mas validador exige 15 bytes nas posições)
       codigoDesconto3: '0', // 0 = Não Conceder desconto
       dataDesconto3: '00000000', // DDMMAAAA
-      valorDesconto3: '0000000000000', // 13 bytes conforme layout Sicoob
-      codigoMulta: '0', // 0 = Isento
-      dataMulta: this.formatarData(boleto.data_vencimento), // DDMMAAAA - Data de Vencimento
-      valorMulta: this.formatarValor(0, 13), // 13 bytes com 2 decimais conforme layout Sicoob
+      valorDesconto3: this.formatarValor(0, 15), // Pos 51-65: 15 bytes conforme validador Sicoob (especificação indica 13 bytes de dados, mas validador exige 15 bytes nas posições)
+      codigoMulta: '0', // Pos 66: 0 = Isento
+      dataMulta: '00000000', // Pos 67-74: DDMMAAAA - "00000000" quando isento (não usar data de vencimento)
+      valorMulta: this.formatarValor(0, 15), // Pos 75-89: 15 bytes NUMÉRICO conforme validador Sicoob (especificação indica 13 bytes de dados, mas validador exige 15 bytes nas posições)
       informacaoPagador: this.formatarCampo('', 10), // 10 bytes - Preencher com espaços
       mensagem3: this.formatarCampo('', 40), // 40 bytes - Mensagem 3
       mensagem4: this.formatarCampo('', 40), // 40 bytes - Mensagem 4
       filler2: this.formatarCampo('', 20), // 20 bytes - CNAB
-      codigoOcorrenciaPagador: '00000000', // 8 bytes
-      codigoBancoDebito: '000', // 3 bytes
-      codigoAgenciaDebito: '00000', // 5 bytes
-      digitoAgenciaDebito: this.formatarCampo('', 1), // 1 byte - Espaço
-      contaCorrenteDebito: '000000000000', // 12 bytes
-      digitoContaDebito: this.formatarCampo('', 1), // 1 byte - Espaço
-      digitoAgenciaContaDebito: this.formatarCampo('', 1), // 1 byte - Espaço
-      avisoDebitoAutomatico: '0', // 1 byte
+      codigoOcorrenciaPagador: '00000000', // Pos 200-207: 8 bytes numérico
+      codigoBancoDebito: '000', // Pos 208-210: 3 bytes NUMÉRICO (não "00" com espaço)
+      codigoAgenciaDebito: '00000', // Pos 211-215: 5 bytes NUMÉRICO
+      digitoAgenciaDebito: this.formatarCampo('', 1), // Pos 216: 1 byte - Espaço
+      contaCorrenteDebito: '000000000000', // Pos 217-228: 12 bytes NUMÉRICO (sem espaços)
+      digitoContaDebito: this.formatarCampo('', 1), // Pos 229: 1 byte - Espaço
+      digitoAgenciaContaDebito: this.formatarCampo('', 1), // Pos 230: 1 byte - Espaço
+      avisoDebitoAutomatico: '0', // Pos 231: 1 byte NUMÉRICO (não espaço)
       filler3: this.formatarCampo('', 9), // 9 bytes - CNAB
     };
   }
@@ -295,13 +436,13 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
       filler1: this.formatarCampo('', 9), // Pos 9-17: CNAB
       quantidadeRegistrosLote: this.formatarNumero(quantidadeRegistros, 6), // Pos 18-23
       quantidadeTitulosCobrancaSimples: this.formatarNumero(quantidadeTitulos, 6), // Pos 24-29
-      valorTotalTitulosCarteiraSimples: this.formatarValor(somaValores, 15), // Pos 30-46 (15 bytes com 2 decimais)
+      valorTotalTitulosCarteiraSimples: this.formatarValor(somaValores, 17), // Pos 30-46: 17 bytes conforme validador Sicoob (especificação indica 15 bytes de dados, mas validador exige 17 bytes nas posições)
       quantidadeTitulosCobrancaVinculada: this.formatarNumero('0', 6), // Pos 47-52: Não utilizado
-      valorTotalTitulosCarteiraVinculada: this.formatarValor(0, 15), // Pos 53-69: Não utilizado
+      valorTotalTitulosCarteiraVinculada: this.formatarValor(0, 17), // Pos 53-69: 17 bytes conforme validador Sicoob
       quantidadeTitulosCobrancaCaucionada: this.formatarNumero('0', 6), // Pos 70-75: Não utilizado
-      valorTotalTitulosCarteiraCaucionada: this.formatarValor(0, 15), // Pos 76-92: Não utilizado
+      valorTotalTitulosCarteiraCaucionada: this.formatarValor(0, 17), // Pos 76-92: 17 bytes conforme validador Sicoob
       quantidadeTitulosCobrancaDescontada: this.formatarNumero('0', 6), // Pos 93-98: Não utilizado
-      valorTotalTitulosCarteiraDescontada: this.formatarValor(0, 15), // Pos 99-115: Não utilizado
+      valorTotalTitulosCarteiraDescontada: this.formatarValor(0, 17), // Pos 99-115: 17 bytes conforme validador Sicoob (especificação indica 15 bytes de dados, mas validador exige 17 bytes nas posições)
       numeroAvisoLancamento: this.formatarCampo('', 8), // Pos 116-123: Espaços em branco
       filler2: this.formatarCampo('', 117), // Pos 124-240: CNAB (117 bytes)
     };
@@ -347,7 +488,7 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
         s.codigoSegmento + s.filler1 + s.codigoMovimentoRemessa + s.agencia + s.digitoAgencia +
         s.numeroConta + s.digitoConta + s.digitoAgenciaConta + s.nossoNumero + s.codigoCarteira +
         s.formaCadastramento + s.tipoDocumento + s.identificacaoEmissao + s.identificacaoEntrega +
-        s.numeroDocumento + s.dataVencimento + s.valorTitulo + s.agenciaCobradora +
+        s.numeroDocumento + s.dataVencimento + s.valorTitulo + s.agenciaCobradora + // valorTitulo já tem 15 bytes (pos 86-100)
         s.digitoAgenciaCobradora + s.especieTitulo + s.aceite + s.dataEmissao +
         s.codigoJurosMora + s.dataJurosMora + s.valorJurosMora + s.codigoDesconto1 +
         s.dataDesconto1 + s.valorDesconto1 + s.valorIOF + s.valorAbatimento +
@@ -388,7 +529,7 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
         t.valorTotalTitulosCarteiraSimples + t.quantidadeTitulosCobrancaVinculada +
         t.valorTotalTitulosCarteiraVinculada + t.quantidadeTitulosCobrancaCaucionada +
         t.valorTotalTitulosCarteiraCaucionada + t.quantidadeTitulosCobrancaDescontada +
-        t.valorTotalTitulosCarteiraDescontada + t.numeroAvisoLancamento + t.filler2;
+        t.valorTotalTitulosCarteiraDescontada + t.numeroAvisoLancamento + t.filler2; // valorTotalTitulosCarteiraDescontada já tem 17 bytes (pos 99-115)
     } else if ('tipoRegistro' in registro && registro.tipoRegistro === '9') {
       // Trailer Arquivo
       const t = registro as TrailerArquivo;

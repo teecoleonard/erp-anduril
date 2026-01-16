@@ -65,7 +65,7 @@ export interface SegmentoP {
   dataVencimento: string; // Formato DDMMAAAA
 
   // Posições 86-100: Valor nominal do título
-  valorTitulo: string; // 13 bytes com 2 decimais (conforme layout Sicoob)
+  valorTitulo: string; // 15 bytes conforme validador Sicoob (especificação indica 13 bytes de dados, mas validador exige 15 bytes nas posições)
 
   // Posições 101-105: Agência encarregada da cobrança
   agenciaCobradora: string; // 5 dígitos (00000 se não houver)
@@ -89,7 +89,7 @@ export interface SegmentoP {
   dataJurosMora: string; // Formato DDMMAAAA
 
   // Posições 127-141: Valor do juros de mora por dia/taxa
-  valorJurosMora: string; // 13 bytes com 2 decimais (conforme layout Sicoob)
+  valorJurosMora: string; // 15 bytes conforme validador Sicoob (especificação indica 13 bytes de dados, mas validador exige 15 bytes nas posições)
 
   // Posições 142-142: Código do desconto 1
   codigoDesconto1: string; // '0' = Sem desconto
@@ -98,13 +98,13 @@ export interface SegmentoP {
   dataDesconto1: string; // Formato DDMMAAAA
 
   // Posições 151-165: Valor/percentual do desconto 1
-  valorDesconto1: string; // 13 bytes com 2 decimais (conforme layout Sicoob)
+  valorDesconto1: string; // 15 bytes conforme validador Sicoob (especificação indica 13 bytes de dados, mas validador exige 15 bytes nas posições)
 
   // Posições 166-180: Valor do IOF a ser recolhido
-  valorIOF: string; // 13 bytes com 2 decimais (conforme layout Sicoob)
+  valorIOF: string; // 15 bytes conforme validador Sicoob (especificação indica 13 bytes de dados, mas validador exige 15 bytes nas posições)
 
   // Posições 181-195: Valor do abatimento
-  valorAbatimento: string; // 13 bytes com 2 decimais (conforme layout Sicoob)
+  valorAbatimento: string; // 15 bytes conforme validador Sicoob (posições 181-195, especificação indica 13 bytes de dados, mas validador exige 15 bytes)
 
   // Posições 196-220: Identificação do título na empresa
   identificacaoTituloEmpresa: string; // 25 caracteres

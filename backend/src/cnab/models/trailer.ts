@@ -24,25 +24,25 @@ export interface TrailerLote {
   quantidadeTitulosCobrancaSimples: string; // 6 bytes
 
   // Posições 30-46: Totalização da Cobrança Simples - Valor Total dos Títulos em Carteiras
-  valorTotalTitulosCarteiraSimples: string; // 15 bytes com 2 decimais
+  valorTotalTitulosCarteiraSimples: string; // 17 bytes conforme validador Sicoob (especificação indica 15 bytes de dados, mas validador exige 17 bytes nas posições)
 
   // Posições 47-52: Totalização da Cobrança Vinculada - Quantidade de Títulos em Cobrança
   quantidadeTitulosCobrancaVinculada: string; // 6 bytes
 
   // Posições 53-69: Totalização da Cobrança Vinculada - Valor Total dos Títulos em Carteiras
-  valorTotalTitulosCarteiraVinculada: string; // 15 bytes com 2 decimais
+  valorTotalTitulosCarteiraVinculada: string; // 17 bytes conforme validador Sicoob (especificação indica 15 bytes de dados, mas validador exige 17 bytes nas posições)
 
   // Posições 70-75: Totalização da Cobrança Caucionada - Quantidade de Títulos em Cobrança
   quantidadeTitulosCobrancaCaucionada: string; // 6 bytes
 
   // Posições 76-92: Totalização da Cobrança Caucionada - Valor Total dos Títulos em Carteiras
-  valorTotalTitulosCarteiraCaucionada: string; // 15 bytes com 2 decimais
+  valorTotalTitulosCarteiraCaucionada: string; // 17 bytes conforme validador Sicoob (especificação indica 15 bytes de dados, mas validador exige 17 bytes nas posições)
 
   // Posições 93-98: Totalização da Cobrança Descontada - Quantidade de Títulos em Cobrança
   quantidadeTitulosCobrancaDescontada: string; // 6 bytes
 
   // Posições 99-115: Totalização da Cobrança Descontada - Valor Total dos Títulos em Carteiras
-  valorTotalTitulosCarteiraDescontada: string; // 15 bytes com 2 decimais
+  valorTotalTitulosCarteiraDescontada: string; // 17 bytes conforme validador Sicoob (especificação indica 15 bytes de dados, mas validador exige 17 bytes nas posições)
 
   // Posições 116-123: Número do Aviso de Lançamento
   numeroAvisoLancamento: string; // 8 bytes - Preencher com espaços em branco

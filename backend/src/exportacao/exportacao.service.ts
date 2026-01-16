@@ -403,6 +403,46 @@ export class ExportacaoService implements OnModuleInit {
     this.calcularLarguraColunas(boletosSheet, boletosData);
     XLSX.utils.book_append_sheet(workbook, boletosSheet, 'Boletos');
 
+    // Remessas CNAB - usar nomes das colunas do banco
+    const remessas = db
+      .prepare('SELECT * FROM remessas_cnab ORDER BY data_geracao DESC, id DESC')
+      .all() as any[];
+    const remessasData = remessas.map((r) => ({
+      id: r.id,
+      numero_remessa: r.numero_remessa,
+      data_geracao: this.formatarDataPTBR(r.data_geracao),
+      quantidade_boletos: r.quantidade_boletos,
+      valor_total: r.valor_total,
+      status: r.status,
+      arquivo_gerado: r.arquivo_gerado || null,
+      observacoes: r.observacoes || null,
+      created_at: r.created_at || null,
+      updated_at: r.updated_at || null,
+    }));
+    const remessasSheet = XLSX.utils.json_to_sheet(remessasData);
+    this.calcularLarguraColunas(remessasSheet, remessasData);
+    XLSX.utils.book_append_sheet(workbook, remessasSheet, 'Remessas CNAB');
+
+    // Retornos CNAB - usar nomes das colunas do banco
+    const retornos = db
+      .prepare('SELECT * FROM retornos_cnab ORDER BY data_processamento DESC, id DESC')
+      .all() as any[];
+    const retornosData = retornos.map((r) => ({
+      id: r.id,
+      remessa_id: r.remessa_id ?? null,
+      numero_retorno: r.numero_retorno,
+      data_processamento: this.formatarDataPTBR(r.data_processamento),
+      quantidade_registros: r.quantidade_registros,
+      quantidade_aceitos: r.quantidade_aceitos,
+      quantidade_rejeitados: r.quantidade_rejeitados,
+      arquivo_processado: r.arquivo_processado || null,
+      observacoes: r.observacoes || null,
+      created_at: r.created_at || null,
+    }));
+    const retornosSheet = XLSX.utils.json_to_sheet(retornosData);
+    this.calcularLarguraColunas(retornosSheet, retornosData);
+    XLSX.utils.book_append_sheet(workbook, retornosSheet, 'Retornos CNAB');
+
     return XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
   }
 
@@ -467,22 +507,24 @@ export class ExportacaoService implements OnModuleInit {
   }
 
   /**
-   * Obtém o nome do arquivo para cada tipo de exportação
+   * Obtém o nome do arquivo para exportação automática
    */
   private getNomeArquivo(tipo: string): string {
-    const data = new Date().toISOString().split('T')[0];
-    const nomes: Record<string, string> = {
-      clientes: `clientes_${data}.xlsx`,
-      terrenos: `terrenos_${data}.xlsx`,
-      contratos: `contratos_${data}.xlsx`,
-      boletos: `boletos_${data}.xlsx`,
-      relatorio_completo: `relatorio_completo_${data}.xlsx`,
-    };
-    return nomes[tipo] || `${tipo}_${data}.xlsx`;
+    const hoje = new Date();
+    const dia = String(hoje.getDate()).padStart(2, '0');
+    const mes = String(hoje.getMonth() + 1).padStart(2, '0');
+    const ano = hoje.getFullYear();
+    const data = `${dia}-${mes}-${ano}`; // Formato brasileiro: DD-MM-YYYY
+    // Apenas relatorio_completo é usado na exportação automática
+    if (tipo === 'relatorio_completo') {
+      return `relatorio_${data}.xlsx`;
+    }
+    return `${tipo}_${data}.xlsx`;
   }
 
   /**
    * Exporta todos os arquivos automaticamente
+   * ATUALIZADO: Agora salva apenas um único arquivo Excel com todas as abas
    */
   async exportarTodosAutomaticamente(): Promise<void> {
     const pasta = this.configService.getExportacaoPasta();
@@ -491,72 +533,16 @@ export class ExportacaoService implements OnModuleInit {
     }
 
     try {
-      // Exportar cada tipo
-      await this.exportarClientesAutomatico();
-      await this.exportarTerrenosAutomatico();
-      await this.exportarContratosAutomatico();
-      await this.exportarBoletosAutomatico();
+      // Exportar apenas o relatório completo (único arquivo com todas as abas)
       await this.exportarRelatorioCompletoAutomatico();
 
-      this.logger.log('Exportação automática concluída', 'ExportacaoService');
+      this.logger.log('Exportação automática concluída (arquivo único)', 'ExportacaoService');
     } catch (error) {
       this.logger.error(
         `Erro na exportação automática: ${error instanceof Error ? error.message : String(error)}`,
         'ExportacaoService',
       );
     }
-  }
-
-  /**
-   * Exporta clientes automaticamente
-   */
-  async exportarClientesAutomatico(): Promise<void> {
-    if (!this.precisaAtualizar('clientes')) {
-      return;
-    }
-
-    const buffer = await this.exportarClientes();
-    await this.salvarArquivoExcel(this.getNomeArquivo('clientes'), buffer);
-    this.ultimaAtualizacao.set('clientes', Date.now());
-  }
-
-  /**
-   * Exporta terrenos automaticamente
-   */
-  async exportarTerrenosAutomatico(): Promise<void> {
-    if (!this.precisaAtualizar('terrenos')) {
-      return;
-    }
-
-    const buffer = await this.exportarTerrenos();
-    await this.salvarArquivoExcel(this.getNomeArquivo('terrenos'), buffer);
-    this.ultimaAtualizacao.set('terrenos', Date.now());
-  }
-
-  /**
-   * Exporta contratos automaticamente
-   */
-  async exportarContratosAutomatico(): Promise<void> {
-    if (!this.precisaAtualizar('contratos')) {
-      return;
-    }
-
-    const buffer = await this.exportarContratos();
-    await this.salvarArquivoExcel(this.getNomeArquivo('contratos'), buffer);
-    this.ultimaAtualizacao.set('contratos', Date.now());
-  }
-
-  /**
-   * Exporta boletos automaticamente
-   */
-  async exportarBoletosAutomatico(): Promise<void> {
-    if (!this.precisaAtualizar('boletos')) {
-      return;
-    }
-
-    const buffer = await this.exportarBoletos();
-    await this.salvarArquivoExcel(this.getNomeArquivo('boletos'), buffer);
-    this.ultimaAtualizacao.set('boletos', Date.now());
   }
 
   /**

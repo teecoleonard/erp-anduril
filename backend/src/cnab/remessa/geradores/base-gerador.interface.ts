@@ -112,5 +112,8 @@ export interface DadosEmpresa {
   contaCorrente: string; // Conta corrente
   digitoConta: string; // Dígito da conta
   carteira: string; // Carteira
+  codigoCooperativa?: string; // Código da cooperativa (4 dígitos) para Sicoob
+  codigoCliente?: string; // Código do cliente/beneficiário (10 dígitos) para Sicoob
+  modalidade?: string; // Modalidade (2 dígitos) para Sicoob
 }
 

@@ -14,6 +14,9 @@ export interface DadosEmpresa {
   conta_corrente?: string;
   digito_conta?: string;
   carteira?: string;
+  codigo_cooperativa?: string; // Código da cooperativa (4 dígitos) para Sicoob
+  codigo_cliente?: string; // Código do cliente/beneficiário (10 dígitos) para Sicoob
+  modalidade?: string; // Modalidade (2 dígitos) para Sicoob
   created_at?: string;
   updated_at?: string;
 }
@@ -28,6 +31,9 @@ export interface UpdateDadosEmpresaDto {
   conta_corrente?: string;
   digito_conta?: string;
   carteira?: string;
+  codigo_cooperativa?: string; // Código da cooperativa (4 dígitos) para Sicoob
+  codigo_cliente?: string; // Código do cliente/beneficiário (10 dígitos) para Sicoob
+  modalidade?: string; // Modalidade (2 dígitos) para Sicoob
 }
 
 @Injectable()
@@ -130,6 +136,20 @@ export class EmpresaService {
       campos.push('carteira = ?');
       valores.push(updateDto.carteira);
     }
+    // Campos do Sicoob: atualizar sempre que fornecido
+    // Se vazio, salva como NULL para usar fallback do .env
+    if (updateDto.codigo_cooperativa !== undefined) {
+      campos.push('codigo_cooperativa = ?');
+      valores.push(updateDto.codigo_cooperativa.trim() !== '' ? updateDto.codigo_cooperativa : null);
+    }
+    if (updateDto.codigo_cliente !== undefined) {
+      campos.push('codigo_cliente = ?');
+      valores.push(updateDto.codigo_cliente.trim() !== '' ? updateDto.codigo_cliente : null);
+    }
+    if (updateDto.modalidade !== undefined) {
+      campos.push('modalidade = ?');
+      valores.push(updateDto.modalidade.trim() !== '' ? updateDto.modalidade : null);
+    }
 
     if (campos.length === 0) {
       return empresaExistente;
@@ -182,8 +202,9 @@ export class EmpresaService {
         .prepare(
           `INSERT INTO dados_empresa (
             tipo_inscricao, numero_inscricao, codigo_transmissao, nome_empresa,
-            agencia, digito_agencia, conta_corrente, digito_conta, carteira
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            agencia, digito_agencia, conta_corrente, digito_conta, carteira,
+            codigo_cooperativa, codigo_cliente, modalidade
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           createDto.tipo_inscricao,
@@ -195,6 +216,9 @@ export class EmpresaService {
           createDto.conta_corrente || '',
           createDto.digito_conta || '',
           createDto.carteira || '01',
+          createDto.codigo_cooperativa || '0001',
+          createDto.codigo_cliente || '0000000001',
+          createDto.modalidade || '01',
         );
 
       this.logger.log('Dados da empresa criados com sucesso', 'EmpresaService');
