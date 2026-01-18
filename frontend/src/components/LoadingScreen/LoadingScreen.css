@@ -1,0 +1,173 @@
+.loading-screen {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  color: white;
+}
+
+.loading-screen-content {
+  text-align: center;
+  max-width: 600px;
+  width: 90%;
+  padding: 40px;
+}
+
+.loading-screen-logo {
+  margin-bottom: 30px;
+  animation: pulse 2s ease-in-out infinite;
+}
+
+.loading-screen-logo img {
+  width: 120px;
+  height: 120px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.2));
+}
+
+@keyframes pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.05);
+    opacity: 0.9;
+  }
+}
+
+.loading-screen-title {
+  font-size: 2.5rem;
+  font-weight: bold;
+  margin-bottom: 10px;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.loading-screen-subtitle {
+  font-size: 1.1rem;
+  opacity: 0.9;
+  margin-bottom: 40px;
+}
+
+/* Barra de progresso */
+.loading-screen-progress-container {
+  margin-bottom: 30px;
+}
+
+.loading-screen-progress-bar {
+  width: 100%;
+  height: 8px;
+  background-color: rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+
+.loading-screen-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #4facfe 0%, #00f2fe 100%);
+  border-radius: 4px;
+  transition: width 0.3s ease;
+  box-shadow: 0 0 10px rgba(79, 172, 254, 0.5);
+}
+
+.loading-screen-progress-text {
+  font-size: 0.9rem;
+  opacity: 0.8;
+}
+
+/* Logs */
+.loading-screen-logs {
+  background-color: rgba(0, 0, 0, 0.3);
+  border-radius: 8px;
+  padding: 20px;
+  max-height: 200px;
+  overflow-y: auto;
+  text-align: left;
+  font-family: 'Courier New', monospace;
+  font-size: 0.85rem;
+  margin-top: 20px;
+}
+
+.loading-screen-log-item {
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.loading-screen-log-item:last-child {
+  border-bottom: none;
+}
+
+.loading-screen-log-time {
+  color: rgba(255, 255, 255, 0.6);
+  min-width: 80px;
+  font-size: 0.75rem;
+}
+
+.loading-screen-log-message {
+  flex: 1;
+}
+
+.loading-screen-log-info {
+  color: #a0d2ff;
+}
+
+.loading-screen-log-success {
+  color: #4ade80;
+}
+
+.loading-screen-log-warn {
+  color: #fbbf24;
+}
+
+.loading-screen-log-error {
+  color: #f87171;
+}
+
+/* Erro */
+.loading-screen-error {
+  margin-top: 20px;
+  padding: 20px;
+  background-color: rgba(239, 68, 68, 0.2);
+  border-radius: 8px;
+  border: 1px solid rgba(239, 68, 68, 0.5);
+}
+
+.loading-screen-error-title {
+  font-weight: bold;
+  margin-bottom: 10px;
+  color: #f87171;
+}
+
+.loading-screen-error-message {
+  font-size: 0.9rem;
+  opacity: 0.9;
+}
+
+/* Scrollbar personalizada */
+.loading-screen-logs::-webkit-scrollbar {
+  width: 6px;
+}
+
+.loading-screen-logs::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 3px;
+}
+
+.loading-screen-logs::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.3);
+  border-radius: 3px;
+}
+
+.loading-screen-logs::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.5);
+}

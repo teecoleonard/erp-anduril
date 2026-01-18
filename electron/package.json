@@ -11,10 +11,15 @@
     "build": "tsc",
     "build:prod": "cross-env NODE_ENV=production tsc",
     "prepare:backend-deps": "node prepare-backend-deps.js",
-    "package": "npm run prepare:backend-deps && npx electron-builder",
-    "package:win": "npm run prepare:backend-deps && npx electron-builder --win",
-    "package:mac": "npm run prepare:backend-deps && npx electron-builder --mac",
-    "package:linux": "npm run prepare:backend-deps && npx electron-builder --linux",
+    "prepare:node": "node prepare-node.js",
+    "rebuild:native": "node rebuild-native-modules.js",
+    "prepare:all": "npm run prepare:node && npm run prepare:backend-deps && npm run rebuild:native",
+    "validate:build": "node validate-build.js",
+    "diagnose": "node diagnose-production.js",
+    "package": "npm run validate:build && npm run prepare:all && npx electron-builder",
+    "package:win": "npm run validate:build && npm run prepare:all && npx electron-builder --win",
+    "package:mac": "npm run validate:build && npm run prepare:all && npx electron-builder --mac",
+    "package:linux": "npm run validate:build && npm run prepare:all && npx electron-builder --linux",
     "clean:cache": "node -e \"const fs = require('fs'); const path = require('path'); const os = require('os'); const cacheDir = process.platform === 'win32' ? path.join(os.homedir(), 'AppData', 'Local', 'electron-builder', 'Cache') : path.join(os.homedir(), '.cache', 'electron-builder'); try { fs.rmSync(cacheDir, { recursive: true, force: true }); console.log('Cache limpo com sucesso'); } catch (e) { console.log('Cache não encontrado ou já limpo'); }\""
   },
   "devDependencies": {
@@ -50,8 +55,21 @@
         "filter": ["**/*", "!**/*.map"]
       },
       {
+        "from": "../backend/package.json",
+        "to": "backend/package.json"
+      },
+      {
         "from": "../backend/node_modules",
         "to": "backend/node_modules"
+      },
+      {
+        "from": "build/icon.ico",
+        "to": "build/icon.ico"
+      },
+      {
+        "from": "build/node",
+        "to": "node",
+        "filter": ["**/*"]
       }
     ],
     "win": {
@@ -64,7 +82,10 @@
       "icon": "build/icon.ico",
       "artifactName": "${productName}-${version}-${arch}.${ext}",
       "signAndEditExecutable": false,
-      "signDlls": false
+      "signDlls": false,
+      "requestedExecutionLevel": "asInvoker",
+      "publisherName": "ERP Anduril",
+      "verifyUpdateCodeSignature": false
     },
     "nsis": {
       "oneClick": false,
@@ -75,7 +96,8 @@
       "installerHeaderIcon": "build/icon.ico",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "ERP Anduril"
+      "shortcutName": "ERP Anduril",
+      "warningsAsErrors": false
     },
     "compression": "maximum",
     "removePackageScripts": true

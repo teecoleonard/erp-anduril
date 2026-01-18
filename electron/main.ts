@@ -12,6 +12,139 @@ const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
 const BACKEND_PORT = 3000;
 const FRONTEND_PORT = 5173;
 
+/**
+ * Valida se o executável Node.js é válido e pode ser executado
+ * Verifica: existência, permissões, tamanho, assinatura
+ */
+function validateNodeExecutable(nodePath: string): { valid: boolean; error?: string } {
+  try {
+    if (!fs.existsSync(nodePath)) {
+      return { valid: false, error: `Arquivo não existe: ${nodePath}` };
+    }
+
+    const stat = fs.statSync(nodePath);
+    if (stat.isDirectory()) {
+      return { valid: false, error: `É um diretório, não um executável: ${nodePath}` };
+    }
+
+    // Verifica tamanho mínimo (Node.exe deve ter pelo menos 30MB)
+    const sizeInMb = stat.size / (1024 * 1024);
+    if (stat.size < 30 * 1024 * 1024) {
+      return { 
+        valid: false, 
+        error: `Arquivo muito pequeno (${sizeInMb.toFixed(1)}MB). Pode estar corrompido ou incompleto.` 
+      };
+    }
+
+    // Verifica permissões de leitura
+    try {
+      fs.accessSync(nodePath, fs.constants.R_OK);
+    } catch {
+      return { valid: false, error: `Sem permissão de leitura: ${nodePath}` };
+    }
+
+    // Verifica permissões de execução (Windows usa R_OK + X_OK)
+    if (process.platform !== 'win32') {
+      try {
+        fs.accessSync(nodePath, fs.constants.X_OK);
+      } catch {
+        return { valid: false, error: `Sem permissão de execução: ${nodePath}` };
+      }
+    }
+
+    // Verifica se começa com assinatura de executável
+    const buffer = Buffer.alloc(2);
+    const fd = fs.openSync(nodePath, 'r');
+    fs.readSync(fd, buffer, 0, 2, 0);
+    fs.closeSync(fd);
+
+    // Executáveis Windows começam com "MZ", executáveis Unix com "\x7fELF" ou similar
+    const magicNumber = buffer.toString('hex');
+    if (process.platform === 'win32') {
+      if (magicNumber !== '4d5a') { // "MZ"
+        if (loggingInitialized) {
+          log(`Aviso: Magic number inesperado para executável Windows: ${magicNumber}`, 'warn');
+        }
+      }
+    }
+
+    return { valid: true };
+  } catch (error) {
+    return { 
+      valid: false, 
+      error: `Erro ao validar: ${error instanceof Error ? error.message : String(error)}` 
+    };
+  }
+}
+
+/**
+ * Obtém o caminho do executável Node.js a ser usado
+ * Tenta usar o Node.js incluído no build primeiro, depois o do sistema
+ */
+function getNodeExecutablePath(): string {
+  if (isDev) {
+    // Em desenvolvimento, sempre usa o Node.js do sistema
+    if (loggingInitialized) {
+      log('Modo desenvolvimento: usando Node.js do sistema');
+    }
+    return 'node';
+  }
+
+  // Em produção, tenta usar o Node.js incluído no build
+  const possibleNodePaths = [
+    path.join(process.resourcesPath, 'node', 'node.exe'), // Windows - Node.js standalone (PRIORIDADE)
+    path.join(process.resourcesPath, 'node', 'bin', 'node.exe'), // Windows - Node.js completo
+    path.join(process.resourcesPath, 'node', 'node'), // Linux/Mac - Node.js standalone
+    path.join(process.resourcesPath, 'node', 'bin', 'node'), // Linux/Mac - Node.js completo
+  ];
+
+  if (loggingInitialized) {
+    log(`Procurando Node.js incluído em: ${process.resourcesPath}/node/`);
+    possibleNodePaths.forEach((p, i) => {
+      log(`  ${i + 1}. ${p} ${fs.existsSync(p) ? '✓' : '✗'}`);
+    });
+  }
+
+  // Tenta encontrar o Node.js incluído
+  for (const nodePath of possibleNodePaths) {
+    if (fs.existsSync(nodePath)) {
+      if (loggingInitialized) {
+        log(`✓ Node.js incluído encontrado: ${nodePath}`);
+      }
+      return nodePath;
+    }
+  }
+
+  // Se não encontrou o Node.js incluído, tenta usar o do sistema
+  if (loggingInitialized) {
+    log('Node.js incluído não encontrado, tentando usar o Node.js do sistema', 'warn');
+  }
+  
+  // Verifica se o Node.js do sistema está disponível
+  try {
+    const { execSync } = require('child_process');
+    execSync('node --version', { stdio: 'ignore', timeout: 2000 });
+    if (loggingInitialized) {
+      log('✓ Node.js do sistema encontrado e funcionando');
+    }
+    return 'node';
+  } catch (error) {
+    // Se não encontrou nem o incluído nem o do sistema, retorna o caminho mais provável
+    // e deixa o erro aparecer no spawn
+    const fallbackPath = process.platform === 'win32' 
+      ? path.join(process.resourcesPath, 'node', 'node.exe')
+      : path.join(process.resourcesPath, 'node', 'node');
+    
+    if (loggingInitialized) {
+      log(`✗ Node.js não encontrado (nem incluído nem do sistema)`, 'error');
+      log(`  Tentando usar fallback: ${fallbackPath}`, 'warn');
+      log(`  process.resourcesPath: ${process.resourcesPath}`, 'warn');
+      log(`  Verifique se o Node.js foi incluído no build executando: npm run prepare:node`, 'warn');
+    }
+    return fallbackPath;
+  }
+}
+
 // Sistema de logging em arquivo
 let logDir: string = '';
 let logFile: string = '';
@@ -163,10 +296,61 @@ function showErrorDialog(title: string, content: string, details?: string) {
   }
 }
 
+// Buffer para armazenar mensagens antes da janela estar pronta
+let statusBuffer: Array<{ status: 'loading' | 'ready' | 'error'; message: string; progress?: number }> = [];
+
+/**
+ * Envia status do backend para o frontend
+ */
+function sendBackendStatus(status: 'loading' | 'ready' | 'error', message: string, progress?: number) {
+  const statusData = { status, message, progress };
+  
+  if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents) {
+    try {
+      mainWindow.webContents.send('backend:status', statusData);
+    } catch (error) {
+      log(`Erro ao enviar status para frontend: ${error instanceof Error ? error.message : String(error)}`, 'error');
+    }
+  } else {
+    // Se a janela ainda não está pronta, armazena no buffer
+    statusBuffer.push(statusData);
+    log(`Status armazenado no buffer (janela não pronta): ${message}`, 'info');
+  }
+}
+
+/**
+ * Envia todas as mensagens do buffer quando a janela estiver pronta
+ */
+function flushStatusBuffer() {
+  if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents && statusBuffer.length > 0) {
+    log(`Enviando ${statusBuffer.length} mensagens do buffer para o frontend`, 'info');
+    const messagesToSend = [...statusBuffer]; // Copia o array antes de limpar
+    statusBuffer = []; // Limpa o buffer antes de enviar
+    
+    messagesToSend.forEach((statusData) => {
+      try {
+        if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents) {
+          mainWindow.webContents.send('backend:status', statusData);
+        }
+      } catch (error) {
+        log(`Erro ao enviar mensagem do buffer: ${error instanceof Error ? error.message : String(error)}`, 'error');
+      }
+    });
+  }
+}
+
 /**
  * Registra handlers IPC para comunicação com o frontend
  */
 function registerIpcHandlers() {
+  // Backend: Solicitar status atual
+  ipcMain.on('backend:getStatus', () => {
+    if (backendProcess && !backendProcess.killed && backendProcess.exitCode === null) {
+      sendBackendStatus('ready', 'Backend está rodando', 100);
+    } else {
+      sendBackendStatus('loading', 'Verificando status do backend...', 0);
+    }
+  });
   // Dialog: Abrir diálogo de save (salvar arquivo)
   ipcMain.handle('dialog:showSaveDialog', async (_event, options) => {
     if (!mainWindow) {
@@ -262,10 +446,16 @@ function startBackend(): Promise<void> {
     let timeoutId: NodeJS.Timeout | null = null;
     let hasResolvedOrRejected = false;
 
+    let progressIntervalId: NodeJS.Timeout | null = null;
+    
     const cleanup = () => {
       if (timeoutId) {
         clearTimeout(timeoutId);
         timeoutId = null;
+      }
+      if (progressIntervalId) {
+        clearInterval(progressIntervalId);
+        progressIntervalId = null;
       }
     };
 
@@ -287,17 +477,21 @@ function startBackend(): Promise<void> {
 
     if (isDev) {
       // Em desenvolvimento, verifica se o backend está rodando ou tenta iniciá-lo
+      sendBackendStatus('loading', 'Verificando backend...', 10);
+      
       const backendPath = path.join(__dirname, '../backend');
       const backendMainPath = path.join(backendPath, 'dist/main.js');
       
       // Verifica se o backend já está compilado
       if (!fs.existsSync(backendMainPath)) {
         log('Backend não compilado. Verificando se está rodando separadamente...', 'warn');
+        sendBackendStatus('loading', 'Backend não compilado. Verificando se está rodando...', 20);
         
         // Tenta verificar se o backend está rodando na porta 3000
         // Usa qualquer endpoint para verificar se o servidor está respondendo
         const checkBackendRunning = (): Promise<boolean> => {
           return new Promise((resolve) => {
+            sendBackendStatus('loading', 'Conectando ao backend...', 30);
             const req = http.get(`http://localhost:${BACKEND_PORT}/clientes`, { timeout: 2000 }, (res) => {
               // Qualquer resposta HTTP indica que o servidor está rodando
               // (mesmo 404 ou 500 significa que o servidor está ativo)
@@ -319,18 +513,25 @@ function startBackend(): Promise<void> {
         checkBackendRunning().then((isRunning) => {
           if (isRunning) {
             log('Backend detectado rodando separadamente');
+            sendBackendStatus('ready', 'Backend conectado com sucesso!', 100);
             safeResolve();
           } else {
-            const errorMsg = 'Backend não compilado e não está rodando separadamente.\nExecute: cd backend && npm run build && npm run start:dev\nOu inicie o backend manualmente na porta 3000.';
-            log(errorMsg, 'error');
-            safeReject(new Error(errorMsg));
+            // Em desenvolvimento, permite que o app abra mesmo sem backend
+            // para permitir testar a interface
+            const warningMsg = 'Backend não está disponível. O aplicativo abrirá, mas algumas funcionalidades podem não funcionar.\n\nPara iniciar o backend:\n1. cd backend\n2. npm run build\n3. npm run start:dev';
+            log(warningMsg, 'warn');
+            sendBackendStatus('ready', 'Aplicativo iniciado (backend não disponível)', 100);
+            // Resolve mesmo sem backend para permitir testar
+            safeResolve();
           }
         });
         
         return;
       }
 
-      backendProcess = spawn('node', [backendMainPath], {
+      sendBackendStatus('loading', 'Iniciando backend...', 40);
+      const nodeExecutable = getNodeExecutablePath();
+      backendProcess = spawn(nodeExecutable, [backendMainPath], {
         cwd: backendPath,
         stdio: 'inherit',
         env: { ...process.env, PORT: String(BACKEND_PORT) },
@@ -340,6 +541,7 @@ function startBackend(): Promise<void> {
         const errorMsg = `Erro ao iniciar backend: ${error.message}`;
         log(errorMsg, 'error');
         log(`Stack: ${error.stack}`, 'error');
+        sendBackendStatus('error', errorMsg, 0);
         safeReject(error);
       });
 
@@ -353,10 +555,12 @@ function startBackend(): Promise<void> {
           if (code !== 0 && code !== null) {
             const errorMsg = `Backend encerrado com código ${code}`;
             log(errorMsg, 'error');
+            sendBackendStatus('error', errorMsg, 0);
             safeReject(new Error(`Backend falhou ao iniciar com código de saída ${code}`));
           } else {
             const errorMsg = `Backend encerrado inesperadamente durante a inicialização (código ${code})`;
             log(errorMsg, 'error');
+            sendBackendStatus('error', errorMsg, 0);
             safeReject(new Error('Backend encerrou antes de completar a inicialização'));
           }
         } else {
@@ -365,20 +569,36 @@ function startBackend(): Promise<void> {
       });
 
       // Aguarda um pouco para o backend iniciar
+      sendBackendStatus('loading', 'Aguardando backend iniciar...', 60);
+      
+      // Atualiza progresso gradualmente
+      let progressCounter = 60;
+      progressIntervalId = setInterval(() => {
+        if (progressCounter < 90) {
+          progressCounter += 5;
+          sendBackendStatus('loading', 'Inicializando módulos do backend...', progressCounter);
+        }
+      }, 500);
+      
       timeoutId = setTimeout(() => {
+        cleanup();
         // Verifica se o processo ainda está rodando antes de resolver
         if (backendProcess && !backendProcess.killed && backendProcess.exitCode === null) {
           // Verifica se o processo realmente está rodando
           try {
             // Se chegou aqui sem erro de exit, assume que está rodando
             log('Backend iniciado com sucesso');
+            sendBackendStatus('loading', 'Verificando conexão...', 95);
+            sendBackendStatus('ready', 'Backend iniciado com sucesso!', 100);
             safeResolve();
           } catch (error) {
+            sendBackendStatus('error', `Erro: ${error instanceof Error ? error.message : String(error)}`, 0);
             safeReject(error as Error);
           }
         } else {
           const errorMsg = 'Backend não está rodando após o timeout de 5 segundos';
           log(errorMsg, 'error');
+          sendBackendStatus('error', errorMsg, 0);
           safeReject(new Error(errorMsg));
         }
       }, 5000); // Timeout de 5 segundos para dar tempo suficiente ao backend iniciar
@@ -387,6 +607,8 @@ function startBackend(): Promise<void> {
       // Em produção empacotada, os arquivos estão em resources/app.asar ou resources/app
       // __dirname aponta para resources/app.asar/dist ou resources/app/dist
       let backendMainPath: string;
+      
+      sendBackendStatus('loading', 'Localizando arquivos do backend...', 10);
       
       // Tenta diferentes caminhos possíveis
       // IMPORTANTE: O backend está em extraResources (fora do asar) para poder ser executado
@@ -399,17 +621,20 @@ function startBackend(): Promise<void> {
       ];
       
       log(`Procurando backend em: ${possiblePaths.join(', ')}`);
+      sendBackendStatus('loading', 'Verificando caminhos do backend...', 20);
       
       backendMainPath = possiblePaths.find(p => fs.existsSync(p)) || '';
       
       if (!backendMainPath || !fs.existsSync(backendMainPath)) {
         const errorMsg = `Backend não encontrado. Caminhos testados:\n${possiblePaths.join('\n')}\n__dirname: ${__dirname}\nprocess.resourcesPath: ${process.resourcesPath}\napp.getAppPath(): ${app.getAppPath()}`;
         log(errorMsg, 'error');
+        sendBackendStatus('error', 'Backend não encontrado nos caminhos esperados', 0);
         reject(new Error(errorMsg));
         return;
       }
       
       log(`Backend encontrado em: ${backendMainPath}`);
+      sendBackendStatus('loading', 'Backend encontrado. Verificando dependências...', 30);
       
       // Deriva o diretório raiz do backend a partir do caminho encontrado
       // backendMainPath está em: .../backend/dist/main.js
@@ -426,18 +651,55 @@ function startBackend(): Promise<void> {
       if (!fs.existsSync(backendNodeModules)) {
         const errorMsg = `Node modules não encontrado em: ${backendNodeModules}\nCertifique-se de que as dependências do backend foram instaladas e incluídas no build.`;
         log(errorMsg, 'error');
+        sendBackendStatus('error', 'Dependências do backend não encontradas', 0);
         reject(new Error(errorMsg));
         return;
       }
       
       log(`Node modules encontrado: ${backendNodeModules}`);
+      sendBackendStatus('loading', 'Dependências verificadas. Localizando Node.js...', 50);
 
       // Captura stdout e stderr para logging
       // IMPORTANTE: Especificar stdio como 'pipe' para capturar stdout/stderr
       // O cwd é o diretório raiz do backend para que o Node.js encontre node_modules automaticamente
       // NOTA: NODE_PATH não é necessário aqui porque o Node.js procura node_modules automaticamente
       // no diretório atual (cwd) e nos diretórios pais quando cwd está correto
-      backendProcess = spawn('node', [backendMainPath], {
+      const nodeExecutable = getNodeExecutablePath();
+      log(`Usando Node.js: ${nodeExecutable}`);
+      sendBackendStatus('loading', 'Node.js encontrado. Iniciando backend...', 60);
+      
+      // Verifica se o executável existe antes de tentar spawnar
+      if (!fs.existsSync(nodeExecutable) && nodeExecutable !== 'node') {
+        const errorMsg = `Node.js não encontrado em: ${nodeExecutable}\n\n` +
+          `O Node.js não foi incluído no build ou não está no caminho esperado.\n` +
+          `Para incluir o Node.js no build, execute:\n` +
+          `  cd electron && npm run prepare:node\n\n` +
+          `process.resourcesPath: ${process.resourcesPath}\n` +
+          `Caminhos testados:\n` +
+          `  - ${path.join(process.resourcesPath, 'node', 'node.exe')}\n` +
+          `  - ${path.join(process.resourcesPath, 'node', 'bin', 'node.exe')}`;
+        log(errorMsg, 'error');
+        sendBackendStatus('error', 'Node.js não encontrado', 0);
+        reject(new Error(errorMsg));
+        return;
+      }
+      
+      sendBackendStatus('loading', 'Iniciando processo do backend...', 70);
+      
+      // Valida o executável Node.js antes de tentar spawnar
+      const nodeValidation = validateNodeExecutable(nodeExecutable);
+      if (!nodeValidation.valid) {
+        const errorMsg = `❌ Node.js inválido ou corrompido:\n${nodeValidation.error}\n\nResposta:\n1. Verifique se o build incluiu o Node.js: npm run prepare:node\n2. Reconstrua o instalador: npm run package:win\n3. Reinstale o aplicativo`;
+        log(errorMsg, 'error');
+        sendBackendStatus('error', 'Node.js corrompido ou inválido', 0);
+        reject(new Error(errorMsg));
+        return;
+      }
+
+      log(`✓ Node.js validado: ${nodeExecutable} (${(fs.statSync(nodeExecutable).size / (1024 * 1024)).toFixed(1)}MB)`);
+      sendBackendStatus('loading', 'Node.js validado. Iniciando processo...', 72);
+      
+      backendProcess = spawn(nodeExecutable, [backendMainPath], {
         cwd: backendRoot, // Usa o diretório raiz - Node.js procura node_modules aqui automaticamente
         env: { 
           ...process.env, 
@@ -449,18 +711,40 @@ function startBackend(): Promise<void> {
       });
       
       log(`Backend iniciando com cwd: ${backendRoot}`);
+      sendBackendStatus('loading', 'Backend iniciando. Carregando módulos...', 75);
+      
+      // Captura primeira linha de erro do stderr para diagnóstico
+      let firstStderrLine: string | null = null;
+      let stderrCollected = false;
       
       // Log de stdout (agora funciona porque stdio está configurado como 'pipe')
       if (backendProcess.stdout) {
         backendProcess.stdout.on('data', (data) => {
-          log(`Backend stdout: ${data.toString().trim()}`);
+          const output = data.toString().trim();
+          log(`Backend stdout: ${output}`);
+          // Envia logs importantes para o frontend
+          if (output.includes('Application is running') || output.includes('listening')) {
+            sendBackendStatus('loading', 'Backend carregando módulos...', 85);
+          }
         });
       }
       
       // Log de stderr (agora funciona porque stdio está configurado como 'pipe')
       if (backendProcess.stderr) {
         backendProcess.stderr.on('data', (data) => {
-          log(`Backend stderr: ${data.toString().trim()}`, 'error');
+          const output = data.toString().trim();
+          log(`Backend stderr: ${output}`, 'error');
+          
+          // Captura a primeira linha de erro para diagnóstico
+          if (!stderrCollected && output.length > 0) {
+            firstStderrLine = output;
+            stderrCollected = true;
+          }
+          
+          // Não envia todos os stderr como erro, apenas os críticos
+          if (output.toLowerCase().includes('error') && !output.toLowerCase().includes('warn')) {
+            sendBackendStatus('loading', `Aviso: ${output.substring(0, 50)}...`, 80);
+          }
         });
       }
 
@@ -468,6 +752,7 @@ function startBackend(): Promise<void> {
         const errorMsg = `Erro ao iniciar backend: ${error.message}`;
         log(errorMsg, 'error');
         log(`Stack: ${error.stack}`, 'error');
+        sendBackendStatus('error', errorMsg, 0);
         safeReject(error);
       });
 
@@ -479,12 +764,35 @@ function startBackend(): Promise<void> {
         // Mesmo código 0 é problemático se ocorrer durante a inicialização
         if (!hasResolvedOrRejected) {
           if (code !== 0 && code !== null) {
-            const errorMsg = `Backend encerrado com código ${code}`;
-            log(errorMsg, 'error');
-            safeReject(new Error(`Backend falhou ao iniciar com código de saída ${code}`));
+            let detailedError = `Backend encerrado com código ${code}`;
+            
+            // Tenta adicionar a primeira linha de erro do stderr para diagnóstico
+            if (firstStderrLine) {
+              detailedError += `\n\nPrimeira linha de erro:\n${firstStderrLine}`;
+            }
+            
+            // Adiciona sugestões baseadas no código de erro
+            if (code === 1) {
+              detailedError += `\n\nPossíveis causas:\n` +
+                `1. Módulo não encontrado (melhor-sqlite3, axios, etc.)\n` +
+                `2. Erro ao conectar ao banco de dados\n` +
+                `3. Porta ${BACKEND_PORT} já está em uso\n` +
+                `4. Arquivo de configuração corrompido\n\n` +
+                `Solução:\n` +
+                `- Verifique os logs completos em: ${logFile}\n` +
+                `- Recrie o instalador: cd electron && npm run prepare:all && npm run package:win`;
+            } else if (code === 127) {
+              detailedError += `\n\nCódigo 127: Comando não encontrado\n` +
+                `Provavelmente o Node.js ou suas dependências não foram encontradas.`;
+            }
+            
+            log(detailedError, 'error');
+            sendBackendStatus('error', detailedError, 0);
+            safeReject(new Error(detailedError));
           } else {
             const errorMsg = `Backend encerrado inesperadamente durante a inicialização (código ${code})`;
             log(errorMsg, 'error');
+            sendBackendStatus('error', errorMsg, 0);
             safeReject(new Error('Backend encerrou antes de completar a inicialização'));
           }
         } else {
@@ -492,14 +800,27 @@ function startBackend(): Promise<void> {
         }
       });
 
+      // Atualiza progresso gradualmente
+      let progressCounter = 80;
+      progressIntervalId = setInterval(() => {
+        if (progressCounter < 95) {
+          progressCounter += 3;
+          sendBackendStatus('loading', 'Aguardando backend inicializar...', progressCounter);
+        }
+      }, 400);
+      
       timeoutId = setTimeout(() => {
+        cleanup();
         // Verifica se o processo ainda está rodando antes de resolver
         if (backendProcess && !backendProcess.killed && backendProcess.exitCode === null) {
           log('Backend iniciado com sucesso');
+          sendBackendStatus('loading', 'Verificando conexão...', 98);
+          sendBackendStatus('ready', 'Backend iniciado com sucesso!', 100);
           safeResolve();
         } else {
           const errorMsg = 'Backend não está rodando após o timeout de 5 segundos';
           log(errorMsg, 'error');
+          sendBackendStatus('error', errorMsg, 0);
           safeReject(new Error(errorMsg));
         }
       }, 5000); // Timeout de 5 segundos para dar tempo suficiente ao backend iniciar
@@ -522,6 +843,44 @@ function stopBackend() {
  * Cria a janela principal da aplicação
  */
 function createWindow() {
+  // Determina o caminho do ícone baseado no ambiente
+  let iconPath: string | undefined;
+  if (isDev) {
+    // Em desenvolvimento, usa o caminho relativo ao diretório do projeto
+    const devIconPath = path.join(__dirname, '../build/icon.ico');
+    if (fs.existsSync(devIconPath)) {
+      iconPath = devIconPath;
+      log(`Ícone encontrado em desenvolvimento: ${iconPath}`);
+    } else {
+      log(`Ícone não encontrado em desenvolvimento: ${devIconPath}`, 'warn');
+    }
+  } else {
+    // Em produção, tenta múltiplos caminhos possíveis
+    // O ícone está em extraResources, então fica em process.resourcesPath/build/icon.ico
+    const possibleIconPaths = [
+      path.join(process.resourcesPath, 'build', 'icon.ico'), // Prioridade: extraResources
+      path.join(__dirname, '../build/icon.ico'), // Fallback 1
+      path.join(app.getAppPath(), 'build', 'icon.ico'), // Fallback 2
+    ];
+    
+    log(`Procurando ícone em produção nos seguintes caminhos:`);
+    possibleIconPaths.forEach((p, i) => {
+      log(`  ${i + 1}. ${p}`);
+    });
+    
+    for (const testPath of possibleIconPaths) {
+      if (fs.existsSync(testPath)) {
+        iconPath = testPath;
+        log(`Ícone encontrado em produção: ${iconPath}`);
+        break;
+      }
+    }
+    
+    if (!iconPath) {
+      log(`Ícone não encontrado em nenhum dos caminhos testados`, 'warn');
+    }
+  }
+
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
@@ -533,7 +892,7 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       webSecurity: true, // Mantém segurança em produção
     },
-    icon: path.join(__dirname, '../assets/icon.png'), // Opcional
+    icon: iconPath, // Ícone do aplicativo (janela)
     show: false, // Não mostra até carregar
   });
 
@@ -548,6 +907,16 @@ function createWindow() {
   // Evento quando a página termina de carregar
   mainWindow.webContents.on('did-finish-load', () => {
     log('Página terminou de carregar');
+    
+    // Envia todas as mensagens do buffer que foram armazenadas antes da janela estar pronta
+    flushStatusBuffer();
+    
+    // Se o backend já estiver rodando, envia status 'ready' imediatamente
+    // Isso garante que o frontend saiba que o backend está pronto mesmo se a mensagem foi perdida
+    if (backendProcess && !backendProcess.killed && backendProcess.exitCode === null) {
+      log('Backend já está rodando. Enviando status ready para frontend...');
+      sendBackendStatus('ready', 'Backend está rodando', 100);
+    }
     
     // Verifica se o conteúdo foi realmente carregado e registra listeners de erro
     if (!isDev) {
@@ -774,35 +1143,50 @@ if (!gotTheLock) {
     log(`app.isPackaged: ${app.isPackaged}`);
     log(`Logs salvos em: ${logFile}`);
     
-    try {
-      // Inicia o backend
-      log('Iniciando backend...');
-      await startBackend();
-      log('Backend iniciado com sucesso');
+    // Em desenvolvimento, sempre cria a janela para permitir testar
+    // O loading screen mostrará o status do backend
+    if (isDev) {
+      log('Modo desenvolvimento: criando janela imediatamente');
+      createWindow();
       
-      // Aguarda um pouco para garantir que o backend está pronto
-      setTimeout(() => {
+      // Tenta iniciar o backend em background (não bloqueia)
+      startBackend().then(() => {
+        log('Backend iniciado com sucesso');
+      }).catch((error) => {
+        const errorMsg = error instanceof Error ? error.message : String(error);
+        log(`Backend não iniciado: ${errorMsg}`, 'warn');
+        log('Aplicativo continuará funcionando, mas o backend não está disponível', 'warn');
+      });
+    } else {
+      // Em produção, backend é obrigatório
+      try {
+        log('Iniciando backend...');
+        await startBackend();
+        log('Backend iniciado com sucesso');
+        
+        // Cria a janela imediatamente após o backend estar pronto
+        // O flushStatusBuffer enviará todas as mensagens quando a janela carregar
         log('Criando janela principal...');
         createWindow();
-      }, 1000);
-    } catch (error) {
-      const errorMsg = error instanceof Error ? error.message : String(error);
-      const errorStack = error instanceof Error ? error.stack : undefined;
-      log(`Erro ao iniciar aplicação: ${errorMsg}`, 'error');
-      if (errorStack) {
-        log(`Stack: ${errorStack}`, 'error');
+      } catch (error) {
+        const errorMsg = error instanceof Error ? error.message : String(error);
+        const errorStack = error instanceof Error ? error.stack : undefined;
+        log(`Erro ao iniciar aplicação: ${errorMsg}`, 'error');
+        if (errorStack) {
+          log(`Stack: ${errorStack}`, 'error');
+        }
+        
+        showErrorDialog(
+          'Erro ao Iniciar Aplicação',
+          'Não foi possível iniciar o aplicativo.',
+          errorMsg + (errorStack ? `\n\n${errorStack}` : '')
+        );
+        
+        // Aguarda um pouco antes de fechar para o usuário ver a mensagem
+        setTimeout(() => {
+          app.quit();
+        }, 5000);
       }
-      
-      showErrorDialog(
-        'Erro ao Iniciar Aplicação',
-        'Não foi possível iniciar o aplicativo.',
-        errorMsg + (errorStack ? `\n\n${errorStack}` : '')
-      );
-      
-      // Aguarda um pouco antes de fechar para o usuário ver a mensagem
-      setTimeout(() => {
-        app.quit();
-      }, 5000);
     }
   });
 

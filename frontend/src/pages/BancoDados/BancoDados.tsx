@@ -4,19 +4,6 @@ import { notificationService } from '../../services/notification.service';
 import { formatBytes, formatDate } from '../../utils/formatters';
 import './BancoDados.css';
 
-declare global {
-  interface Window {
-    electron?: {
-      openPath: (path: string) => Promise<void>;
-      showOpenDialog: (options: {
-        title: string;
-        defaultPath?: string;
-        properties: string[];
-      }) => Promise<{ canceled: boolean; filePaths: string[] }>;
-    };
-  }
-}
-
 export const BancoDados = () => {
   const [databaseInfo, setDatabaseInfo] = useState<DatabaseInfo | null>(null);
   const [backups, setBackups] = useState<BackupInfo[]>([]);

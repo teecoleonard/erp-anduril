@@ -5,7 +5,7 @@
  */
 class ElectronDialogService {
   private isElectron(): boolean {
-    return !!(window as any).electronAPI;
+    return window.electronAPI !== undefined;
   }
 
   /**
@@ -20,7 +20,7 @@ class ElectronDialogService {
     }
 
     try {
-      const electronAPI = (window as any).electronAPI;
+      const electronAPI = window.electronAPI!;
       const result = await electronAPI.dialog.showSaveDialog({
         defaultPath,
         filters: [
@@ -51,7 +51,7 @@ class ElectronDialogService {
     }
 
     try {
-      const electronAPI = (window as any).electronAPI;
+      const electronAPI = window.electronAPI!;
       const result = await electronAPI.dialog.showOpenDirectoryDialog();
 
       if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
@@ -76,7 +76,7 @@ class ElectronDialogService {
     }
 
     try {
-      const electronAPI = (window as any).electronAPI;
+      const electronAPI = window.electronAPI!;
       const result = await electronAPI.dialog.showOpenDialog({
         properties: ['openFile'],
         filters: [
@@ -108,7 +108,7 @@ class ElectronDialogService {
     }
 
     try {
-      const electronAPI = (window as any).electronAPI;
+      const electronAPI = window.electronAPI!;
       await electronAPI.file.save(filePath, data);
     } catch (error) {
       console.error('Erro ao salvar arquivo:', error);

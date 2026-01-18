@@ -21,6 +21,10 @@ export interface ElectronAPI {
   file: {
     save: (filePath: string, data: string) => Promise<{ success: boolean; filePath: string }>;
   };
+  backend: {
+    getStatus: () => void;
+    onStatus: (callback: (status: { status: string; message: string; progress?: number }) => void) => () => void;
+  };
 }
 
 // Expõe APIs seguras para o renderer process
@@ -38,6 +42,23 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   file: {
     save: (filePath: string, data: string) => ipcRenderer.invoke('file:save', { filePath, data }),
+  },
+  backend: {
+    getStatus: () => {
+      ipcRenderer.send('backend:getStatus');
+    },
+    onStatus: (callback: (status: { status: string; message: string; progress?: number }) => void) => {
+      const handler = (_event: any, status: { status: string; message: string; progress?: number }) => {
+        callback(status);
+      };
+      
+      ipcRenderer.on('backend:status', handler);
+      
+      // Retorna função para remover listener
+      return () => {
+        ipcRenderer.removeListener('backend:status', handler);
+      };
+    },
   },
 } as ElectronAPI);
 
