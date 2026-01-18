@@ -45,6 +45,8 @@ backups/
 out/
 release/
 *.rar
+*.exe
+*.zip
 
 # Frontend
 frontend/dist/

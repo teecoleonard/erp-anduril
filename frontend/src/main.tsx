@@ -1,3 +1,5 @@
+/// <reference types="./vite-env" />
+/// <reference types="./types/electron" />
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';

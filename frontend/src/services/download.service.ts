@@ -7,7 +7,7 @@ import { electronDialogService } from './electron-dialog.service';
  */
 class DownloadService {
   private isElectron(): boolean {
-    return !!(window as any).electronAPI;
+    return window.electronAPI !== undefined;
   }
 
   /**
@@ -66,12 +66,13 @@ class DownloadService {
 
       // 3. Se está no navegador, usa download direto (Blob)
       return this.downloadViaBrowser(conteudo, nomeArquivoFinal);
-    } catch (error: any) {
-      if (error.message === 'Operação cancelada pelo usuário') {
+    } catch (error) {
+      const apiError = error as any;
+      if (apiError.message === 'Operação cancelada pelo usuário') {
         throw error;
       }
-      if (error?.response?.data?.message) {
-        throw new Error(error.response.data.message);
+      if (apiError?.response?.data?.message) {
+        throw new Error(apiError.response.data.message);
       }
       throw error;
     }

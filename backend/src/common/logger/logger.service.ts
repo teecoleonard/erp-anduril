@@ -2,16 +2,35 @@ import { Injectable, LoggerService as NestLoggerService } from '@nestjs/common';
 import * as winston from 'winston';
 import * as path from 'path';
 import * as fs from 'fs';
+import * as os from 'os';
 
 @Injectable()
 export class LoggerService implements NestLoggerService {
   private logger: winston.Logger;
 
   constructor() {
+    // Determinar diretório de logs
+    // Em produção, usar AppData (não temos permissão em Program Files)
+    // Em desenvolvimento, usar project/logs
+    let logsDir: string;
+
+    if (process.env.NODE_ENV === 'production' || process.platform === 'win32') {
+      // No Windows, usar AppData\Roaming para evitar problemas de permissão
+      const appDataPath = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
+      logsDir = path.join(appDataPath, 'erp-anduril-electron', 'backend-logs');
+    } else {
+      // Em desenvolvimento, usar a pasta do projeto
+      logsDir = path.join(process.cwd(), 'logs');
+    }
+
     // Criar diretório de logs se não existir
-    const logsDir = path.join(process.cwd(), 'logs');
-    if (!fs.existsSync(logsDir)) {
-      fs.mkdirSync(logsDir, { recursive: true });
+    try {
+      if (!fs.existsSync(logsDir)) {
+        fs.mkdirSync(logsDir, { recursive: true });
+      }
+    } catch (error) {
+      // Se falhar ao criar (permissão), apenas registrar e continuar
+      console.warn(`Aviso: Não foi possível criar diretório de logs em ${logsDir}. Logs só aparecerão no console.`);
     }
 
     // Configurar formato JSON com timestamp e stack traces
