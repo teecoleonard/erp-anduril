@@ -1,6 +1,7 @@
 import { BrowserWindow } from 'electron';
 import * as path from 'path';
 import { logger } from './logger';
+import { getWindowStateManager, WindowState } from './window-state';
 
 export interface WindowManagerOptions {
   isDev: boolean;
@@ -10,22 +11,29 @@ export interface WindowManagerOptions {
 export class WindowManager {
   private mainWindow: BrowserWindow | null = null;
   private options: WindowManagerOptions;
+  private windowStateManager = getWindowStateManager();
+  private windowState: WindowState;
 
   constructor(options: WindowManagerOptions) {
     this.options = options;
+    // Carregar estado salvo da janela
+    this.windowState = this.windowStateManager.loadState();
   }
 
   /**
-   * Cria a janela principal
+   * Cria a janela principal com estado restaurado
    */
   createWindow(): BrowserWindow {
     logger.info('[Window] Criando janela principal...');
 
     const preloadPath = this.options.preloadPath || path.join(__dirname, 'preload.js');
 
-    this.mainWindow = new BrowserWindow({
-      width: 1400,
-      height: 900,
+    // Usar estado restaurado ou valores padrão
+    const windowConfig = {
+      x: this.windowState.x,
+      y: this.windowState.y,
+      width: this.windowState.width,
+      height: this.windowState.height,
       minWidth: 1000,
       minHeight: 600,
       webPreferences: {
@@ -35,7 +43,17 @@ export class WindowManager {
         sandbox: true,
         webSecurity: !this.options.isDev, // Desabilita em desenvolvimento para hot reload
       },
-    });
+    };
+
+    this.mainWindow = new BrowserWindow(windowConfig);
+
+    // Restaurar estado maximizado/fullscreen
+    if (this.windowState.maximized) {
+      this.mainWindow.maximize();
+    }
+    if (this.windowState.fullscreen) {
+      this.mainWindow.setFullScreen(true);
+    }
 
     // Carregar conteúdo
     if (this.options.isDev) {
@@ -50,6 +68,33 @@ export class WindowManager {
       this.mainWindow.loadFile(indexPath);
     }
 
+    // Listener para salvar estado ao redimensionar
+    this.mainWindow.on('resized', () => {
+      this.saveWindowState();
+    });
+
+    // Listener para salvar estado ao mover
+    this.mainWindow.on('moved', () => {
+      this.saveWindowState();
+    });
+
+    // Listener para salvar estado ao maximizar/restaurar
+    this.mainWindow.on('maximize', () => {
+      this.saveWindowState();
+    });
+
+    this.mainWindow.on('unmaximize', () => {
+      this.saveWindowState();
+    });
+
+    this.mainWindow.on('enter-full-screen', () => {
+      this.saveWindowState();
+    });
+
+    this.mainWindow.on('leave-full-screen', () => {
+      this.saveWindowState();
+    });
+
     // Monitorar quando janela é fechada
     this.mainWindow.on('closed', () => {
       logger.info('[Window] Janela principal fechada');
@@ -58,6 +103,33 @@ export class WindowManager {
 
     logger.info('[Window] Janela principal criada com sucesso');
     return this.mainWindow;
+  }
+
+  /**
+   * Salva o estado atual da janela
+   */
+  private saveWindowState(): void {
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) {
+      return;
+    }
+
+    try {
+      const bounds = this.mainWindow.getBounds();
+
+      this.windowState = {
+        x: bounds.x,
+        y: bounds.y,
+        width: bounds.width,
+        height: bounds.height,
+        maximized: this.mainWindow.isMaximized(),
+        fullscreen: this.mainWindow.isFullScreen(),
+      };
+
+      this.windowStateManager.saveState(this.windowState);
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      logger.error(`[Window] Erro ao salvar estado: ${msg}`);
+    }
   }
 
   /**

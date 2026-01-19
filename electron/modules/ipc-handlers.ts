@@ -1,7 +1,13 @@
-import { ipcMain, dialog, shell } from 'electron';
+import { ipcMain, dialog, shell, SaveDialogOptions, OpenDialogOptions } from 'electron';
 import { BackendManager } from './backend-manager';
 import { WindowManager } from './window-manager';
 import { logger } from './logger';
+
+export interface DialogResult {
+  canceled: boolean;
+  filePath?: string;
+  filePaths?: string[];
+}
 
 export interface IpcHandlersOptions {
   backendManager: BackendManager;
@@ -30,43 +36,58 @@ export class IpcHandlers {
     });
 
     // Handler para mostrar dialog de salvar arquivo
-    ipcMain.handle('dialog:show-save-dialog', async (_event, options: any) => {
-      try {
-        logger.debug('[IPC] Show save dialog solicitado');
-        const result = await dialog.showSaveDialog(this.options.windowManager.getMainWindow()!, options);
-        return result;
-      } catch (error) {
-        logger.error(`[IPC] Erro no save dialog: ${error}`);
-        throw error;
+    ipcMain.handle(
+      'dialog:show-save-dialog',
+      async (_event, options: SaveDialogOptions): Promise<DialogResult> => {
+        try {
+          logger.debug('[IPC] Show save dialog solicitado');
+          const result = await dialog.showSaveDialog(
+            this.options.windowManager.getMainWindow()!,
+            options
+          );
+          return result;
+        } catch (error) {
+          logger.error(`[IPC] Erro no save dialog: ${error}`);
+          throw error;
+        }
       }
-    });
+    );
 
     // Handler para mostrar dialog de abrir arquivo
-    ipcMain.handle('dialog:show-open-dialog', async (_event, options: any) => {
-      try {
-        logger.debug('[IPC] Show open dialog solicitado');
-        const result = await dialog.showOpenDialog(this.options.windowManager.getMainWindow()!, options);
-        return result;
-      } catch (error) {
-        logger.error(`[IPC] Erro no open dialog: ${error}`);
-        throw error;
+    ipcMain.handle(
+      'dialog:show-open-dialog',
+      async (_event, options: OpenDialogOptions): Promise<DialogResult> => {
+        try {
+          logger.debug('[IPC] Show open dialog solicitado');
+          const result = await dialog.showOpenDialog(
+            this.options.windowManager.getMainWindow()!,
+            options
+          );
+          return result;
+        } catch (error) {
+          logger.error(`[IPC] Erro no open dialog: ${error}`);
+          throw error;
+        }
       }
-    });
+    );
 
     // Handler para mostrar dialog de abrir diretório
-    ipcMain.handle('dialog:show-open-directory-dialog', async (_event, options?: any) => {
-      try {
-        logger.debug('[IPC] Show directory dialog solicitado');
-        const result = await dialog.showOpenDialog(this.options.windowManager.getMainWindow()!, {
-          ...options,
-          properties: ['openDirectory'],
-        });
-        return result;
-      } catch (error) {
-        logger.error(`[IPC] Erro no directory dialog: ${error}`);
-        throw error;
+    ipcMain.handle(
+      'dialog:show-open-directory-dialog',
+      async (_event, options?: OpenDialogOptions): Promise<DialogResult> => {
+        try {
+          logger.debug('[IPC] Show directory dialog solicitado');
+          const result = await dialog.showOpenDialog(this.options.windowManager.getMainWindow()!, {
+            ...options,
+            properties: ['openDirectory'],
+          });
+          return result;
+        } catch (error) {
+          logger.error(`[IPC] Erro no directory dialog: ${error}`);
+          throw error;
+        }
       }
-    });
+    );
 
     // Handler para salvar arquivo
     ipcMain.handle('file:save', async (_event, filePath: string, data: string) => {

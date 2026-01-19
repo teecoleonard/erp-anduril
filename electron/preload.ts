@@ -5,6 +5,30 @@ import { contextBridge, ipcRenderer } from 'electron';
  * Usa contextBridge para comunicação segura entre processos
  */
 
+// Tipos para diálogos
+export interface DialogOptions {
+  defaultPath?: string;
+  filters?: Array<{ name: string; extensions: string[] }>;
+  properties?: string[];
+}
+
+export interface DialogResult {
+  canceled: boolean;
+  filePath?: string;
+  filePaths?: string[];
+}
+
+export interface FileData {
+  filePath: string;
+  data: string;
+}
+
+export interface BackendStatus {
+  status: string;
+  message: string;
+  progress?: number;
+}
+
 // Tipos para as APIs expostas
 export interface ElectronAPI {
   platform: string;
@@ -14,16 +38,16 @@ export interface ElectronAPI {
     electron: string;
   };
   dialog: {
-    showSaveDialog: (options: any) => Promise<{ canceled: boolean; filePath?: string }>;
-    showOpenDialog: (options: any) => Promise<{ canceled: boolean; filePaths: string[] }>;
-    showOpenDirectoryDialog: (options?: any) => Promise<{ canceled: boolean; filePaths: string[] }>;
+    showSaveDialog: (options: DialogOptions) => Promise<DialogResult>;
+    showOpenDialog: (options: DialogOptions) => Promise<DialogResult>;
+    showOpenDirectoryDialog: (options?: DialogOptions) => Promise<DialogResult>;
   };
   file: {
     save: (filePath: string, data: string) => Promise<{ success: boolean; filePath: string }>;
   };
   backend: {
     getStatus: () => void;
-    onStatus: (callback: (status: { status: string; message: string; progress?: number }) => void) => () => void;
+    onStatus: (callback: (status: BackendStatus) => void) => () => void;
   };
 }
 
@@ -36,24 +60,27 @@ contextBridge.exposeInMainWorld('electronAPI', {
     electron: process.versions.electron,
   },
   dialog: {
-    showSaveDialog: (options: any) => ipcRenderer.invoke('dialog:showSaveDialog', options),
-    showOpenDialog: (options: any) => ipcRenderer.invoke('dialog:showOpenDialog', options),
-    showOpenDirectoryDialog: (options?: any) => ipcRenderer.invoke('dialog:showOpenDirectoryDialog', options),
+    showSaveDialog: (options: DialogOptions) =>
+      ipcRenderer.invoke('dialog:showSaveDialog', options),
+    showOpenDialog: (options: DialogOptions) =>
+      ipcRenderer.invoke('dialog:showOpenDialog', options),
+    showOpenDirectoryDialog: (options?: DialogOptions) =>
+      ipcRenderer.invoke('dialog:showOpenDirectoryDialog', options),
   },
   file: {
     save: (filePath: string, data: string) => ipcRenderer.invoke('file:save', { filePath, data }),
   },
   backend: {
-    getStatus: () => {
+    getStatus: (): void => {
       ipcRenderer.send('backend:getStatus');
     },
-    onStatus: (callback: (status: { status: string; message: string; progress?: number }) => void) => {
-      const handler = (_event: any, status: { status: string; message: string; progress?: number }) => {
+    onStatus: (callback: (status: BackendStatus) => void): (() => void) => {
+      const handler = (_event: unknown, status: BackendStatus): void => {
         callback(status);
       };
-      
+
       ipcRenderer.on('backend:status', handler);
-      
+
       // Retorna função para remover listener
       return () => {
         ipcRenderer.removeListener('backend:status', handler);
@@ -68,4 +95,3 @@ declare global {
     electronAPI: ElectronAPI;
   }
 }
-
