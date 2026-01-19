@@ -1,11 +1,15 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { execSync } from 'child_process';
 import { logger } from '../modules/logger';
 
 export interface ValidationResult {
   valid: boolean;
   error?: string;
 }
+
+// Cache para evitar buscas repetidas (melhoria de performance - Fase 2)
+let cachedNodePath: string | null = null;
 
 /**
  * Valida se o executável Node.js é válido e pode ser executado
@@ -69,11 +73,18 @@ export function validateNodeExecutable(nodePath: string): ValidationResult {
 
 /**
  * Obtém o caminho do executável Node.js a ser usado
+ * Implementa cache para evitar buscas repetidas (melhoria de performance)
  */
 export function getNodeExecutablePath(isDev: boolean): string {
   if (isDev) {
     logger.info('Modo desenvolvimento: usando Node.js do sistema');
     return 'node';
+  }
+
+  // Retornar cache se disponível
+  if (cachedNodePath) {
+    logger.debug(`[Cache] Retornando Node.js cacheado: ${cachedNodePath}`);
+    return cachedNodePath;
   }
 
   // Em produção, tenta usar o Node.js incluído no build
@@ -90,6 +101,8 @@ export function getNodeExecutablePath(isDev: boolean): string {
     logger.debug(`Verificando: ${nodePath} ${fs.existsSync(nodePath) ? '✓' : '✗'}`);
     if (fs.existsSync(nodePath)) {
       logger.info(`✓ Node.js incluído encontrado: ${nodePath}`);
+      // Cachear para uso futuro
+      cachedNodePath = nodePath;
       return nodePath;
     }
   }
@@ -98,15 +111,15 @@ export function getNodeExecutablePath(isDev: boolean): string {
   logger.warn('Node.js incluído não encontrado, tentando usar o do sistema');
 
   try {
-    const { execSync } = require('child_process');
     execSync('node --version', { stdio: 'ignore', timeout: 2000 });
     logger.info('✓ Node.js do sistema encontrado');
     return 'node';
-  } catch (error) {
+  } catch {
     // Retorna fallback mesmo que não exista
-    const fallbackPath = process.platform === 'win32'
-      ? path.join(process.resourcesPath, 'node', 'node.exe')
-      : path.join(process.resourcesPath, 'node', 'node');
+    const fallbackPath =
+      process.platform === 'win32'
+        ? path.join(process.resourcesPath, 'node', 'node.exe')
+        : path.join(process.resourcesPath, 'node', 'node');
 
     logger.error(
       `✗ Node.js não encontrado (nem incluído nem do sistema). Tentando: ${fallbackPath}`

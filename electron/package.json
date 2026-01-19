@@ -20,15 +20,26 @@
     "package:win": "npm run validate:build && npm run prepare:all && npx electron-builder --win",
     "package:mac": "npm run validate:build && npm run prepare:all && npx electron-builder --mac",
     "package:linux": "npm run validate:build && npm run prepare:all && npx electron-builder --linux",
+    "lint": "eslint \"main.ts\" \"preload.ts\" \"modules/**/*.ts\" \"utils/**/*.ts\" --fix",
+    "format": "prettier --write \"main.ts\" \"preload.ts\" \"modules/**/*.ts\" \"utils/**/*.ts\" \"*.json\"",
+    "lint:check": "eslint \"main.ts\" \"preload.ts\" \"modules/**/*.ts\" \"utils/**/*.ts\"",
     "clean:cache": "node -e \"const fs = require('fs'); const path = require('path'); const os = require('os'); const cacheDir = process.platform === 'win32' ? path.join(os.homedir(), 'AppData', 'Local', 'electron-builder', 'Cache') : path.join(os.homedir(), '.cache', 'electron-builder'); try { fs.rmSync(cacheDir, { recursive: true, force: true }); console.log('Cache limpo com sucesso'); } catch (e) { console.log('Cache não encontrado ou já limpo'); }\""
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.2",
     "@types/node": "^20.10.0",
+    "@typescript-eslint/eslint-plugin": "^8.53.0",
+    "@typescript-eslint/parser": "^8.53.0",
     "concurrently": "^8.2.2",
     "cross-env": "^7.0.3",
     "electron": "28.0.0",
     "electron-builder": "^24.9.1",
+    "eslint": "^9.39.2",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-prettier": "^5.5.5",
+    "prettier": "^3.8.0",
     "typescript": "^5.3.3",
+    "typescript-eslint": "^8.53.0",
     "wait-on": "^7.2.0"
   },
   "build": {
@@ -44,7 +55,10 @@
       {
         "from": "../frontend/dist",
         "to": "frontend/dist",
-        "filter": ["**/*", "!**/*.map"]
+        "filter": [
+          "**/*",
+          "!**/*.map"
+        ]
       },
       "package.json"
     ],
@@ -52,7 +66,10 @@
       {
         "from": "../backend/dist",
         "to": "backend/dist",
-        "filter": ["**/*", "!**/*.map"]
+        "filter": [
+          "**/*",
+          "!**/*.map"
+        ]
       },
       {
         "from": "../backend/package.json",
@@ -69,14 +86,19 @@
       {
         "from": "build/node",
         "to": "node",
-        "filter": ["**/*"]
+        "filter": [
+          "**/*"
+        ]
       }
     ],
     "win": {
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64", "ia32"]
+          "arch": [
+            "x64",
+            "ia32"
+          ]
         }
       ],
       "icon": "build/icon.ico",
@@ -103,5 +125,3 @@
     "removePackageScripts": true
   }
 }
-
-

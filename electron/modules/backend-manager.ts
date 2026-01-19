@@ -63,7 +63,7 @@ export class BackendManager {
           stdio: ['ignore', 'pipe', 'pipe'],
         });
 
-        let startupOutput = '';
+        let _startupOutput = '';
         const startupTimeout = setTimeout(() => {
           if (!this.isBackendReady) {
             logger.error('[Backend] Timeout ao iniciar');
@@ -77,11 +77,15 @@ export class BackendManager {
         if (this.backendProcess.stdout) {
           this.backendProcess.stdout.on('data', (data: Buffer) => {
             const output = data.toString();
-            startupOutput += output;
+            _startupOutput += output;
             logger.info(`[Backend] ${output.trim()}`);
 
             // Detectar quando backend está pronto
-            if (output.includes('Server running') || output.includes('listening on') || output.includes('started')) {
+            if (
+              output.includes('Server running') ||
+              output.includes('listening on') ||
+              output.includes('started')
+            ) {
               if (!this.isBackendReady) {
                 clearTimeout(startupTimeout);
                 this.isBackendReady = true;
@@ -135,7 +139,7 @@ export class BackendManager {
   stop(): void {
     if (this.backendProcess) {
       logger.info('[Backend] Parando backend...');
-      
+
       // Enviar SIGTERM primeiro
       this.backendProcess.kill('SIGTERM');
 

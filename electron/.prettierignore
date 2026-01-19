@@ -1,0 +1,10 @@
+node_modules
+dist
+build
+*.json
+!.prettierrc.json
+!tsconfig.json
+!package.json
+.git
+.vscode
+.electron-builder.yml

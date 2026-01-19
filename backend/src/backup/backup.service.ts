@@ -184,7 +184,7 @@ export class BackupService {
   }
 
   /**
-   * Formata data para padrão brasileiro (DD-MM-YYYYTHH:mm:ss)
+   * Formata data para padrão brasileiro (DD-MM-YYYY_HHmmss)
    * @param date Data a formatar
    * @returns String formatada
    */
@@ -195,7 +195,7 @@ export class BackupService {
     const hora = String(date.getHours()).padStart(2, '0');
     const minuto = String(date.getMinutes()).padStart(2, '0');
     const segundo = String(date.getSeconds()).padStart(2, '0');
-    return `${dia}-${mes}-${ano}T${hora}:${minuto}:${segundo}`;
+    return `${dia}-${mes}-${ano}_${hora}${minuto}${segundo}`;
   }
 
   /**
