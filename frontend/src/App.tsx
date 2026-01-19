@@ -19,48 +19,51 @@ function App() {
     // Verifica se está rodando no Electron
     if (!window.electronAPI) {
       // Em desenvolvimento web, não mostra loading
+      console.log('[App] Ambiente web detectado, sem Electron');
       setBackendReady(true);
       return;
     }
 
+    console.log('[App] Ambiente Electron detectado, aguardando backend...');
     let isReady = false;
+    let statusUpdateCount = 0;
 
     // No Electron, escuta status do backend
     const unsubscribe = window.electronAPI.backend.onStatus((status: { status: string; message: string; progress?: number }) => {
-      console.log('[App] Status recebido do backend:', status);
+      statusUpdateCount++;
+      console.log(`[App] Status ${statusUpdateCount}:`, status);
+      
       if (status.status === 'ready') {
-        console.log('[App] Backend está pronto! Abrindo aplicação...');
+        console.log('[App] ✅ Backend está pronto! Abrindo aplicação...');
         isReady = true;
         setBackendReady(true);
       } else if (status.status === 'error') {
-        console.error('[App] Backend reportou erro:', status.message);
+        console.error('[App] ❌ Backend reportou erro:', status.message);
         // Em caso de erro, ainda mostra o app após um tempo
-        // para que o usuário veja a mensagem de erro no loading screen
         setTimeout(() => {
           if (!isReady) {
-            console.warn('[App] Backend com erro, mas abrindo app mesmo assim após 3 segundos...');
+            console.warn('[App] Abrindo app mesmo com erro backend...');
             setBackendReady(true);
           }
-        }, 3000);
+        }, 5000);
       }
     });
 
-    // Solicita status inicial - isso deve retornar o status atual do backend
-    // Se o backend já estiver pronto, receberemos 'ready' imediatamente
-    console.log('[App] Solicitando status inicial do backend...');
+    // Solicita status inicial imediatamente
+    console.log('[App] ⏱️ Solicitando status inicial do backend...');
+    const startTime = Date.now();
     window.electronAPI.backend.getStatus();
 
-    // Timeout de segurança: apenas para desenvolvimento ou casos extremos
-    // Em produção, o backend deve estar pronto antes da janela abrir
-    // Mas mantemos um timeout muito longo (30s) como fallback de segurança
+    // Timeout de segurança reduzido para 15 segundos (suficiente para produção)
     const timeoutId = setTimeout(() => {
       if (!isReady) {
-        console.error('[App] TIMEOUT: Backend não respondeu após 30 segundos!');
-        console.error('[App] Isso pode indicar um problema. Abrindo app mesmo assim...');
-        // Em último caso, abre o app para que o usuário veja o que está acontecendo
+        const elapsedTime = Date.now() - startTime;
+        console.error(`[App] ⏰ TIMEOUT: Backend não respondeu após ${elapsedTime}ms (${statusUpdateCount} updates recebidos)`);
+        console.error('[App] Abrindo app mesmo assim. Verifique logs do backend!');
+        // Em último caso, abre o app para diagnóstico
         setBackendReady(true);
       }
-    }, 30000); // 30 segundos - muito mais tempo para produção
+    }, 15000); // 15 segundos (reduzido de 30)
 
     return () => {
       clearTimeout(timeoutId);

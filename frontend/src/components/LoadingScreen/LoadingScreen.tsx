@@ -8,42 +8,98 @@ interface LoadingLog {
   timestamp: Date;
 }
 
+interface BackendStatus {
+  status: 'loading' | 'ready' | 'error' | string;
+  message: string;
+  progress?: number;
+}
+
 export const LoadingScreen = () => {
   const [progress, setProgress] = useState(0);
   const [logs, setLogs] = useState<LoadingLog[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [errorMessage, setErrorMessage] = useState<string>('');
+  const [isElectron, setIsElectron] = useState(false);
+  const [lastStatusUpdate, setLastStatusUpdate] = useState(0);
   const logsContainerRef = useRef<HTMLDivElement | null>(null);
+  const statusTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Auto-progress while waiting for backend status
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setProgress((prev) => {
+        // Progresso lento até 85% quando esperando por status
+        if (prev < 85) {
+          return prev + Math.random() * 5;
+        }
+        return prev;
+      });
+    }, 1500);
+
+    return () => clearInterval(interval);
+  }, []);
+
+  // Timeout para mostrar mensagem de espera prolongada
+  useEffect(() => {
+    if (status === 'loading' && logs.length === 0 && lastStatusUpdate === 0) {
+      statusTimeoutRef.current = setTimeout(() => {
+        addLog('Aguardando resposta do backend...', 'warn');
+      }, 5000);
+    }
+
+    return () => {
+      if (statusTimeoutRef.current) {
+        clearTimeout(statusTimeoutRef.current);
+      }
+    };
+  }, [lastStatusUpdate, logs.length, status]);
+
+  const addLog = (message: string, type: 'info' | 'success' | 'error' | 'warn') => {
+    setLogs((prev) => {
+      const newLog = {
+        message,
+        type,
+        timestamp: new Date(),
+      };
+
+      // Evita duplicatas (mesma mensagem em menos de 500ms)
+      const isDuplicate = prev.some(
+        (log) =>
+          log.message === newLog.message &&
+          Math.abs(log.timestamp.getTime() - newLog.timestamp.getTime()) < 500
+      );
+
+      if (isDuplicate) {
+        return prev;
+      }
+
+      return [...prev, newLog];
+    });
+  };
 
   useEffect(() => {
     // Verifica se está rodando no Electron
     if (!window.electronAPI) {
+      setIsElectron(false);
       // Em desenvolvimento web, simula carregamento
       const simulateLoading = () => {
         const steps = [
-          { message: 'Inicializando aplicativo...', progress: 10 },
-          { message: 'Carregando módulos do sistema...', progress: 25 },
-          { message: 'Verificando dependências...', progress: 40 },
-          { message: 'Conectando ao backend...', progress: 60 },
-          { message: 'Carregando configurações...', progress: 80 },
-          { message: 'Aplicativo pronto!', progress: 100 },
+          { message: 'Inicializando aplicativo...', progress: 10, delay: 500 },
+          { message: 'Carregando módulos do sistema...', progress: 25, delay: 1200 },
+          { message: 'Verificando dependências...', progress: 40, delay: 1800 },
+          { message: 'Conectando ao backend...', progress: 60, delay: 2500 },
+          { message: 'Carregando configurações...', progress: 80, delay: 3200 },
+          { message: 'Aplicativo pronto!', progress: 100, delay: 3800 },
         ];
 
-        steps.forEach((step, index) => {
+        steps.forEach((step) => {
           setTimeout(() => {
-            setLogs((prev) => [
-              ...prev,
-              {
-                message: step.message,
-                type: index === steps.length - 1 ? 'success' : 'info',
-                timestamp: new Date(),
-              },
-            ]);
+            addLog(step.message, step.message.includes('pronto') ? 'success' : 'info');
             setProgress(step.progress);
-            if (index === steps.length - 1) {
+            if (step.progress === 100) {
               setTimeout(() => setStatus('ready'), 500);
             }
-          }, index * 800);
+          }, step.delay);
         });
       };
 
@@ -51,62 +107,56 @@ export const LoadingScreen = () => {
       return;
     }
 
+    setIsElectron(true);
+    addLog('Conectando ao backend...', 'info');
+
     // No Electron, escuta eventos do backend via IPC
-    const unsubscribe = window.electronAPI.backend.onStatus((status) => {
+    const unsubscribe = window.electronAPI.backend.onStatus((statusData: BackendStatus) => {
       try {
-        const { status: backendStatus, message, progress: backendProgress } = status;
+        setLastStatusUpdate(Date.now());
+        const { status: backendStatus, message, progress: backendProgress } = statusData;
 
-        // Adiciona log com tratamento de erro
-        setLogs((prev) => {
-          const newLog = {
-            message: message || 'Sem mensagem',
-            type: (backendStatus === 'error' ? 'error' : backendStatus === 'ready' ? 'success' : 'info') as 'info' | 'success' | 'error' | 'warn',
-            timestamp: new Date(),
-          };
-          
-          // Evita duplicatas (mesma mensagem em menos de 1 segundo)
-          const isDuplicate = prev.some(
-            (log) => log.message === newLog.message && 
-            Math.abs(log.timestamp.getTime() - newLog.timestamp.getTime()) < 1000
-          );
-          
-          if (isDuplicate) {
-            return prev;
-          }
-          
-          return [...prev, newLog];
-        });
-
-        if (backendProgress !== undefined) {
-          setProgress(backendProgress);
+        // Garante que o progresso nunca volta para trás
+        if (backendProgress !== undefined && backendProgress > progress) {
+          setProgress(Math.min(backendProgress, 100));
         }
 
+        // Adiciona log com tratamento de erro
+        addLog(
+          message || 'Sem mensagem',
+          backendStatus === 'error' ? 'error' : backendStatus === 'ready' ? 'success' : 'info'
+        );
+
         if (backendStatus === 'ready') {
+          setProgress(100);
           setStatus('ready');
         } else if (backendStatus === 'error') {
           setStatus('error');
           setErrorMessage(message || 'Erro desconhecido');
+          setProgress(0);
         }
       } catch (error) {
         console.error('Erro ao processar status do backend:', error);
-        // Adiciona log de erro mesmo em caso de falha
-        setLogs((prev) => [
-          ...prev,
-          {
-            message: `Erro ao processar status: ${error instanceof Error ? error.message : String(error)}`,
-            type: 'error' as const,
-            timestamp: new Date(),
-          },
-        ]);
+        addLog(
+          `Erro ao processar status: ${error instanceof Error ? error.message : String(error)}`,
+          'error'
+        );
       }
     });
 
     // Solicita status inicial
-    window.electronAPI.backend.getStatus();
+    try {
+      window.electronAPI.backend.getStatus();
+    } catch (error) {
+      addLog('Erro ao solicitar status do backend', 'error');
+    }
 
     return () => {
       if (unsubscribe) {
         unsubscribe();
+      }
+      if (statusTimeoutRef.current) {
+        clearTimeout(statusTimeoutRef.current);
       }
     };
   }, []);
@@ -137,17 +187,24 @@ export const LoadingScreen = () => {
           <div className="loading-screen-progress-bar">
             <div
               className="loading-screen-progress-fill"
-              style={{ width: `${progress}%` }}
+              style={{ width: `${Math.round(progress)}%` }}
             />
           </div>
-          <span className="loading-screen-progress-text">{progress}%</span>
+          <span className="loading-screen-progress-text">{Math.round(progress)}%</span>
         </div>
 
+        {/* Status do backend */}
+        {isElectron && (
+          <div className="loading-screen-status">
+            <span className="loading-screen-status-indicator"></span>
+            <span className="loading-screen-status-text">
+              {lastStatusUpdate === 0 ? 'Aguardando resposta do backend...' : 'Backend conectado'}
+            </span>
+          </div>
+        )}
+
         {/* Logs */}
-        <div 
-          className="loading-screen-logs"
-          ref={logsContainerRef}
-        >
+        <div className="loading-screen-logs" ref={logsContainerRef}>
           {logs.length === 0 ? (
             <div className="loading-screen-log-item loading-screen-log-info">
               Aguardando inicialização...
@@ -158,9 +215,7 @@ export const LoadingScreen = () => {
                 key={index}
                 className={`loading-screen-log-item loading-screen-log-${log.type}`}
               >
-                <span className="loading-screen-log-time">
-                  {log.timestamp.toLocaleTimeString()}
-                </span>
+                <span className="loading-screen-log-time">{log.timestamp.toLocaleTimeString()}</span>
                 <span className="loading-screen-log-message">{log.message}</span>
               </div>
             ))

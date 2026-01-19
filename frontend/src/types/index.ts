@@ -46,7 +46,7 @@ export interface CadastroContratual {
 
 export interface Terreno {
   id: number;
-  codigo: string;
+  matricula?: string;
   descricao?: string;
   lote?: string;
   quadra?: string;
@@ -66,7 +66,7 @@ export interface Contrato {
   cliente_nome?: string;
   cpf_cnpj?: string;
   numero_contrato: string;
-  data_minuta: string;
+  data_assinatura: string;
   saldo_financiado: number;
   valor_parcela: number;
   corretor?: string;
@@ -74,12 +74,15 @@ export interface Contrato {
   valor_entrada?: number;
   prazo: number;
   prazo_nominal: number;
-  vencimento?: string;
+  data_vencimento?: string;
   primeira_parcela?: number;
   saldo_devedor: number;
   valor_total: number;
   quantidade_parcelas: number;
-  status: 'ativo' | 'inativo' | 'cancelado' | 'finalizado' | 'inadimplente';
+  indice_de_reajuste?: number;
+  data_do_ultimo_reajuste?: string;
+  contrato_especial?: boolean;
+  status: 'ativo' | 'inativo' | 'cancelado' | 'finalizado' | 'inadimplente' | 'a_vencer' | 'vencido';
   created_at: string;
   updated_at: string;
   // Propriedades temporárias para preview/export
@@ -91,6 +94,7 @@ export interface Boleto {
   id: number;
   contrato_id: number;
   cliente_id: number;
+  cliente_nome?: string;
   numero_boleto: string;
   nosso_numero?: string;
   parcela: number;

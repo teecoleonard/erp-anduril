@@ -9,6 +9,9 @@ pnpm-debug.log*
 dist/
 build/
 *.tsbuildinfo
+*.map
+*.d.ts.map
+*.js.map
 
 # Environment variables
 .env
@@ -47,6 +50,8 @@ release/
 *.rar
 *.exe
 *.zip
+electron/backend/
+electron/src/
 
 # Frontend
 frontend/dist/

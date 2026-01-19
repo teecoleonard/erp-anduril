@@ -137,7 +137,7 @@ export class DatabaseService implements OnModuleInit {
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS terrenos (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        codigo TEXT UNIQUE NOT NULL,
+        matricula TEXT UNIQUE,
         descricao TEXT,
         lote TEXT,
         quadra TEXT,
@@ -230,7 +230,7 @@ export class DatabaseService implements OnModuleInit {
             this.db.exec(`
               CREATE TABLE terrenos_new (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                codigo TEXT UNIQUE NOT NULL,
+                matricula TEXT UNIQUE,
                 descricao TEXT,
                 lote TEXT,
                 quadra TEXT,
@@ -247,7 +247,7 @@ export class DatabaseService implements OnModuleInit {
             // Copiar dados (apenas colunas que existem na nova tabela)
             this.db.exec(`
               INSERT INTO terrenos_new (
-                id, codigo, descricao, lote, quadra, area, logradouro, preco, 
+                id, matricula, descricao, lote, quadra, area, logradouro, preco, 
                 condicoes_pagamento, status, created_at, updated_at
               )
               SELECT 
@@ -261,7 +261,7 @@ export class DatabaseService implements OnModuleInit {
             this.db.exec(`ALTER TABLE terrenos_new RENAME TO terrenos;`);
 
             // Recriar índices
-            this.db.exec(`CREATE INDEX IF NOT EXISTS idx_terrenos_codigo ON terrenos(codigo);`);
+            this.db.exec(`CREATE INDEX IF NOT EXISTS idx_terrenos_matricula ON terrenos(matricula);`);
             this.db.exec(`CREATE INDEX IF NOT EXISTS idx_terrenos_status ON terrenos(status);`);
 
             // Reabilitar foreign keys
@@ -306,7 +306,7 @@ export class DatabaseService implements OnModuleInit {
         cliente_id INTEGER NOT NULL,
         terreno_id INTEGER NOT NULL,
         numero_contrato TEXT UNIQUE NOT NULL,
-        data_minuta DATE NOT NULL,
+        data_assinatura DATE NOT NULL,
         saldo_financiado REAL NOT NULL,
         valor_parcela REAL NOT NULL,
         corretor TEXT,
@@ -314,18 +314,190 @@ export class DatabaseService implements OnModuleInit {
         valor_entrada REAL,
         prazo INTEGER NOT NULL,
         prazo_nominal INTEGER NOT NULL,
-        vencimento DATE,
+        data_vencimento DATE,
         primeira_parcela REAL,
         saldo_devedor REAL NOT NULL,
         valor_total REAL NOT NULL,
         quantidade_parcelas INTEGER NOT NULL,
-        status TEXT DEFAULT 'ativo' CHECK(status IN ('ativo', 'inativo', 'cancelado', 'finalizado', 'inadimplente')),
+        indice_de_reajuste REAL,
+        data_do_ultimo_reajuste DATE,
+        contrato_especial INTEGER DEFAULT 0,
+        status TEXT DEFAULT 'ativo' CHECK(status IN ('ativo', 'inativo', 'cancelado', 'finalizado', 'inadimplente', 'a_vencer', 'vencido')),
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (cliente_id) REFERENCES cadastro_contratual(id) ON DELETE RESTRICT,
         FOREIGN KEY (terreno_id) REFERENCES terrenos(id) ON DELETE RESTRICT
       );
     `);
+
+    // ============================================
+    // MIGRAÇÃO: Renomear colunas de data no contrato
+    // ============================================
+    // SQLite não suporta ALTER COLUMN RENAME diretamente, então usamos a técnica de:
+    // 1. Criar tabela temporária com nova estrutura
+    // 2. Copiar dados
+    // 3. Dropar tabela antiga
+    // 4. Renomear temporária para original
+    try {
+      const contratoColumns = this.db.pragma('table_info(contratos)') as any[];
+      const hasOldColumns = contratoColumns.some(col => col.name === 'data_minuta' || col.name === 'vencimento');
+      
+      if (hasOldColumns) {
+        this.logger.log('Iniciando migração de colunas de contrato (data_minuta → data_assinatura, vencimento → data_vencimento)', 'DatabaseService');
+        
+        // Verificar quais colunas existem
+        const hasDataMinuta = contratoColumns.some(col => col.name === 'data_minuta');
+        const hasVencimento = contratoColumns.some(col => col.name === 'vencimento');
+        
+        // Criar tabela temporária com a estrutura correta
+        this.db.exec(`
+          CREATE TABLE IF NOT EXISTS contratos_new (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            cliente_id INTEGER NOT NULL,
+            terreno_id INTEGER NOT NULL,
+            numero_contrato TEXT UNIQUE NOT NULL,
+            data_assinatura DATE NOT NULL,
+            saldo_financiado REAL NOT NULL,
+            valor_parcela REAL NOT NULL,
+            corretor TEXT,
+            taxa REAL DEFAULT 0,
+            valor_entrada REAL,
+            prazo INTEGER NOT NULL,
+            prazo_nominal INTEGER NOT NULL,
+            data_vencimento DATE,
+            primeira_parcela REAL,
+            saldo_devedor REAL NOT NULL,
+            valor_total REAL NOT NULL,
+            quantidade_parcelas INTEGER NOT NULL,
+            status TEXT DEFAULT 'ativo' CHECK(status IN ('ativo', 'inativo', 'cancelado', 'finalizado', 'inadimplente', 'a_vencer', 'vencido')),
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (cliente_id) REFERENCES cadastro_contratual(id) ON DELETE RESTRICT,
+            FOREIGN KEY (terreno_id) REFERENCES terrenos(id) ON DELETE RESTRICT
+          );
+        `);
+        
+        // Copiar dados das colunas antigas para novas
+        const dataMinutaCol = hasDataMinuta ? 'data_minuta' : 'data_assinatura';
+        const vencimentoCol = hasVencimento ? 'vencimento' : 'data_vencimento';
+        
+        this.db.exec(`
+          INSERT INTO contratos_new (
+            id, cliente_id, terreno_id, numero_contrato, data_assinatura,
+            saldo_financiado, valor_parcela, corretor, taxa, valor_entrada,
+            prazo, prazo_nominal, data_vencimento, primeira_parcela, saldo_devedor,
+            valor_total, quantidade_parcelas, status, created_at, updated_at
+          )
+          SELECT 
+            id, cliente_id, terreno_id, numero_contrato, ${dataMinutaCol},
+            saldo_financiado, valor_parcela, corretor, taxa, valor_entrada,
+            prazo, prazo_nominal, ${vencimentoCol}, primeira_parcela, saldo_devedor,
+            valor_total, quantidade_parcelas, status, created_at, updated_at
+          FROM contratos;
+        `);
+        
+        // Dropar tabela antiga e índices associados
+        this.db.exec(`
+          DROP TABLE IF EXISTS contratos;
+          ALTER TABLE contratos_new RENAME TO contratos;
+        `);
+        
+        // Recriar índices
+        this.db.exec(`
+          CREATE INDEX IF NOT EXISTS idx_contratos_cliente ON contratos(cliente_id);
+          CREATE INDEX IF NOT EXISTS idx_contratos_terreno ON contratos(terreno_id);
+        `);
+        
+        this.logger.log('✓ Migração de colunas de contrato concluída com sucesso', 'DatabaseService');
+      }
+    } catch (error) {
+      this.logger.warn('Erro ao executar migração de colunas de contrato (pode ser esperado se não há dados antigos)', 'DatabaseService');
+    }
+
+    // ============================================
+    // MIGRAÇÃO: Remover coluna cliente_nome se existir (não deve estar em contratos)
+    // ============================================
+    try {
+      const contratoColumns = this.db.pragma('table_info(contratos)') as any[];
+      const hasClienteNome = contratoColumns.some(col => col.name === 'cliente_nome');
+      
+      if (hasClienteNome) {
+        this.logger.log('Removendo coluna cliente_nome indevida da tabela contratos', 'DatabaseService');
+        
+        // SQLite não suporta DROP COLUMN diretamente, precisa criar nova tabela
+        this.db.exec(`PRAGMA foreign_keys = OFF;`);
+        
+        this.db.exec(`
+          CREATE TABLE IF NOT EXISTS contratos_new (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            cliente_id INTEGER NOT NULL,
+            terreno_id INTEGER NOT NULL,
+            numero_contrato TEXT UNIQUE NOT NULL,
+            data_assinatura DATE NOT NULL,
+            saldo_financiado REAL NOT NULL,
+            valor_parcela REAL NOT NULL,
+            corretor TEXT,
+            taxa REAL DEFAULT 0,
+            valor_entrada REAL,
+            prazo INTEGER NOT NULL,
+            prazo_nominal INTEGER NOT NULL,
+            data_vencimento DATE,
+            primeira_parcela REAL,
+            saldo_devedor REAL NOT NULL,
+            valor_total REAL NOT NULL,
+            quantidade_parcelas INTEGER NOT NULL,
+            indice_de_reajuste REAL,
+            data_do_ultimo_reajuste DATE,
+            contrato_especial INTEGER DEFAULT 0,
+            status TEXT DEFAULT 'ativo' CHECK(status IN ('ativo', 'inativo', 'cancelado', 'finalizado', 'inadimplente', 'a_vencer', 'vencido')),
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (cliente_id) REFERENCES cadastro_contratual(id) ON DELETE RESTRICT,
+            FOREIGN KEY (terreno_id) REFERENCES terrenos(id) ON DELETE RESTRICT
+          );
+        `);
+        
+        this.db.exec(`
+          INSERT INTO contratos_new 
+          SELECT id, cliente_id, terreno_id, numero_contrato, data_assinatura, saldo_financiado, valor_parcela,
+                 corretor, taxa, valor_entrada, prazo, prazo_nominal, data_vencimento, primeira_parcela,
+                 saldo_devedor, valor_total, quantidade_parcelas, indice_de_reajuste, data_do_ultimo_reajuste,
+                 contrato_especial, status, created_at, updated_at
+          FROM contratos;
+        `);
+        
+        this.db.exec(`DROP TABLE contratos;`);
+        this.db.exec(`ALTER TABLE contratos_new RENAME TO contratos;`);
+        this.db.exec(`PRAGMA foreign_keys = ON;`);
+        
+        this.logger.log('✓ Coluna cliente_nome removida com sucesso', 'DatabaseService');
+      }
+    } catch (error) {
+      this.logger.warn('Erro ao remover coluna cliente_nome (pode ser esperado se não existe)', 'DatabaseService');
+    }
+
+    // ============================================
+    // MIGRAÇÃO: Adicionar campos indice_de_reajuste e data_do_ultimo_reajuste
+    // ============================================
+    try {
+      const contratoColumns = this.db.pragma('table_info(contratos)') as any[];
+      const hasIndiceReajuste = contratoColumns.some(col => col.name === 'indice_de_reajuste');
+      const hasDataUltimoReajuste = contratoColumns.some(col => col.name === 'data_do_ultimo_reajuste');
+      
+      if (!hasIndiceReajuste) {
+        this.logger.log('Adicionando coluna indice_de_reajuste à tabela contratos', 'DatabaseService');
+        this.db.exec(`ALTER TABLE contratos ADD COLUMN indice_de_reajuste REAL;`);
+      }
+      
+      if (!hasDataUltimoReajuste) {
+        this.logger.log('Adicionando coluna data_do_ultimo_reajuste à tabela contratos', 'DatabaseService');
+        this.db.exec(`ALTER TABLE contratos ADD COLUMN data_do_ultimo_reajuste DATE;`);
+        // Preencher com data de assinatura para contratos existentes
+        this.db.exec(`UPDATE contratos SET data_do_ultimo_reajuste = data_assinatura WHERE data_do_ultimo_reajuste IS NULL;`);
+      }
+    } catch (error) {
+      this.logger.warn('Erro ao executar migração de campos de reajuste (pode ser esperado se campos já existem)', 'DatabaseService');
+    }
 
     // ============================================
     // TABELA: BOLETOS
@@ -460,14 +632,14 @@ export class DatabaseService implements OnModuleInit {
       CREATE INDEX IF NOT EXISTS idx_cadastro_simplificado_cpf_cnpj ON cadastro_simplificado(cpf_cnpj);
       
       -- Índices para terrenos
-      CREATE INDEX IF NOT EXISTS idx_terrenos_codigo ON terrenos(codigo);
+      CREATE INDEX IF NOT EXISTS idx_terrenos_matricula ON terrenos(matricula);
       CREATE INDEX IF NOT EXISTS idx_terrenos_status ON terrenos(status);
       
       -- Índices para contratos
       CREATE INDEX IF NOT EXISTS idx_contratos_cliente ON contratos(cliente_id);
       CREATE INDEX IF NOT EXISTS idx_contratos_terreno ON contratos(terreno_id);
       CREATE INDEX IF NOT EXISTS idx_contratos_numero ON contratos(numero_contrato);
-      CREATE INDEX IF NOT EXISTS idx_contratos_data ON contratos(data_minuta);
+      CREATE INDEX IF NOT EXISTS idx_contratos_data ON contratos(data_assinatura);
       CREATE INDEX IF NOT EXISTS idx_contratos_status ON contratos(status);
       
       -- Índices para boletos
@@ -581,7 +753,7 @@ export class DatabaseService implements OnModuleInit {
             saldo_devedor REAL NOT NULL,
             valor_total REAL NOT NULL,
             quantidade_parcelas INTEGER NOT NULL,
-            status TEXT DEFAULT 'ativo' CHECK(status IN ('ativo', 'inativo', 'cancelado', 'finalizado', 'inadimplente')),
+            status TEXT DEFAULT 'ativo' CHECK(status IN ('ativo', 'inativo', 'cancelado', 'finalizado', 'inadimplente', 'a_vencer', 'vencido')),
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (cliente_id) REFERENCES cadastro_contratual(id) ON DELETE RESTRICT,

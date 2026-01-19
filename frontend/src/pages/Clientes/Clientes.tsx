@@ -21,8 +21,6 @@ export const Clientes = () => {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [hasChangesCreate, setHasChangesCreate] = useState(false);
-  const [hasChangesEdit, setHasChangesEdit] = useState(false);
   const [filterCidade, setFilterCidade] = useState<string>('');
   const [filterEstado, setFilterEstado] = useState<string>('');
   const [filterEstadoCivil, setFilterEstadoCivil] = useState<string>('');
@@ -119,12 +117,10 @@ export const Clientes = () => {
   // Funções para fechar modais (chamam handleClose do Modal)
   const handleCloseCreateModal = () => {
     setIsCreateModalOpen(false);
-    setHasChangesCreate(false);
   };
 
   const handleCloseEditModal = () => {
     setEditingId(null);
-    setHasChangesEdit(false);
   };
 
   if (isLoading) {
@@ -278,18 +274,12 @@ export const Clientes = () => {
         onClose={handleCloseCreateModal}
         title="Novo Cliente"
         size="large"
-        hasChanges={hasChangesCreate}
-        onRequestClose={() => {
-          if (window.confirm('Você tem alterações não salvas. Deseja realmente fechar? O conteúdo será perdido.')) {
-            handleCloseCreateModal();
-          }
-        }}
+        onRequestClose={handleCloseCreateModal}
       >
         <ClienteForm
           onSubmit={handleCreate}
           onCancel={handleCloseCreateModal}
           isLoading={createMutation.isPending}
-          onHasChangesChange={setHasChangesCreate}
         />
       </Modal>
 
@@ -298,12 +288,7 @@ export const Clientes = () => {
         onClose={handleCloseEditModal}
         title="Editar Cliente"
         size="large"
-        hasChanges={hasChangesEdit}
-        onRequestClose={() => {
-          if (window.confirm('Você tem alterações não salvas. Deseja realmente fechar? O conteúdo será perdido.')) {
-            handleCloseEditModal();
-          }
-        }}
+        onRequestClose={handleCloseEditModal}
       >
         {isLoadingEditing ? (
           <div style={{ padding: '2rem', textAlign: 'center' }}>Carregando dados do cliente...</div>
@@ -313,7 +298,6 @@ export const Clientes = () => {
             onSubmit={handleUpdate}
             onCancel={handleCloseEditModal}
             isLoading={updateMutation.isPending}
-            onHasChangesChange={setHasChangesEdit}
           />
         ) : (
           <div style={{ padding: '2rem', textAlign: 'center' }}>

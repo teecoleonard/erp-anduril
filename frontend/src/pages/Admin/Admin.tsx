@@ -14,7 +14,7 @@ interface BackupItem {
 }
 
 export const Admin: React.FC = () => {
-  const { notifications, success, error: showError, warning } = useNotification();
+  const { success, error: showError, warning } = useNotification();
   const [backups, setBackups] = useState<BackupItem[]>([]);
   const [ultimoBackup, setUltimoBackup] = useState<BackupItem | null>(null);
   const [loading, setLoading] = useState(false);
@@ -336,21 +336,6 @@ export const Admin: React.FC = () => {
         )}
       </div>
 
-      {/* Notificações */}
-      {notifications.map((notif) => (
-        <div key={notif.id} className={`notification notification-${notif.type}`}>
-          <div className="notification-content">
-            <h4>{notif.title}</h4>
-            <p>{notif.message}</p>
-          </div>
-          <button
-            className="notification-close"
-            onClick={() => {}}
-          >
-            ✕
-          </button>
-        </div>
-      ))}
     </div>
   );
 };

@@ -19,6 +19,14 @@ export const MaskedInput = forwardRef<HTMLInputElement, MaskedInputProps>(
       }
     };
 
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+      // Permitir todas as teclas normalmente
+      // Não fazer preventDefault para não bloquear input
+      if (props.onKeyDown) {
+        props.onKeyDown(e as any);
+      }
+    };
+
     const displayValue = value ? applyMask(value, mask) : '';
 
     return (
@@ -28,6 +36,7 @@ export const MaskedInput = forwardRef<HTMLInputElement, MaskedInputProps>(
         type="text"
         value={displayValue}
         onChange={handleChange}
+        onKeyDown={handleKeyDown}
         className={`masked-input ${props.className || ''}`}
       />
     );

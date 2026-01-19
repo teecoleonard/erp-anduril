@@ -38,8 +38,12 @@ export const ContratoForm = ({
         prazo: contrato.prazo ?? undefined,
         taxa: contrato.taxa ?? undefined,
         corretor: contrato.corretor || '',
-        vencimento: contrato.vencimento || '',
+        data_assinatura: contrato.data_assinatura || '',
+        data_vencimento: contrato.data_vencimento || '',
+        indice_de_reajuste: contrato.indice_de_reajuste ?? undefined,
+        data_do_ultimo_reajuste: contrato.data_do_ultimo_reajuste || '',
         primeira_parcela: contrato.primeira_parcela ?? undefined,
+        contrato_especial: contrato.contrato_especial || false,
         status: contrato.status || 'ativo',
       };
     }
@@ -96,8 +100,8 @@ export const ContratoForm = ({
   
   // Calcular valores derivados em tempo real
   const saldoFinanciado = 
-    valorTotal && valorEntrada !== undefined && valorEntrada !== null
-      ? Math.round((Number(valorTotal) - Number(valorEntrada)) * 100) / 100
+    valorTotal
+      ? Math.round((Number(valorTotal) - Number(valorEntrada || 0)) * 100) / 100
       : null;
   
   const valorParcelaCalculado = 
@@ -141,7 +145,9 @@ export const ContratoForm = ({
             ))}
           </select>
         </FormField>
+      </div>
 
+      <div className="form-row single-column">
         <FormField label="Terreno" error={errors.terreno_id?.message} required>
           <select
             {...register('terreno_id', { valueAsNumber: true })}
@@ -153,7 +159,7 @@ export const ContratoForm = ({
               .filter((t) => t.status === 'disponivel' || t.id === contrato?.terreno_id)
               .map((terreno) => (
                 <option key={terreno.id} value={terreno.id}>
-                  {terreno.codigo} {terreno.area ? `- ${terreno.area}m²` : ''} {terreno.lote ? `- Lote ${terreno.lote}` : ''} {terreno.quadra ? `- Quadra ${terreno.quadra}` : ''}
+                  {terreno.matricula} {terreno.area ? `- ${terreno.area}m²` : ''} {terreno.lote ? `- Lote ${terreno.lote}` : ''} {terreno.quadra ? `- Quadra ${terreno.quadra}` : ''}
                 </option>
               ))}
           </select>
@@ -226,16 +232,22 @@ export const ContratoForm = ({
           />
         </FormField>
 
-        <FormField label="Data de Vencimento" error={errors.vencimento?.message}>
-          <input type="date" {...register('vencimento')} />
+        <FormField label="Data de Assinatura" error={errors.data_assinatura?.message}>
+          <input type="date" {...register('data_assinatura')} />
         </FormField>
       </div>
 
       <div className="form-row">
+        <FormField label="Data de Vencimento" error={errors.data_vencimento?.message}>
+          <input type="date" {...register('data_vencimento')} />
+        </FormField>
+
         <FormField label="Nome Corretor" error={errors.corretor?.message}>
           <input type="text" {...register('corretor')} />
         </FormField>
+      </div>
 
+      <div className="form-row">
         <FormField 
           label="Primeira Parcela (R$)" 
           error={errors.primeira_parcela?.message}
@@ -253,36 +265,73 @@ export const ContratoForm = ({
         </FormField>
       </div>
 
+      <div style={{ marginTop: '1rem', padding: '1rem', backgroundColor: '#f8f9fa', borderRadius: '6px', border: '1px solid #dee2e6' }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', margin: 0 }}>
+          <input
+            type="checkbox"
+            {...register('contrato_especial')}
+            style={{ cursor: 'pointer', width: '18px', height: '18px' }}
+          />
+          <div>
+            <strong style={{ fontSize: '0.95rem', color: '#212529' }}>Contrato Especial</strong>
+            <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.85rem', color: '#6c757d' }}>
+              Marcar como contrato especial (sem reajuste automático)
+            </p>
+          </div>
+        </label>
+      </div>
+
       {/* Campo de status só aparece na edição de contratos existentes */}
       {contrato && (
-        <FormField label="Status" error={errors.status?.message}>
-          <select {...register('status')}>
-            <option value="ativo">Ativo</option>
-            <option value="inativo">Inativo</option>
-            <option value="cancelado">Cancelado</option>
-            <option value="finalizado">Finalizado</option>
-            <option value="inadimplente">Inadimplente</option>
-          </select>
-        </FormField>
+        <div className="form-row single-column">
+          <FormField label="Status" error={errors.status?.message}>
+            <select {...register('status')}>
+              <option value="ativo">Ativo</option>
+              <option value="inativo">Inativo</option>
+              <option value="cancelado">Cancelado</option>
+              <option value="finalizado">Finalizado</option>
+              <option value="inadimplente">Inadimplente</option>
+            </select>
+          </FormField>
+        </div>
+      )}
+
+      {/* Na criação, mostrar checkbox para contrato especial */}
+      {!contrato && (
+        <div style={{ marginTop: '1rem', padding: '1rem', backgroundColor: '#f8f9fa', borderRadius: '6px', border: '1px solid #dee2e6' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', margin: 0 }}>
+            <input
+              type="checkbox"
+              {...register('contrato_especial')}
+              style={{ cursor: 'pointer', width: '18px', height: '18px' }}
+            />
+            <div>
+              <strong style={{ fontSize: '0.95rem', color: '#212529' }}>Contrato Especial</strong>
+              <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.85rem', color: '#6c757d' }}>
+                Contratos especiais não permitem reajustes automáticos
+              </p>
+            </div>
+          </label>
+        </div>
       )}
 
       <div className="form-calculations">
         <h4>Resumo do Financiamento</h4>
-        {valorTotal && quantidadeParcelas && saldoFinanciado !== null && valorParcelaCalculado !== null && !isNaN(saldoFinanciado) && !isNaN(valorParcelaCalculado) ? (
+        {valorTotal && quantidadeParcelas && valorParcelaCalculado !== null && !isNaN(valorParcelaCalculado) ? (
           <>
             <div className="calculation-row">
               <span>Valor Total:</span>
               <strong>R$ {Number(valorTotal).toFixed(2)}</strong>
             </div>
-            {valorEntrada && valorEntrada > 0 && (
+            {typeof valorEntrada === 'number' && valorEntrada > 0 && (
               <div className="calculation-row">
                 <span>Valor Entrada:</span>
-                <strong>R$ {Number(valorEntrada).toFixed(2)}</strong>
+                <strong>R$ {valorEntrada.toFixed(2)}</strong>
               </div>
             )}
             <div className="calculation-row">
               <span>Saldo Financiado:</span>
-              <strong>R$ {saldoFinanciado.toFixed(2)}</strong>
+              <strong>R$ {saldoFinanciado !== null && !isNaN(saldoFinanciado) ? saldoFinanciado.toFixed(2) : '0.00'}</strong>
             </div>
             <div className="calculation-row">
               <span>Quantidade de Parcelas:</span>
@@ -290,8 +339,8 @@ export const ContratoForm = ({
             </div>
             <div className="calculation-row">
               <span>Primeira Parcela:</span>
-              <strong>R$ {Number(primeiraParcela || valorParcelaCalculado).toFixed(2)}</strong>
-              {primeiraParcela && primeiraParcela !== valorParcelaCalculado && (
+              <strong>R$ {!isNaN(Number(primeiraParcela)) && primeiraParcela ? Number(primeiraParcela).toFixed(2) : valorParcelaCalculado?.toFixed(2)}</strong>
+              {primeiraParcela && !isNaN(Number(primeiraParcela)) && Number(primeiraParcela) !== valorParcelaCalculado && (
                 <span style={{ fontSize: '0.85rem', color: '#6c757d', marginLeft: '0.5rem' }}>
                   (personalizada)
                 </span>

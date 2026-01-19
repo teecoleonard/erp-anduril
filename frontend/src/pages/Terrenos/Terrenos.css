@@ -78,18 +78,18 @@
 
 /* Terrenos - Cores dos Status */
 .status-badge.status-disponivel {
-  background-color: #d4edda !important; /* Verde */
+  background-color: #3ddf63 !important; /* Verde */
   color: #155724 !important;
 }
 
 .status-badge.status-reservado {
-  background-color: #fff3cd !important; /* Amarelo */
-  color: #856404 !important;
+  background-color: #fad86a !important; /* Amarelo */
+  color: #4b3801 !important;
 }
 
 .status-badge.status-vendido {
-  background-color: #f8d7da !important; /* Vermelho */
-  color: #721c24 !important;
+  background-color: #cf636c !important; /* Vermelho */
+  color: #3b2424 !important;
 }
 
 .action-buttons {

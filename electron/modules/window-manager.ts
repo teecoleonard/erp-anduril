@@ -1,4 +1,4 @@
-import { BrowserWindow } from 'electron';
+import { BrowserWindow, app } from 'electron';
 import * as path from 'path';
 import { logger } from './logger';
 import { getWindowStateManager, WindowState } from './window-state';
@@ -39,9 +39,10 @@ export class WindowManager {
       webPreferences: {
         preload: preloadPath,
         nodeIntegration: false,
-        contextIsolation: true,
-        sandbox: true,
-        webSecurity: !this.options.isDev, // Desabilita em desenvolvimento para hot reload
+        contextIsolation: false, // Desabilitar context isolation para permitir eventos de teclado
+        sandbox: false, // Desabilitar sandbox para permitir eventos normais
+        webSecurity: !this.options.isDev,
+        enableRemoteModule: false,
       },
     };
 
@@ -62,8 +63,10 @@ export class WindowManager {
       this.mainWindow.loadURL('http://localhost:5173');
       this.mainWindow.webContents.openDevTools();
     } else {
-      // Em produção, carrega do arquivo compilado
-      const indexPath = path.join(__dirname, '..', 'frontend', 'dist', 'index.html');
+      // Em produção, carrega do arquivo compilado dentro do asar
+      // Usar app.getAppPath() que retorna o diretório raiz da aplicação
+      const appPath = app.getAppPath();
+      const indexPath = path.join(appPath, 'frontend', 'dist', 'index.html');
       logger.info(`[Window] Carregando de: ${indexPath}`);
       this.mainWindow.loadFile(indexPath);
     }

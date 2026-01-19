@@ -35,6 +35,9 @@ export const Dashboard = () => {
   const terrenosDisponiveis = terrenos.filter((t) => t.status === 'disponivel').length;
   const boletosAbertos = boletos.filter((b) => b.status === 'aberto').length;
   const boletosLiquidados = boletos.filter((b) => b.status === 'liquidado' || b.status === 'baixado').length;
+  const boletosVencidos = boletos.filter((b) => b.status === 'vencido').length;
+  const contratosAVencer = contratos.filter((c) => c.status === 'a_vencer').length;
+  const contratosVencidos = contratos.filter((c) => c.status === 'vencido').length;
 
   return (
     <div className="dashboard">
@@ -61,11 +64,12 @@ export const Dashboard = () => {
         <div className="dashboard-card">
           <h3>Contratos</h3>
           <p className="dashboard-number">{contratos.length}</p>
+          <p className="dashboard-subtitle">{contratosAVencer} a vencer | {contratosVencidos} vencidos</p>
         </div>
         <div className="dashboard-card">
-          <h3>Boletos Abertos</h3>
+          <h3>Boletos</h3>
           <p className="dashboard-number">{boletosAbertos}</p>
-          <p className="dashboard-subtitle">{boletosLiquidados} liquidados</p>
+          <p className="dashboard-subtitle">{boletosLiquidados} liquidados | {boletosVencidos} vencidos</p>
         </div>
       </div>
 

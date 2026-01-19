@@ -12,6 +12,7 @@ export interface Boleto {
   id: number;
   contrato_id: number;
   cliente_id: number;
+  cliente_nome?: string;
   cadastro_simplificado_id?: number;
   numero_boleto: string;
   nosso_numero?: string;
@@ -41,46 +42,57 @@ export class BoletosService {
     // IMPORTANTE: Fazer ANTES de aplicar filtros para garantir dados atualizados
     await this.atualizarBoletosVencidos();
     
-    let query = 'SELECT * FROM boletos WHERE 1=1';
+    let query = `
+      SELECT 
+        b.id, b.contrato_id, b.cliente_id, cc.nome_completo as cliente_nome,
+        b.numero_boleto, b.nosso_numero, b.parcela, b.valor_parcela,
+        b.data_vencimento, b.data_pagamento, b.status,
+        b.codigo_barras, b.linha_digitavel, b.observacoes,
+        b.created_at, b.updated_at
+      FROM boletos b
+      LEFT JOIN contratos c ON b.contrato_id = c.id
+      LEFT JOIN cadastro_contratual cc ON b.cliente_id = cc.id
+      WHERE 1=1
+    `;
     const params: any[] = [];
 
     // Aplicar filtros
     if (filters?.status) {
-      query += ' AND status = ?';
+      query += ' AND b.status = ?';
       params.push(filters.status);
     }
 
     if (filters?.contrato_id) {
-      query += ' AND contrato_id = ?';
+      query += ' AND b.contrato_id = ?';
       params.push(filters.contrato_id);
     }
 
     if (filters?.cliente_id) {
-      query += ' AND cliente_id = ?';
+      query += ' AND b.cliente_id = ?';
       params.push(filters.cliente_id);
     }
 
     if (filters?.data_vencimento_inicio) {
-      query += ' AND data_vencimento >= ?';
+      query += ' AND b.data_vencimento >= ?';
       params.push(filters.data_vencimento_inicio);
     }
 
     if (filters?.data_vencimento_fim) {
-      query += ' AND data_vencimento <= ?';
+      query += ' AND b.data_vencimento <= ?';
       params.push(filters.data_vencimento_fim);
     }
 
     if (filters?.data_pagamento_inicio) {
-      query += ' AND data_pagamento >= ?';
+      query += ' AND b.data_pagamento >= ?';
       params.push(filters.data_pagamento_inicio);
     }
 
     if (filters?.data_pagamento_fim) {
-      query += ' AND data_pagamento <= ?';
+      query += ' AND b.data_pagamento <= ?';
       params.push(filters.data_pagamento_fim);
     }
 
-    query += ' ORDER BY data_vencimento ASC';
+    query += ' ORDER BY b.data_vencimento ASC';
 
     const boletos = db.prepare(query).all(...params) as Boleto[];
     return boletos;
@@ -331,7 +343,7 @@ export class BoletosService {
 
         // Gerar boletos para o contrato
         // Usar a mesma lógica do ContratosService.gerarBoletosSync
-        const dataBase = new Date(contrato.data_minuta);
+        const dataBase = new Date(contrato.data_assinatura);
         const diaBase = dataBase.getDate();
 
         for (let parcela = 1; parcela <= contrato.quantidade_parcelas; parcela++) {
@@ -419,7 +431,7 @@ export class BoletosService {
         .all() as any[];
 
       for (const contrato of contratos) {
-        const dataBase = new Date(contrato.data_minuta);
+        const dataBase = new Date(contrato.data_assinatura);
         const diaBase = dataBase.getDate();
 
         for (let parcela = 1; parcela <= contrato.quantidade_parcelas; parcela++) {
@@ -497,7 +509,7 @@ export class BoletosService {
         .all() as any[];
 
       for (const contrato of contratos) {
-        const dataBase = new Date(contrato.data_minuta);
+        const dataBase = new Date(contrato.data_assinatura);
         const diaBase = dataBase.getDate();
 
         for (let parcela = 1; parcela <= contrato.quantidade_parcelas; parcela++) {

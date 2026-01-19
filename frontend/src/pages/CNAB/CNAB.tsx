@@ -21,8 +21,6 @@ export const CNAB = () => {
   const [serieTitulos, setSerieTitulos] = useState<string>('');
   const [nomeArquivo, setNomeArquivo] = useState<string>('');
   const [extensaoArquivo, setExtensaoArquivo] = useState<'txt' | 'REM'>('txt');
-  const [hasChangesRemessa, setHasChangesRemessa] = useState(false);
-  const [hasChangesRetorno, setHasChangesRetorno] = useState(false);
 
   const { gerarRemessaMutation, importarRetornoMutation } = useCNAB();
   const { listQuery } = useBoletos({ status: 'aberto' }); // Apenas boletos abertos (pendentes)
@@ -56,7 +54,6 @@ export const CNAB = () => {
       const newSelection = prev.includes(boletoId)
         ? prev.filter((id) => id !== boletoId)
         : [...prev, boletoId];
-      setHasChangesRemessa(newSelection.length > 0 || bancoCodigo !== undefined);
       return newSelection;
     });
   };
@@ -64,10 +61,8 @@ export const CNAB = () => {
   const handleSelectAll = () => {
     if (selectedBoletos.length === boletos.length) {
       setSelectedBoletos([]);
-      setHasChangesRemessa(bancoCodigo !== undefined);
     } else {
       setSelectedBoletos(boletos.map((b) => b.id));
-      setHasChangesRemessa(true);
     }
   };
 
@@ -172,7 +167,6 @@ export const CNAB = () => {
       setSerieTitulos('');
       setNomeArquivo('');
       setExtensaoArquivo('txt');
-      setHasChangesRemessa(false);
     } catch (error: any) {
       // Se o usuário cancelou o dialog de save, não mostra erro
       if (error.message === 'Operação cancelada pelo usuário') {
@@ -221,7 +215,6 @@ export const CNAB = () => {
 
       setIsRetornoModalOpen(false);
       setArquivoPath('');
-      setHasChangesRetorno(false);
     } catch (error: any) {
       let errorMessage = 'Erro ao importar retorno. Verifique o arquivo e tente novamente.';
       if (error?.response?.data?.message) {
@@ -356,23 +349,18 @@ export const CNAB = () => {
           setSerieTitulos('');
           setNomeArquivo('');
           setExtensaoArquivo('txt');
-          setHasChangesRemessa(false);
         }}
         title="Gerar Remessa CNAB 240 (Sicoob)"
         size="large"
-        hasChanges={hasChangesRemessa}
         onRequestClose={() => {
-          if (window.confirm('Você tem alterações não salvas. Deseja realmente fechar? O conteúdo será perdido.')) {
-            setIsRemessaModalOpen(false);
-            setSelectedBoletos([]);
-            setBancoCodigo(undefined);
-            setDataInicial('');
-            setDataFinal('');
-            setSerieTitulos('');
-            setNomeArquivo('');
-            setExtensaoArquivo('txt');
-            setHasChangesRemessa(false);
-          }
+          setIsRemessaModalOpen(false);
+          setSelectedBoletos([]);
+          setBancoCodigo(undefined);
+          setDataInicial('');
+          setDataFinal('');
+          setSerieTitulos('');
+          setNomeArquivo('');
+          setExtensaoArquivo('txt');
         }}
       >
         <div className="remessa-form">
@@ -409,7 +397,6 @@ export const CNAB = () => {
                   onChange={(e) => {
                     const newValue = e.target.value ? parseInt(e.target.value) : 756;
                     setBancoCodigo(newValue);
-                    setHasChangesRemessa(true);
                   }}
                 >
                   <option value="756">756 - Banco Cooperativo do Brasil (Sicoob)</option>
@@ -465,7 +452,6 @@ export const CNAB = () => {
                   value={dataInicial}
                   onChange={(e) => {
                     setDataInicial(e.target.value);
-                    setHasChangesRemessa(true);
                   }}
                 />
                 <small>Data inicial para filtrar boletos (opcional)</small>
@@ -480,7 +466,6 @@ export const CNAB = () => {
                   value={dataFinal}
                   onChange={(e) => {
                     setDataFinal(e.target.value);
-                    setHasChangesRemessa(true);
                   }}
                 />
                 <small>Data final para filtrar boletos (opcional)</small>
@@ -497,7 +482,6 @@ export const CNAB = () => {
                   value={serieTitulos}
                   onChange={(e) => {
                     setSerieTitulos(e.target.value);
-                    setHasChangesRemessa(true);
                   }}
                   placeholder="Série dos títulos (opcional)"
                 />
@@ -518,7 +502,6 @@ export const CNAB = () => {
                       const nomeSemExtensao = nomeArquivo.replace(/\.(txt|REM)$/i, '');
                       setNomeArquivo(`${nomeSemExtensao}.${novaExtensao === 'REM' ? 'REM' : 'txt'}`);
                     }
-                    setHasChangesRemessa(true);
                   }}
                 >
                   <option value="txt">.txt</option>
@@ -538,7 +521,6 @@ export const CNAB = () => {
                   value={nomeArquivo}
                   onChange={(e) => {
                     setNomeArquivo(e.target.value);
-                    setHasChangesRemessa(true);
                   }}
                   placeholder={extensaoArquivo === 'REM' ? 'CBR2017030201.REM' : 'CBR2017030201.txt'}
                 />
@@ -640,7 +622,6 @@ export const CNAB = () => {
                 setDataFinal('');
                 setSerieTitulos('');
                 setNomeArquivo('');
-                setHasChangesRemessa(false);
               }}
               disabled={gerarRemessaMutation.isPending}
             >
@@ -664,17 +645,12 @@ export const CNAB = () => {
         onClose={() => {
           setIsRetornoModalOpen(false);
           setArquivoPath('');
-          setHasChangesRetorno(false);
         }}
         title="Importar Retorno CNAB 240 (Sicoob)"
         size="medium"
-        hasChanges={hasChangesRetorno}
         onRequestClose={() => {
-          if (window.confirm('Você tem alterações não salvas. Deseja realmente fechar? O conteúdo será perdido.')) {
-            setIsRetornoModalOpen(false);
-            setArquivoPath('');
-            setHasChangesRetorno(false);
-          }
+          setIsRetornoModalOpen(false);
+          setArquivoPath('');
         }}
       >
         <div className="retorno-form">
@@ -686,7 +662,6 @@ export const CNAB = () => {
                 value={arquivoPath}
                 onChange={(e) => {
                   setArquivoPath(e.target.value);
-                  setHasChangesRetorno(e.target.value.trim().length > 0);
                 }}
                 placeholder="C:\caminho\para\arquivo.txt ou /caminho/para/arquivo.txt"
                 disabled={importarRetornoMutation.isPending}
@@ -704,7 +679,6 @@ export const CNAB = () => {
               onClick={() => {
                 setIsRetornoModalOpen(false);
                 setArquivoPath('');
-                setHasChangesRetorno(false);
               }}
               disabled={importarRetornoMutation.isPending}
             >

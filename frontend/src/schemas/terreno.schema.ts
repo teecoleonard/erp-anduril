@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const terrenoSchema = z.object({
-  codigo: z.string().min(1, 'Código é obrigatório'),
+  matricula: z.string().optional(),
   descricao: z.string().optional(),
   lote: z.string().optional(),
   quadra: z.string().optional(),

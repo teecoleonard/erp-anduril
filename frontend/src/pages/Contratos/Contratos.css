@@ -76,30 +76,39 @@
   text-transform: capitalize;
 }
 
-/* Contratos - Cores dos Status */
-.status-badge.status-ativo {
-  background-color: #d4edda !important; /* Verde */
+.status-badge.contrato-status.status-ativo {
+  background-color: #3ddf63 !important; /* Verde */
   color: #155724 !important;
 }
 
-.status-badge.status-inativo {
+.status-badge.contrato-status.status-inativo {
   background-color: #e9ecef !important; /* Cinza */
   color: #495057 !important;
 }
 
-.status-badge.status-cancelado {
-  background-color: #f8d7da !important; /* Vermelho */
-  color: #721c24 !important;
+.status-badge.contrato-status.status-cancelado {
+  background-color: #96989b !important; /* Cinza */
+  color: #0c1d2e !important;
 }
 
-.status-badge.status-finalizado {
-  background-color: #e2d9f3 !important; /* Roxo */
-  color: #6f42c1 !important;
+.status-badge.contrato-status.status-finalizado {
+  background-color: #6f9de2 !important; /* Azul claro */
+  color: #262c3d !important;
 }
 
-.status-badge.status-inadimplente {
-  background-color: #fff3cd !important; /* Amarelo */
-  color: #856404 !important;
+.status-badge.contrato-status.status-inadimplente {
+  background-color: #f8be67 !important; /* Laranjado com marrom */
+  color: #683f01 !important;
+}
+
+.status-badge.contrato-status.status-a_vencer {
+  background-color: #f7d771 !important; /* Amarelo - Aviso */
+  color: #523e03 !important;
+}
+
+.status-badge.contrato-status.status-vencido {
+  background-color: #cf636c !important; /* Vermelho */
+  color: #3b2424 !important;
 }
 
 .action-buttons {

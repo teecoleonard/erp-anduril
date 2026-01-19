@@ -21,8 +21,6 @@ export const Terrenos = () => {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [hasChangesCreate, setHasChangesCreate] = useState(false);
-  const [hasChangesEdit, setHasChangesEdit] = useState(false);
   const [filterStatus, setFilterStatus] = useState<string>('');
 
   const terrenos = listQuery.data || [];
@@ -30,7 +28,7 @@ export const Terrenos = () => {
 
   const filteredTerrenos = useSearch<Terreno>(
     terrenos,
-    ['codigo', 'descricao'],
+    ['matricula', 'descricao'],
     searchQuery,
   ).filter((terreno) => {
     if (filterStatus && terreno.status !== filterStatus) return false;
@@ -106,12 +104,10 @@ export const Terrenos = () => {
   // Funções para fechar modais (chamam handleClose do Modal)
   const handleCloseCreateModal = () => {
     setIsCreateModalOpen(false);
-    setHasChangesCreate(false);
   };
 
   const handleCloseEditModal = () => {
     setEditingId(null);
-    setHasChangesEdit(false);
   };
 
   if (isLoading) {
@@ -154,7 +150,7 @@ export const Terrenos = () => {
       </div>
 
       <SearchBar
-        placeholder="Buscar por código ou descrição..."
+        placeholder="Buscar por matrícula ou descrição..."
         onSearch={setSearchQuery}
       />
 
@@ -163,7 +159,7 @@ export const Terrenos = () => {
           <thead>
             <tr>
               <th>ID</th>
-              <th>Código</th>
+              <th>Matrícula</th>
               <th>Descrição</th>
               <th>Lote</th>
               <th>Quadra</th>
@@ -186,7 +182,7 @@ export const Terrenos = () => {
               paginatedItems.map((terreno) => (
                 <tr key={terreno.id}>
                   <td>{terreno.id}</td>
-                  <td>{terreno.codigo}</td>
+                  <td>{terreno.matricula || '-'}</td>
                   <td>{terreno.descricao || '-'}</td>
                   <td>{terreno.lote || '-'}</td>
                   <td>{terreno.quadra || '-'}</td>
@@ -232,24 +228,17 @@ export const Terrenos = () => {
           totalItems={totalItems}
         />
       )}
-
       <Modal
         isOpen={isCreateModalOpen}
         onClose={handleCloseCreateModal}
         title="Novo Terreno"
         size="medium"
-        hasChanges={hasChangesCreate}
-        onRequestClose={() => {
-          if (window.confirm('Você tem alterações não salvas. Deseja realmente fechar? O conteúdo será perdido.')) {
-            handleCloseCreateModal();
-          }
-        }}
+        onRequestClose={handleCloseCreateModal}
       >
         <TerrenoForm
           onSubmit={handleCreate}
           onCancel={handleCloseCreateModal}
           isLoading={createMutation.isPending}
-          onHasChangesChange={setHasChangesCreate}
         />
       </Modal>
 
@@ -258,12 +247,7 @@ export const Terrenos = () => {
         onClose={handleCloseEditModal}
         title="Editar Terreno"
         size="medium"
-        hasChanges={hasChangesEdit}
-        onRequestClose={() => {
-          if (window.confirm('Você tem alterações não salvas. Deseja realmente fechar? O conteúdo será perdido.')) {
-            handleCloseEditModal();
-          }
-        }}
+        onRequestClose={handleCloseEditModal}
       >
         {isLoadingEditing ? (
           <div style={{ padding: '2rem', textAlign: 'center' }}>Carregando dados do terreno...</div>
@@ -273,7 +257,6 @@ export const Terrenos = () => {
             onSubmit={handleUpdate}
             onCancel={handleCloseEditModal}
             isLoading={updateMutation.isPending}
-            onHasChangesChange={setHasChangesEdit}
           />
         ) : (
           <div style={{ padding: '2rem', textAlign: 'center' }}>
@@ -287,7 +270,7 @@ export const Terrenos = () => {
         onClose={() => setDeleteId(null)}
         onConfirm={handleDelete}
         title="Excluir Terreno"
-        message={`Tem certeza que deseja excluir o terreno "${terrenos.find((t) => t.id === deleteId)?.codigo}"? Esta ação não pode ser desfeita.`}
+        message={`Tem certeza que deseja excluir o terreno "${terrenos.find((t) => t.id === deleteId)?.matricula}"? Esta ação não pode ser desfeita.`}
         confirmText="Excluir"
         variant="danger"
         isLoading={removeMutation.isPending}

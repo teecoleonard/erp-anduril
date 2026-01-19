@@ -21,7 +21,7 @@ export interface Contrato {
   cliente_nome?: string; // Buscado via JOIN com cadastro_contratual (não está na tabela)
   cpf_cnpj?: string; // Buscado via JOIN com cadastro_contratual.cpf_cnpj (não está na tabela)
   numero_contrato: string;
-  data_minuta: string;
+  data_assinatura: string;
   saldo_financiado: number;
   valor_parcela: number;
   corretor?: string;
@@ -29,11 +29,14 @@ export interface Contrato {
   valor_entrada?: number;
   prazo: number;
   prazo_nominal: number;
-  vencimento?: string;
+  data_vencimento?: string;
   primeira_parcela?: number;
   saldo_devedor: number;
   valor_total: number;
   quantidade_parcelas: number;
+  indice_de_reajuste?: number;
+  data_do_ultimo_reajuste?: string;
+  contrato_especial?: boolean;
   status: StatusContrato;
   created_at: string;
   updated_at: string;
@@ -86,8 +89,8 @@ export class ContratosService {
     const primeiraParcela = createContratoDto.primeira_parcela ?? valorParcela;
     const taxa = createContratoDto.taxa || 0;
     
-    // data_minuta será a data atual (automático)
-    const dataMinuta = new Date().toISOString().split('T')[0];
+    // data_assinatura pode ser fornecida ou usa a data atual
+    const dataAssinatura = createContratoDto.data_assinatura || new Date().toISOString().split('T')[0];
 
     // Usar transação para garantir atomicidade: verificar disponibilidade e atualizar status em uma única operação
     const transaction = db.transaction(() => {
@@ -129,17 +132,17 @@ export class ContratosService {
       const result = db
         .prepare(
           `INSERT INTO contratos (
-            cliente_id, terreno_id, numero_contrato, data_minuta,
+            cliente_id, terreno_id, numero_contrato, data_assinatura,
             saldo_financiado, valor_parcela, corretor, taxa, valor_entrada,
-            prazo, prazo_nominal, vencimento, primeira_parcela, saldo_devedor,
-            valor_total, quantidade_parcelas, status
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            prazo, prazo_nominal, data_vencimento, primeira_parcela, saldo_devedor,
+            valor_total, quantidade_parcelas, contrato_especial, status
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           createContratoDto.cliente_id,
           createContratoDto.terreno_id,
           createContratoDto.numero_contrato,
-          dataMinuta,
+          dataAssinatura,
           saldoFinanciado,
           valorParcela,
           createContratoDto.corretor ?? null,
@@ -147,11 +150,12 @@ export class ContratosService {
           valorEntrada ?? null,
           prazo,
           createContratoDto.quantidade_parcelas, // prazo_nominal inicial = quantidade_parcelas
-          createContratoDto.vencimento ?? null,
+          createContratoDto.data_vencimento ?? null,
           primeiraParcela,
           saldoFinanciado, // saldo_devedor inicial = saldo_financiado
           createContratoDto.valor_total,
           createContratoDto.quantidade_parcelas,
+          createContratoDto.contrato_especial ? 1 : 0,
           createContratoDto.status || StatusContrato.ATIVO,
         );
 
@@ -173,6 +177,9 @@ export class ContratosService {
   async findAll(): Promise<Contrato[]> {
     const db = this.databaseService.getDb();
     
+    // Atualizar status baseado em datas de vencimento
+    await this.atualizarStatusPorDataVencimento();
+    
     // Atualizar status para inadimplente se houver boletos vencidos há mais de 7 dias
     // IMPORTANTE: Fazer ANTES de buscar a lista para garantir que os dados retornados estejam atualizados
     await this.atualizarStatusInadimplente();
@@ -181,16 +188,54 @@ export class ContratosService {
     const contratos = db
       .prepare(
         `SELECT 
-          c.*,
+          c.id, c.cliente_id, c.terreno_id, c.numero_contrato, c.data_assinatura,
+          c.valor_total, c.valor_entrada, c.saldo_financiado, c.valor_parcela,
+          c.corretor, c.taxa, c.prazo, c.prazo_nominal, c.data_vencimento,
+          c.primeira_parcela, c.saldo_devedor, c.quantidade_parcelas, c.status,
+          c.indice_de_reajuste, c.data_do_ultimo_reajuste, c.contrato_especial,
+          c.created_at, c.updated_at,
           cc.nome_completo as cliente_nome,
           cc.cpf_cnpj
         FROM contratos c
         INNER JOIN cadastro_contratual cc ON c.cliente_id = cc.id
-        ORDER BY c.data_minuta DESC`,
+        ORDER BY c.data_assinatura DESC`,
       )
       .all() as Contrato[];
 
     return contratos;
+  }
+
+  /**
+   * Atualiza status dos contratos baseado na data de vencimento
+   * - Status 'a_vencer': quando faltam 30 dias ou menos até a data_vencimento
+   * - Status 'vencido': quando a data_vencimento já passou
+   */
+  async atualizarStatusPorDataVencimento(): Promise<void> {
+    const db = this.databaseService.getDb();
+    const hoje = new Date();
+    const hojeStr = hoje.toISOString().split('T')[0]; // YYYY-MM-DD
+    
+    // Calcular data limite (30 dias a partir de hoje)
+    const data30diasFutura = new Date(hoje);
+    data30diasFutura.setDate(data30diasFutura.getDate() + 30);
+    const data30diasStr = data30diasFutura.toISOString().split('T')[0];
+
+    // Atualizar para 'vencido' - data_vencimento já passou e status não é finalizado/cancelado
+    db.prepare(
+      `UPDATE contratos 
+       SET status = ?, updated_at = CURRENT_TIMESTAMP 
+       WHERE data_vencimento < ? 
+         AND status NOT IN (?, ?, ?)`,
+    ).run(StatusContrato.VENCIDO, hojeStr, StatusContrato.FINALIZADO, StatusContrato.CANCELADO, StatusContrato.INADIMPLENTE);
+
+    // Atualizar para 'a_vencer' - faltam 30 dias ou menos e ainda não venceu
+    db.prepare(
+      `UPDATE contratos 
+       SET status = ?, updated_at = CURRENT_TIMESTAMP 
+       WHERE data_vencimento >= ? 
+         AND data_vencimento <= ? 
+         AND status NOT IN (?, ?, ?, ?)`,
+    ).run(StatusContrato.A_VENCER, hojeStr, data30diasStr, StatusContrato.FINALIZADO, StatusContrato.CANCELADO, StatusContrato.INADIMPLENTE, StatusContrato.VENCIDO);
   }
 
   /**
@@ -240,10 +285,19 @@ export class ContratosService {
 
   async findOne(id: number): Promise<Contrato> {
     const db = this.databaseService.getDb();
+    
+    // Atualizar status baseado em datas de vencimento
+    await this.atualizarStatusPorDataVencimento();
+    
     const contrato = db
       .prepare(
         `SELECT 
-          c.*,
+          c.id, c.cliente_id, c.terreno_id, c.numero_contrato, c.data_assinatura,
+          c.valor_total, c.valor_entrada, c.saldo_financiado, c.valor_parcela,
+          c.corretor, c.taxa, c.prazo, c.prazo_nominal, c.data_vencimento,
+          c.primeira_parcela, c.saldo_devedor, c.quantidade_parcelas, c.status,
+          c.indice_de_reajuste, c.data_do_ultimo_reajuste, c.contrato_especial,
+          c.created_at, c.updated_at,
           cc.nome_completo as cliente_nome,
           cc.cpf_cnpj
         FROM contratos c
@@ -324,9 +378,9 @@ export class ContratosService {
       values.push(updateContratoDto.prazo);
     }
     
-    if (updateContratoDto.vencimento !== undefined) {
-      fields.push('vencimento = ?');
-      values.push(updateContratoDto.vencimento ?? null);
+    if (updateContratoDto.data_vencimento !== undefined) {
+      fields.push('data_vencimento = ?');
+      values.push(updateContratoDto.data_vencimento ?? null);
     }
     
     if (updateContratoDto.primeira_parcela !== undefined) {
@@ -337,6 +391,15 @@ export class ContratosService {
     if (updateContratoDto.status !== undefined) {
       fields.push('status = ?');
       values.push(updateContratoDto.status);
+      
+      // Se o status está sendo mudado para CANCELADO, liberar o terreno
+      if (updateContratoDto.status === StatusContrato.CANCELADO) {
+        db.prepare(
+          `UPDATE terrenos 
+           SET status = ?, updated_at = CURRENT_TIMESTAMP 
+           WHERE id = ?`,
+        ).run('disponivel', contratoAtual.terreno_id);
+      }
     }
 
     // Recalcular campos derivados se valor_total, valor_entrada ou quantidade_parcelas mudaram
@@ -412,6 +475,36 @@ export class ContratosService {
       ...values,
       id,
     );
+
+    // Retornar contrato atualizado
+    return this.findOne(id);
+  }
+
+  async aplicarReajuste(id: number, updateReajusteDto: any): Promise<Contrato> {
+    // Validar existência do contrato
+    const contrato = await this.findOne(id);
+
+    const db = this.databaseService.getDb();
+    const indiceReajuste = updateReajusteDto.indice_de_reajuste;
+    const dataReajuste = updateReajusteDto.data_do_reajuste || new Date().toISOString().split('T')[0];
+
+    if (indiceReajuste === undefined || indiceReajuste === null) {
+      throw new BadRequestException('Índice de reajuste é obrigatório');
+    }
+
+    // Calcular novo saldo_devedor com base no índice de reajuste
+    // Lógica: novo_saldo_devedor = saldo_devedor_atual * (1 + indice_reajuste / 100)
+    const novoSaldoDevedor = Math.round(contrato.saldo_devedor * (1 + indiceReajuste / 100) * 100) / 100;
+
+    // Atualizar contrato com novo índice e data do reajuste
+    db.prepare(
+      `UPDATE contratos 
+       SET indice_de_reajuste = ?, 
+           data_do_ultimo_reajuste = ?,
+           saldo_devedor = ?,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = ?`
+    ).run(indiceReajuste, dataReajuste, novoSaldoDevedor, id);
 
     // Retornar contrato atualizado
     return this.findOne(id);

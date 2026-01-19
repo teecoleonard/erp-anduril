@@ -11,6 +11,14 @@
   gap: 12px;
 }
 
+.form-row .form-field {
+  margin-bottom: 0;
+}
+
+.form-row.single-column {
+  grid-template-columns: 1fr;
+}
+
 .form-calculations {
   background-color: #f8f9fa;
   padding: 12px;

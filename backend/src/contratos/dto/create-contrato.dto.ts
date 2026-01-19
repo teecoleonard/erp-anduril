@@ -8,13 +8,15 @@ import {
   Min,
 } from 'class-validator';
 
-// Validar se o status do contrato é ativo, inativo, cancelado, finalizado ou inadimplente.
+// Validar se o status do contrato é ativo, inativo, cancelado, finalizado, inadimplente, a_vencer ou vencido.
 export enum StatusContrato {
   ATIVO = 'ativo',
   INATIVO = 'inativo',
   CANCELADO = 'cancelado',
   FINALIZADO = 'finalizado',
   INADIMPLENTE = 'inadimplente',
+  A_VENCER = 'a_vencer',
+  VENCIDO = 'vencido',
 }
 
 export class CreateContratoDto {
@@ -55,13 +57,29 @@ export class CreateContratoDto {
   corretor?: string; // Nome do corretor
 
   @IsOptional()
+  @IsDateString({}, { message: 'Data de assinatura deve ser uma data válida' })
+  data_assinatura?: string; // Data de assinatura
+
+  @IsOptional()
   @IsDateString({}, { message: 'Data de vencimento deve ser uma data válida' })
-  vencimento?: string; // Data de vencimento
+  data_vencimento?: string; // Data de vencimento
+
+  @IsOptional()
+  @IsNumber({}, { message: 'Índice de reajuste deve ser um número' })
+  @Min(0, { message: 'Índice de reajuste deve ser maior ou igual a zero' })
+  indice_de_reajuste?: number; // Índice de reajuste do contrato
+
+  @IsOptional()
+  @IsDateString({}, { message: 'Data do último reajuste deve ser uma data válida' })
+  data_do_ultimo_reajuste?: string; // Data do último reajuste
 
   @IsOptional()
   @IsNumber({}, { message: 'Primeira parcela deve ser um número' })
   @Min(0, { message: 'Primeira parcela deve ser maior ou igual a zero' })
   primeira_parcela?: number; // Valor da primeira parcela
+
+  @IsOptional()
+  contrato_especial?: boolean; // Flag para contrato especial (sem reajuste)
 
   @IsOptional()
   @IsEnum(StatusContrato, {

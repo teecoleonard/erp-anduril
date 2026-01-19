@@ -19,7 +19,7 @@ export const TerrenoForm = ({ terreno, onSubmit, onCancel, isLoading, onHasChang
   const defaultValues = useMemo<TerrenoFormData>(() => {
     if (terreno) {
       return {
-        codigo: terreno.codigo,
+        matricula: terreno.matricula || '',
         descricao: terreno.descricao || '',
         lote: terreno.lote || '',
         quadra: terreno.quadra || '',
@@ -60,11 +60,11 @@ export const TerrenoForm = ({ terreno, onSubmit, onCancel, isLoading, onHasChang
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="terreno-form">
-      <FormField label="Código" error={errors.codigo?.message} required>
+      <FormField label="Matrícula" error={errors.matricula?.message}>
         <input
           type="text"
-          {...register('codigo')}
-          className={errors.codigo ? 'error' : ''}
+          {...register('matricula')}
+          className={errors.matricula ? 'error' : ''}
         />
       </FormField>
 
