@@ -1,4 +1,5 @@
 import { Injectable, Inject, OnModuleInit } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { DatabaseService } from '../database/database.service';
 import { BoletosService } from '../boletos/boletos.service';
 import { ConfigService } from '../config/config.service';
@@ -11,6 +12,7 @@ import * as path from 'path';
 @Injectable()
 export class ExportacaoService implements OnModuleInit {
   private ultimaAtualizacao: Map<string, number> = new Map();
+  private ultimaExportacao: Date = new Date();
 
   constructor(
     private readonly databaseService: DatabaseService,
@@ -27,7 +29,15 @@ export class ExportacaoService implements OnModuleInit {
     if (pasta) {
       this.logger.log(`Exportação automática ativada. Pasta: ${pasta}`, 'ExportacaoService');
       // Fazer exportação inicial
-      await this.exportarTodosAutomaticamente();
+      try {
+        await this.exportarTodosAutomaticamente();
+      } catch (error) {
+        this.logger.error(
+          `Erro ao inicializar exportação automática: ${error instanceof Error ? error.message : String(error)}`,
+          'ExportacaoService',
+        );
+        // Continuar com inicialização mesmo se exportação falhar
+      }
     }
   }
 
@@ -150,13 +160,13 @@ export class ExportacaoService implements OnModuleInit {
   async exportarTerrenos(): Promise<Buffer> {
     const db = this.databaseService.getDb();
     const terrenos = db
-      .prepare('SELECT * FROM terrenos ORDER BY codigo ASC')
+      .prepare('SELECT * FROM terrenos ORDER BY matricula ASC')
       .all() as any[];
 
     // Usar os dados diretamente com os nomes das colunas do banco
     const dados = terrenos.map((terreno) => ({
       id: terreno.id,
-      codigo: terreno.codigo,
+      matricula: terreno.matricula,
       descricao: terreno.descricao || null,
       lote: terreno.lote || null,
       quadra: terreno.quadra || null,
@@ -184,11 +194,15 @@ export class ExportacaoService implements OnModuleInit {
     const contratos = db
       .prepare(`
         SELECT 
-          c.*,
+          c.id, c.cliente_id, c.terreno_id, c.numero_contrato, c.data_assinatura,
+          c.valor_total, c.valor_entrada, c.saldo_financiado, c.valor_parcela,
+          c.corretor, c.taxa, c.prazo, c.prazo_nominal, c.data_vencimento,
+          c.primeira_parcela, c.saldo_devedor, c.quantidade_parcelas, c.status,
+          c.contrato_especial, c.created_at, c.updated_at,
           cc.nome_completo as cliente_nome,
           cc.cpf_cnpj
         FROM contratos c
-        INNER JOIN cadastro_contratual cc ON c.cliente_id = cc.id
+        LEFT JOIN cadastro_contratual cc ON c.cliente_id = cc.id
         ORDER BY c.numero_contrato ASC
       `)
       .all() as any[];
@@ -201,7 +215,7 @@ export class ExportacaoService implements OnModuleInit {
       cliente_nome: contrato.cliente_nome || null,
       cpf_cnpj: contrato.cpf_cnpj || null,
       numero_contrato: contrato.numero_contrato,
-      data_minuta: this.formatarDataPTBR(contrato.data_minuta),
+      data_assinatura: this.formatarDataPTBR(contrato.data_assinatura),
       valor_total: contrato.valor_total,
       valor_entrada: contrato.valor_entrada ?? null,
       saldo_financiado: contrato.saldo_financiado,
@@ -210,7 +224,7 @@ export class ExportacaoService implements OnModuleInit {
       taxa: contrato.taxa ?? null,
       prazo: contrato.prazo,
       prazo_nominal: contrato.prazo_nominal,
-      vencimento: contrato.vencimento || null,
+      data_vencimento: this.formatarDataPTBR(contrato.data_vencimento),
       primeira_parcela: contrato.primeira_parcela ?? null,
       saldo_devedor: contrato.saldo_devedor,
       quantidade_parcelas: contrato.quantidade_parcelas,
@@ -319,11 +333,11 @@ export class ExportacaoService implements OnModuleInit {
 
     // Terrenos - usar nomes das colunas do banco
     const terrenos = db
-      .prepare('SELECT * FROM terrenos ORDER BY codigo ASC')
+      .prepare('SELECT * FROM terrenos ORDER BY matricula ASC')
       .all() as any[];
     const terrenosData = terrenos.map((t) => ({
       id: t.id,
-      codigo: t.codigo,
+      matricula: t.matricula,
       descricao: t.descricao || null,
       lote: t.lote || null,
       quadra: t.quadra || null,
@@ -343,11 +357,15 @@ export class ExportacaoService implements OnModuleInit {
     const contratos = db
       .prepare(`
         SELECT 
-          c.*,
+          c.id, c.cliente_id, c.terreno_id, c.numero_contrato, c.data_assinatura,
+          c.valor_total, c.valor_entrada, c.saldo_financiado, c.valor_parcela,
+          c.corretor, c.taxa, c.prazo, c.prazo_nominal, c.data_vencimento,
+          c.primeira_parcela, c.saldo_devedor, c.quantidade_parcelas, c.status,
+          c.contrato_especial, c.created_at, c.updated_at,
           cc.nome_completo as cliente_nome,
           cc.cpf_cnpj
         FROM contratos c
-        INNER JOIN cadastro_contratual cc ON c.cliente_id = cc.id
+        LEFT JOIN cadastro_contratual cc ON c.cliente_id = cc.id
         ORDER BY c.numero_contrato ASC
       `)
       .all() as any[];
@@ -358,7 +376,7 @@ export class ExportacaoService implements OnModuleInit {
       cliente_nome: c.cliente_nome || null,
       cpf_cnpj: c.cpf_cnpj || null,
       numero_contrato: c.numero_contrato,
-      data_minuta: this.formatarDataPTBR(c.data_minuta),
+      data_assinatura: this.formatarDataPTBR(c.data_assinatura),
       valor_total: c.valor_total,
       valor_entrada: c.valor_entrada ?? null,
       saldo_financiado: c.saldo_financiado,
@@ -367,11 +385,12 @@ export class ExportacaoService implements OnModuleInit {
       taxa: c.taxa ?? null,
       prazo: c.prazo,
       prazo_nominal: c.prazo_nominal,
-      vencimento: c.vencimento || null,
+      data_vencimento: this.formatarDataPTBR(c.data_vencimento),
       primeira_parcela: c.primeira_parcela ?? null,
       saldo_devedor: c.saldo_devedor,
       quantidade_parcelas: c.quantidade_parcelas,
       status: c.status,
+      contrato_especial: c.contrato_especial,
       created_at: c.created_at || null,
       updated_at: c.updated_at || null,
     }));
@@ -564,5 +583,68 @@ export class ExportacaoService implements OnModuleInit {
   async forcarAtualizacao(): Promise<void> {
     this.ultimaAtualizacao.clear();
     await this.exportarTodosAutomaticamente();
+  }
+
+  /**
+   * Invalida o cache de exportação - chamado quando dados mudam
+   */
+  invalidarCache(): void {
+    this.ultimaAtualizacao.clear();
+    this.logger.log('Cache de exportação invalidado', 'ExportacaoService');
+  }
+
+  /**
+   * Schedule task: atualiza exportação a cada 5 minutos se houver mudanças
+   */
+  @Cron(CronExpression.EVERY_5_MINUTES)
+  async atualizarExportacaoSchedulado(): Promise<void> {
+    const pasta = this.configService.getExportacaoPasta();
+    if (!pasta) {
+      return; // Pasta não configurada
+    }
+
+    try {
+      // Verifica se houve mudanças nos dados desde a última exportação
+      const db = this.databaseService.getDb();
+      
+      // Pega timestamp da última atualização em qualquer tabela
+      const ultimoContrato = db
+        .prepare('SELECT MAX(updated_at) as ultima_atualizacao FROM contratos')
+        .get() as any;
+      
+      const ultimoBoleto = db
+        .prepare('SELECT MAX(updated_at) as ultima_atualizacao FROM boletos')
+        .get() as any;
+      
+      const ultimoTerreno = db
+        .prepare('SELECT MAX(updated_at) as ultima_atualizacao FROM terrenos')
+        .get() as any;
+
+      const datas = [
+        ultimoContrato?.ultima_atualizacao,
+        ultimoBoleto?.ultima_atualizacao,
+        ultimoTerreno?.ultima_atualizacao,
+      ].filter(d => d);
+
+      if (datas.length === 0) {
+        return; // Nenhum dado
+      }
+
+      // Pega a data mais recente de mudança
+      const ultimaMudanca = new Date(
+        Math.max(...datas.map(d => new Date(d).getTime()))
+      );
+
+      // Se houve mudanças após a última exportação, atualiza
+      if (ultimaMudanca > this.ultimaExportacao) {
+        await this.exportarTodosAutomaticamente();
+        this.ultimaExportacao = new Date();
+      }
+    } catch (error) {
+      this.logger.error(
+        `Erro na atualização agendada de exportação: ${error instanceof Error ? error.message : String(error)}`,
+        'ExportacaoService',
+      );
+    }
   }
 }

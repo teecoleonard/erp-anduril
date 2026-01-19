@@ -77,6 +77,11 @@ async function startApp(): Promise<void> {
     });
     ipcHandlers.register();
 
+    // Conecta callbacks de status do BackendManager ao IPC
+    backendManager.onStatus((status: string, message: string, progress?: number) => {
+      ipcHandlers.sendBackendStatus(status, message, progress);
+    });
+
     // Em desenvolvimento, cria a janela imediatamente
     // Em produção, aguarda o backend estar pronto
     if (isDev) {

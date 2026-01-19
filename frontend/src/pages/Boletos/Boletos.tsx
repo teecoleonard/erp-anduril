@@ -27,7 +27,6 @@ export const Boletos = () => {
   const [dataInicio, setDataInicio] = useState<string>('');
   const [dataFim, setDataFim] = useState<string>('');
   const [isGerando, setIsGerando] = useState(false);
-  const [hasChangesGerar, setHasChangesGerar] = useState(false);
   const [previewData, setPreviewData] = useState<{
     contratos: Contrato[];
 
@@ -38,8 +37,6 @@ export const Boletos = () => {
   const [boletoParaLiquidar, setBoletoParaLiquidar] = useState<Boleto | null>(null);
   const [dataPagamento, setDataPagamento] = useState<string>('');
   const [observacoes, setObservacoes] = useState<string>('');
-  const [dataPagamentoInicial, setDataPagamentoInicial] = useState<string>('');
-  const [observacoesInicial, setObservacoesInicial] = useState<string>('');
   // Estados para filtro de período no contrato específico
   const [periodoInicio, setPeriodoInicio] = useState<string>('');
   const [periodoFim, setPeriodoFim] = useState<string>('');
@@ -52,6 +49,10 @@ export const Boletos = () => {
   const [isLoadingBoletosMultiplos, setIsLoadingBoletosMultiplos] = useState(false);
   const [isLiquidando, setIsLiquidando] = useState(false);
   const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [isCancelarModalOpen, setIsCancelarModalOpen] = useState(false);
+  const [filtersCancelar, setFiltersCancelar] = useState<FilterBoletoDto>({});
+  const [searchQueryCancelar, setSearchQueryCancelar] = useState('');
+  const [boletosSelecionadosCancelar, setBoletosSelecionadosCancelar] = useState<Set<number>>(new Set());
   
   const { listQuery, removeMutation } = useBoletos(filters);
   const { listQuery: contratosQuery } = useContratos();
@@ -100,6 +101,98 @@ export const Boletos = () => {
     }
   };
 
+  const handleFilterChangeCancelar = (key: keyof FilterBoletoDto, value: string) => {
+    setFiltersCancelar((prev) => {
+      const newFilters = { ...prev };
+      if (value) {
+        if (key === 'contrato_id' || key === 'cliente_id') {
+          newFilters[key] = Number(value) as any;
+        } else {
+          newFilters[key] = value as any;
+        }
+      } else {
+        delete newFilters[key];
+      }
+      return newFilters;
+    });
+  };
+
+  const toggleBoletoSelecionado = (boletoId: number) => {
+    const novoSet = new Set(boletosSelecionadosCancelar);
+    if (novoSet.has(boletoId)) {
+      novoSet.delete(boletoId);
+    } else {
+      novoSet.add(boletoId);
+    }
+    setBoletosSelecionadosCancelar(novoSet);
+  };
+
+  const toggleTodosBoletos = () => {
+    if (boletosSelecionadosCancelar.size === filteredBoletosCancelar.length) {
+      setBoletosSelecionadosCancelar(new Set());
+    } else {
+      setBoletosSelecionadosCancelar(new Set(filteredBoletosCancelar.map(b => b.id)));
+    }
+  };
+
+  const limparSelecaoBoletos = () => {
+    setBoletosSelecionadosCancelar(new Set());
+  };
+
+  const { listQuery: cancelarListQuery } = useBoletos(filtersCancelar);
+  const boletosCancelar = cancelarListQuery.data || [];
+  
+  const filteredBoletosCancelar = boletosCancelar.filter((boleto) => {
+    // Excluir boletos que já estão cancelados
+    if (boleto.status === 'cancelado') return false;
+    
+    if (!searchQueryCancelar.trim()) return true;
+    const query = searchQueryCancelar.toLowerCase();
+    return (
+      boleto.numero_boleto.toLowerCase().includes(query) ||
+      boleto.nosso_numero?.toLowerCase().includes(query) ||
+      String(boleto.parcela).includes(query)
+    );
+  });
+
+  const handleCancelarMultiplos = async (boletosParaCancelar: Boleto[]) => {
+    if (boletosParaCancelar.length === 0) {
+      error('Nenhum boleto selecionado', 'Selecione pelo menos um boleto para cancelar');
+      return;
+    }
+
+    try {
+      setIsGerando(true);
+      let cancelados = 0;
+      let erros = 0;
+
+      for (const boleto of boletosParaCancelar) {
+        try {
+          await boletosService.update(boleto.id, {
+            status: 'cancelado',
+          });
+          cancelados++;
+        } catch (err) {
+          erros++;
+        }
+      }
+
+      queryClient.invalidateQueries({ queryKey: ['boletos'] });
+      setIsCancelarModalOpen(false);
+      setFiltersCancelar({});
+      setSearchQueryCancelar('');
+      limparSelecaoBoletos();
+
+      success(
+        `✓ Cancelamento realizado`,
+        `${cancelados} boleto(s) cancelado(s)${erros > 0 ? `, ${erros} erro(s)` : ''}`
+      );
+    } catch (errorObj: any) {
+      error('Erro ao cancelar boletos', errorObj?.message || 'Erro desconhecido');
+    } finally {
+      setIsGerando(false);
+    }
+  };
 
   const handleGerarBoletos = async () => {
     try {
@@ -154,7 +247,7 @@ export const Boletos = () => {
       setModoSelecaoContrato('unico');
       setContratoSelecionado(null);
       setContratosSelecionados([]);
-      setHasChangesGerar(false);
+      
     } catch (errorObj: any) {
       const errorMessage = errorObj?.response?.data?.message || 'Erro ao gerar boletos';
       error('Erro ao gerar boletos', errorMessage);
@@ -188,10 +281,10 @@ export const Boletos = () => {
   // Função auxiliar para calcular a data de vencimento de uma parcela
   // Replica a lógica do backend
   // Usa timezone local consistentemente para evitar problemas de timezone
-  const calcularDataVencimento = (dataMinuta: string, parcela: number): Date => {
+  const calcularDataVencimento = (dataAssinatura: string, parcela: number): Date => {
     // Parsear data como local (não UTC) para evitar problemas de timezone
-    // dataMinuta vem no formato "YYYY-MM-DD" que representa uma data local
-    const [anoStr, mesStr, diaStr] = dataMinuta.split('-');
+    // dataAssinatura vem no formato "YYYY-MM-DD" que representa uma data local
+    const [anoStr, mesStr, diaStr] = dataAssinatura.split('-');
     const anoBase = parseInt(anoStr, 10);
     const mesBase = parseInt(mesStr, 10) - 1; // getMonth() retorna 0-11
     const diaBase = parseInt(diaStr, 10);
@@ -229,7 +322,7 @@ export const Boletos = () => {
     let valorTotal = 0;
     
     for (let parcela = 1; parcela <= quantidadeParcelas; parcela++) {
-      const dataVencimento = calcularDataVencimento(contrato.data_minuta, parcela);
+      const dataVencimento = calcularDataVencimento(contrato.data_assinatura, parcela);
       
       // Converter para string no formato YYYY-MM-DD usando timezone local
       // Evita problemas de timezone ao usar toISOString() que converte para UTC
@@ -378,35 +471,13 @@ export const Boletos = () => {
     calcularPreview();
   }, [modoGeracao, modoSelecaoContrato, contratoSelecionado, contratosSelecionados, contratos, mes, ano, dataInicio, dataFim, periodoInicio, periodoFim, periodoInicioMultiplos, periodoFimMultiplos]);
 
-  // Sincronizar hasChangesGerar com os estados relevantes (evita stale closure)
-  // Calcula automaticamente se há mudanças baseado em todos os estados do formulário
-  useEffect(() => {
-    let hasChanges = false;
-    
-    if (modoGeracao === 'contrato') {
-      if (modoSelecaoContrato === 'unico') {
-        hasChanges = contratoSelecionado !== null;
-      } else {
-        hasChanges = contratosSelecionados.length > 0;
-      }
-    } else if (modoGeracao === 'mes-ano') {
-      // Sempre há mudanças quando modo é mes-ano (mes e ano têm valores padrão)
-      hasChanges = true;
-    } else if (modoGeracao === 'data') {
-      // Há mudanças se pelo menos uma data foi preenchida
-      hasChanges = dataInicio.trim().length > 0 || dataFim.trim().length > 0;
-    }
-    
-    setHasChangesGerar(hasChanges);
-  }, [modoGeracao, modoSelecaoContrato, contratoSelecionado, contratosSelecionados, dataInicio, dataFim]);
-
   // Função para fechar o modal de gerar boletos (chama handleClose do Modal)
   const handleCloseGerarModal = () => {
     setIsGerarModalOpen(false);
     setModoSelecaoContrato('unico');
     setContratoSelecionado(null);
     setContratosSelecionados([]);
-    setHasChangesGerar(false);
+    
     setPeriodoInicio('');
     setPeriodoFim('');
     setBoletosContrato([]);
@@ -434,7 +505,7 @@ export const Boletos = () => {
       const quantidadeParcelas = contrato.quantidade_parcelas || 0;
       
       for (let parcela = 1; parcela <= quantidadeParcelas; parcela++) {
-        const dataVencimento = calcularDataVencimento(contrato.data_minuta, parcela);
+        const dataVencimento = calcularDataVencimento(contrato.data_assinatura, parcela);
         const ano = dataVencimento.getFullYear();
         const mes = String(dataVencimento.getMonth() + 1).padStart(2, '0');
         const dia = String(dataVencimento.getDate()).padStart(2, '0');
@@ -505,7 +576,7 @@ export const Boletos = () => {
         const quantidadeParcelas = contrato.quantidade_parcelas || 0;
         
         for (let parcela = 1; parcela <= quantidadeParcelas; parcela++) {
-          const dataVencimento = calcularDataVencimento(contrato.data_minuta, parcela);
+          const dataVencimento = calcularDataVencimento(contrato.data_assinatura, parcela);
           const ano = dataVencimento.getFullYear();
           const mes = String(dataVencimento.getMonth() + 1).padStart(2, '0');
           const dia = String(dataVencimento.getDate()).padStart(2, '0');
@@ -598,9 +669,6 @@ export const Boletos = () => {
     setBoletoParaLiquidar(boleto);
     setDataPagamento(dataInicial);
     setObservacoes('');
-    // Armazenar valores iniciais para comparação
-    setDataPagamentoInicial(dataInicial);
-    setObservacoesInicial('');
     setIsLiquidarModalOpen(true);
   };
 
@@ -609,8 +677,6 @@ export const Boletos = () => {
     setBoletoParaLiquidar(null);
     setDataPagamento('');
     setObservacoes('');
-    setDataPagamentoInicial('');
-    setObservacoesInicial('');
   };
 
   const handleLiquidarBoleto = async () => {
@@ -646,6 +712,9 @@ export const Boletos = () => {
         <div className="page-header-actions">
           <button className="btn-primary" onClick={() => setIsGerarModalOpen(true)}>
             Gerar Boletos
+          </button>
+          <button className="btn-danger" onClick={() => setIsCancelarModalOpen(true)}>
+            Cancelar Boletos
           </button>
         </div>
       </div>
@@ -746,6 +815,7 @@ export const Boletos = () => {
             <tr>
               <th>ID</th>
               <th>Número do Boleto</th>
+              <th>Cliente</th>
               <th>Nosso Número</th>
               <th>Parcela</th>
               <th>Valor</th>
@@ -758,7 +828,7 @@ export const Boletos = () => {
           <tbody>
             {paginatedItems.length === 0 ? (
               <tr>
-                <td colSpan={9} className="empty-state">
+                <td colSpan={10} className="empty-state">
                   Nenhum boleto encontrado
                 </td>
               </tr>
@@ -767,6 +837,7 @@ export const Boletos = () => {
                 <tr key={boleto.id}>
                   <td>{boleto.id}</td>
                   <td>{boleto.numero_boleto}</td>
+                  <td>{boleto.cliente_nome || '-'}</td>
                   <td>{boleto.nosso_numero || '-'}</td>
                   <td>{boleto.parcela}</td>
                   <td>{formatCurrency(boleto.valor_parcela)}</td>
@@ -834,15 +905,9 @@ export const Boletos = () => {
       <Modal
         isOpen={isGerarModalOpen}
         onClose={handleCloseGerarModal}
-        onRequestClose={() => {
-          if (hasChangesGerar && !window.confirm('Você tem alterações não salvas. Deseja realmente fechar? O conteúdo será perdido.')) {
-            return;
-          }
-          handleCloseGerarModal();
-        }}
         title="Gerar Boletos Manualmente"
         size="large"
-        hasChanges={hasChangesGerar}
+        onRequestClose={handleCloseGerarModal}
       >
         <div className="gerar-boletos-form">
           <div className="form-layout">
@@ -1287,11 +1352,11 @@ export const Boletos = () => {
                                 
                                 // Calcular próximo vencimento (primeira parcela dentro do período, se houver)
                                 let proximoVencimentoFormatado = '-';
-                                if (contrato.data_minuta) {
+                                if (contrato.data_assinatura) {
                                   if (periodoInicioAtual || periodoFimAtual) {
                                     // Encontrar a primeira parcela dentro do período
                                     for (let parcela = 1; parcela <= (contrato.quantidade_parcelas || 0); parcela++) {
-                                      const dataVenc = calcularDataVencimento(contrato.data_minuta, parcela);
+                                      const dataVenc = calcularDataVencimento(contrato.data_assinatura, parcela);
                                       const ano = dataVenc.getFullYear();
                                       const mes = String(dataVenc.getMonth() + 1).padStart(2, '0');
                                       const dia = String(dataVenc.getDate()).padStart(2, '0');
@@ -1308,7 +1373,7 @@ export const Boletos = () => {
                                     }
                                   } else {
                                     // Sem período, mostrar primeira parcela
-                                    const proximoVencimento = calcularDataVencimento(contrato.data_minuta, 1);
+                                    const proximoVencimento = calcularDataVencimento(contrato.data_assinatura, 1);
                                     const ano = proximoVencimento.getFullYear();
                                     const mes = String(proximoVencimento.getMonth() + 1).padStart(2, '0');
                                     const dia = String(proximoVencimento.getDate()).padStart(2, '0');
@@ -1385,7 +1450,7 @@ export const Boletos = () => {
         onClose={handleCloseLiquidarModal}
         title="Liquidar Boleto"
         size="medium"
-        hasChanges={dataPagamento !== dataPagamentoInicial || observacoes !== observacoesInicial}
+        onRequestClose={handleCloseLiquidarModal}
       >
         {boletoParaLiquidar && (
           <div className="liquidar-boleto-form">
@@ -1478,6 +1543,182 @@ export const Boletos = () => {
         variant="danger"
         isLoading={removeMutation.isPending}
       />
+
+      {/* Modal Cancelar Boletos */}
+      <Modal
+        isOpen={isCancelarModalOpen}
+        onClose={() => setIsCancelarModalOpen(false)}
+        title="Cancelar Boletos"
+        size="large"
+        onRequestClose={() => setIsCancelarModalOpen(false)}
+      >
+        <div className="cancelar-boletos-container">
+          {/* Seção de Filtros */}
+          <div className="filters-section">
+            <h3>Filtros</h3>
+            <div className="filter-group">
+              <label>Status:</label>
+              <select
+                value={filtersCancelar.status || ''}
+                onChange={(e) => handleFilterChangeCancelar('status', e.target.value)}
+              >
+                <option value="">Todos</option>
+                <option value="aberto">Aberto</option>
+                <option value="liquidado">Liquidado (CNAB)</option>
+                <option value="baixado">Baixado (Manual)</option>
+                <option value="cancelado">Cancelado</option>
+                <option value="vencido">Vencido</option>
+              </select>
+            </div>
+            <div className="filter-group">
+              <label>Contrato:</label>
+              <select
+                value={filtersCancelar.contrato_id || ''}
+                onChange={(e) => handleFilterChangeCancelar('contrato_id', e.target.value)}
+              >
+                <option value="">Todos</option>
+                {contratos.map((contrato) => (
+                  <option key={contrato.id} value={contrato.id}>
+                    {contrato.numero_contrato} - {contrato.cliente_nome || 'Sem nome'}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="filter-group">
+              <label>Cliente:</label>
+              <select
+                value={filtersCancelar.cliente_id || ''}
+                onChange={(e) => handleFilterChangeCancelar('cliente_id', e.target.value)}
+              >
+                <option value="">Todos</option>
+                {contratos
+                  .filter((c, index, self) => self.findIndex((t) => t.cliente_id === c.cliente_id) === index)
+                  .map((contrato) => (
+                    <option key={contrato.cliente_id} value={contrato.cliente_id}>
+                      {contrato.cliente_nome || `Cliente ${contrato.cliente_id}`}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <div className="filter-group">
+              <label>Vencimento Início:</label>
+              <input
+                type="date"
+                value={filtersCancelar.data_vencimento_inicio || ''}
+                onChange={(e) => handleFilterChangeCancelar('data_vencimento_inicio', e.target.value)}
+              />
+            </div>
+            <div className="filter-group">
+              <label>Vencimento Fim:</label>
+              <input
+                type="date"
+                value={filtersCancelar.data_vencimento_fim || ''}
+                onChange={(e) => handleFilterChangeCancelar('data_vencimento_fim', e.target.value)}
+              />
+            </div>
+            <button
+              className="btn-secondary"
+              onClick={() => {
+                setFiltersCancelar({});
+                setSearchQueryCancelar('');
+              }}
+            >
+              Limpar Filtros
+            </button>
+          </div>
+
+          {/* Seção de Busca */}
+          <SearchBar
+            placeholder="Buscar por número do boleto, nosso número ou parcela..."
+            onSearch={setSearchQueryCancelar}
+          />
+
+          {/* Seção de Lista */}
+          <div className="cancelar-boletos-list">
+            <h3>Boletos Encontrados ({filteredBoletosCancelar.length})</h3>
+            {filteredBoletosCancelar.length === 0 ? (
+              <p className="empty-message">Nenhum boleto encontrado com os filtros selecionados</p>
+            ) : (
+              <div className="table-container">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th style={{ width: '50px' }}>
+                        <input
+                          type="checkbox"
+                          checked={boletosSelecionadosCancelar.size === filteredBoletosCancelar.length && filteredBoletosCancelar.length > 0}
+                          onChange={toggleTodosBoletos}
+                          title={boletosSelecionadosCancelar.size === filteredBoletosCancelar.length ? "Desselecionar todos" : "Selecionar todos"}
+                        />
+                      </th>
+                      <th>Número</th>
+                      <th>Cliente</th>
+                      <th>Parcela</th>
+                      <th>Valor</th>
+                      <th>Vencimento</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredBoletosCancelar.map((boleto) => (
+                      <tr key={boleto.id} className={`cancelavel ${boletosSelecionadosCancelar.has(boleto.id) ? 'selecionado' : ''}`}>
+                        <td style={{ width: '50px' }}>
+                          <input
+                            type="checkbox"
+                            checked={boletosSelecionadosCancelar.has(boleto.id)}
+                            onChange={() => toggleBoletoSelecionado(boleto.id)}
+                          />
+                        </td>
+                        <td>{boleto.numero_boleto}</td>
+                        <td>{boleto.cliente_nome || '-'}</td>
+                        <td>{boleto.parcela}</td>
+                        <td>{formatCurrency(boleto.valor_parcela)}</td>
+                        <td>{formatDate(boleto.data_vencimento)}</td>
+                        <td>
+                          <span className={`status-badge status-${boleto.status}`}>
+                            {boleto.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Seção de Ações */}
+          <div className="form-actions">
+            {boletosSelecionadosCancelar.size > 0 && (
+              <div style={{ marginRight: 'auto' }}>
+                <strong>{boletosSelecionadosCancelar.size} boleto(s) selecionado(s)</strong>
+              </div>
+            )}
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => {
+                setIsCancelarModalOpen(false);
+                limparSelecaoBoletos();
+              }}
+              disabled={isGerando}
+            >
+              Fechar
+            </button>
+            <button
+              type="button"
+              className="btn-danger"
+              onClick={() => {
+                const boletosSelecionados = filteredBoletosCancelar.filter(b => boletosSelecionadosCancelar.has(b.id));
+                handleCancelarMultiplos(boletosSelecionados);
+              }}
+              disabled={isGerando || boletosSelecionadosCancelar.size === 0}
+            >
+              {isGerando ? 'Cancelando...' : `Cancelar ${boletosSelecionadosCancelar.size} Boleto(s)`}
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

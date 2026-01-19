@@ -13,6 +13,7 @@ import {
 import { ContratosService } from './contratos.service';
 import { CreateContratoDto } from './dto/create-contrato.dto';
 import { UpdateContratoDto } from './dto/update-contrato.dto';
+import { UpdateReajusteDto } from './dto/update-reajuste.dto';
 
 @Controller('contratos')
 export class ContratosController {
@@ -40,6 +41,15 @@ export class ContratosController {
     @Body() updateContratoDto: UpdateContratoDto,
   ) {
     return this.contratosService.update(id, updateContratoDto);
+  }
+
+  @Post(':id/reajustar')
+  @HttpCode(HttpStatus.OK)
+  reajustar(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() updateReajusteDto: UpdateReajusteDto,
+  ) {
+    return this.contratosService.aplicarReajuste(id, updateReajusteDto);
   }
 
   @Delete(':id')

@@ -17,16 +17,16 @@ import { ContratoFormData } from '../../schemas/contrato.schema';
 import './Contratos.css';
 
 export const Contratos = () => {
-  const { listQuery, createMutation, updateMutation, removeMutation, useFindOne } =
+  const { listQuery, createMutation, updateMutation, removeMutation, reajusteMutation, useFindOne } =
     useContratos();
   const { listQuery: clientesQuery } = useCadastroContratual();
   const { listQuery: terrenosQuery } = useTerrenos();
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [reajusteId, setReajusteId] = useState<number | null>(null);
+  const [reajusteIndice, setReajusteIndice] = useState<number>(0);
   const [searchQuery, setSearchQuery] = useState('');
-  const [hasChangesCreate, setHasChangesCreate] = useState(false);
-  const [hasChangesEdit, setHasChangesEdit] = useState(false);
   const [filterStatus, setFilterStatus] = useState<string>('');
   const [filterCliente, setFilterCliente] = useState<number | null>(null);
   const [filterTerreno, setFilterTerreno] = useState<number | null>(null);
@@ -112,16 +112,32 @@ export const Contratos = () => {
     }
   };
 
+  const handleReajuste = () => {
+    if (reajusteId) {
+      reajusteMutation.mutate({ 
+        id: reajusteId, 
+        data: { 
+          indice_de_reajuste: reajusteIndice,
+          data_do_reajuste: new Date().toISOString().split('T')[0]
+        } 
+      }, {
+        onSuccess: () => {
+          setReajusteId(null);
+          setReajusteIndice(0);
+          notificationService.success('Reajuste aplicado com sucesso!');
+        },
+      });
+    }
+  };
+
 
   // Funções para fechar modais (chamam handleClose do Modal)
   const handleCloseCreateModal = () => {
     setIsCreateModalOpen(false);
-    setHasChangesCreate(false);
   };
 
   const handleCloseEditModal = () => {
     setEditingId(null);
-    setHasChangesEdit(false);
   };
 
   if (isLoading) {
@@ -151,6 +167,8 @@ export const Contratos = () => {
           >
             <option value="">Todos</option>
             <option value="ativo">Ativo</option>
+            <option value="a_vencer">A Vencer</option>
+            <option value="vencido">Vencido</option>
             <option value="inativo">Inativo</option>
             <option value="cancelado">Cancelado</option>
             <option value="finalizado">Finalizado</option>
@@ -180,7 +198,7 @@ export const Contratos = () => {
             <option value="">Todos</option>
             {terrenos.map((terreno) => (
               <option key={terreno.id} value={terreno.id}>
-                {terreno.codigo} - {terreno.descricao || 'Sem descrição'}
+                {terreno.matricula} - {terreno.descricao || 'Sem descrição'}
               </option>
             ))}
           </select>
@@ -209,7 +227,9 @@ export const Contratos = () => {
               <th>ID</th>
               <th>Número</th>
               <th>Cliente</th>
-              <th>Data Minuta</th>
+              <th>Data Assinatura</th>
+              <th>Valor Entrada</th>
+              <th>Vencimento</th>
               <th>Valor Total</th>
               <th>Saldo Devedor</th>
               <th>Parcelas</th>
@@ -220,7 +240,7 @@ export const Contratos = () => {
           <tbody>
             {paginatedItems.length === 0 ? (
               <tr>
-                <td colSpan={9} className="empty-state">
+                <td colSpan={11} className="empty-state">
                   {searchQuery ? 'Nenhum contrato encontrado' : 'Nenhum contrato cadastrado'}
                 </td>
               </tr>
@@ -230,14 +250,16 @@ export const Contratos = () => {
                   <td>{contrato.id}</td>
                   <td>{contrato.numero_contrato}</td>
                   <td>{contrato.cliente_nome || '-'}</td>
-                  <td>{formatDate(contrato.data_minuta)}</td>
+                  <td>{formatDate(contrato.data_assinatura)}</td>
+                  <td>{formatCurrency(contrato.valor_entrada || 0)}</td>
+                  <td>{formatDate(contrato.data_vencimento)}</td>
                   <td>{formatCurrency(contrato.valor_total)}</td>
                   <td>{formatCurrency(contrato.saldo_devedor)}</td>
                   <td>
                     {contrato.quantidade_parcelas} ({contrato.prazo_nominal} restantes)
                   </td>
                   <td>
-                    <span className={`status-badge status-${contrato.status}`}>
+                    <span className={`status-badge contrato-status status-${contrato.status}`}>
                       {contrato.status}
                     </span>
                   </td>
@@ -249,6 +271,15 @@ export const Contratos = () => {
                       >
                         Editar
                       </button>
+                      {!contrato.contrato_especial && (
+                        <button
+                          className="btn-reajustar"
+                          onClick={() => setReajusteId(contrato.id)}
+                          title="Reajustar contrato"
+                        >
+                          Reajustar
+                        </button>
+                      )}
                       <button
                         className="btn-delete"
                         onClick={() => setDeleteId(contrato.id)}
@@ -280,12 +311,7 @@ export const Contratos = () => {
         onClose={handleCloseCreateModal}
         title="Novo Contrato"
         size="large"
-        hasChanges={hasChangesCreate}
-        onRequestClose={() => {
-          if (window.confirm('Você tem alterações não salvas. Deseja realmente fechar? O conteúdo será perdido.')) {
-            handleCloseCreateModal();
-          }
-        }}
+        onRequestClose={handleCloseCreateModal}
       >
         <ContratoForm
           clientes={clientes}
@@ -293,7 +319,6 @@ export const Contratos = () => {
           onSubmit={handleCreate}
           onCancel={handleCloseCreateModal}
           isLoading={createMutation.isPending}
-          onHasChangesChange={setHasChangesCreate}
         />
       </Modal>
 
@@ -302,12 +327,7 @@ export const Contratos = () => {
         onClose={handleCloseEditModal}
         title="Editar Contrato"
         size="large"
-        hasChanges={hasChangesEdit}
-        onRequestClose={() => {
-          if (window.confirm('Você tem alterações não salvas. Deseja realmente fechar? O conteúdo será perdido.')) {
-            handleCloseEditModal();
-          }
-        }}
+        onRequestClose={handleCloseEditModal}
       >
         {isLoadingEditing ? (
           <div style={{ padding: '2rem', textAlign: 'center' }}>Carregando dados do contrato...</div>
@@ -319,7 +339,6 @@ export const Contratos = () => {
             onSubmit={handleUpdate}
             onCancel={handleCloseEditModal}
             isLoading={updateMutation.isPending}
-            onHasChangesChange={setHasChangesEdit}
           />
         ) : (
           <div style={{ padding: '2rem', textAlign: 'center' }}>
@@ -338,6 +357,53 @@ export const Contratos = () => {
         variant="danger"
         isLoading={removeMutation.isPending}
       />
+
+      <Modal
+        isOpen={reajusteId !== null}
+        onClose={() => setReajusteId(null)}
+        title="Reajustar Contrato"
+        size="small"
+        onRequestClose={() => setReajusteId(null)}
+      >
+        <div style={{ padding: '1.5rem' }}>
+          <div style={{ marginBottom: '1.5rem' }}>
+            <label style={{ display: 'block', marginBottom: '0.5rem', fontWeight: 'bold' }}>
+              Índice de Reajuste (%)
+            </label>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              value={reajusteIndice}
+              onChange={(e) => setReajusteIndice(Number(e.target.value))}
+              style={{
+                width: '100%',
+                padding: '0.5rem',
+                border: '1px solid #ddd',
+                borderRadius: '4px',
+                fontSize: '1rem'
+              }}
+              placeholder="Digite o índice de reajuste"
+            />
+          </div>
+          <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end' }}>
+            <button
+              className="btn-secondary"
+              onClick={() => setReajusteId(null)}
+              disabled={reajusteMutation.isPending}
+            >
+              Cancelar
+            </button>
+            <button
+              className="btn-reajustar"
+              onClick={handleReajuste}
+              disabled={reajusteMutation.isPending || reajusteIndice === 0}
+            >
+              {reajusteMutation.isPending ? 'Aplicando...' : 'Aplicar Reajuste'}
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

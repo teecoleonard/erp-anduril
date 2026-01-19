@@ -66,12 +66,32 @@ export class BackendManager {
         let _startupOutput = '';
         const startupTimeout = setTimeout(() => {
           if (!this.isBackendReady) {
-            logger.error('[Backend] Timeout ao iniciar');
+            logger.error('[Backend] Timeout ao iniciar (60s)');
             this.emitStatus('error', 'Backend não iniciou a tempo');
             this.stop();
             reject(new Error('Backend startup timeout'));
           }
         }, 60000); // 60 segundos
+
+        // Fallback: Tenta detectar backend via HTTP após 5 segundos
+        const httpPingTimeout = setTimeout(() => {
+          if (!this.isBackendReady && this.backendProcess) {
+            logger.info('[Backend] Tentando detectar via HTTP ping...');
+            this.checkBackendHealth()
+              .then(() => {
+                if (!this.isBackendReady) {
+                  clearTimeout(startupTimeout);
+                  this.isBackendReady = true;
+                  logger.info('[Backend] Backend detectado via HTTP!');
+                  this.emitStatus('ready', 'Backend iniciado com sucesso', 100);
+                  resolve();
+                }
+              })
+              .catch((error) => {
+                logger.debug(`[Backend] HTTP ping falhou: ${error}`);
+              });
+          }
+        }, 5000); // Tenta após 5 segundos
 
         // Monitorar stdout
         if (this.backendProcess.stdout) {
@@ -80,19 +100,27 @@ export class BackendManager {
             _startupOutput += output;
             logger.info(`[Backend] ${output.trim()}`);
 
-            // Detectar quando backend está pronto
-            if (
-              output.includes('Server running') ||
-              output.includes('listening on') ||
-              output.includes('started')
-            ) {
-              if (!this.isBackendReady) {
-                clearTimeout(startupTimeout);
-                this.isBackendReady = true;
-                logger.info('[Backend] Backend pronto!');
-                this.emitStatus('ready', 'Backend iniciado com sucesso', 100);
-                resolve();
-              }
+            // Detectar quando backend está pronto (keywords mais genéricas)
+            const readyIndicators = [
+              'Server running',
+              'listening on',
+              'started',
+              '[Nest]',  // NestJS já inicializou
+              'Application is running',
+              'listen'
+            ];
+            
+            const isReady = readyIndicators.some(indicator => 
+              output.toLowerCase().includes(indicator.toLowerCase())
+            );
+            
+            if (isReady && !this.isBackendReady) {
+              clearTimeout(startupTimeout);
+              clearTimeout(httpPingTimeout);
+              this.isBackendReady = true;
+              logger.info('[Backend] Backend pronto!');
+              this.emitStatus('ready', 'Backend iniciado com sucesso', 100);
+              resolve();
             }
           });
         }
@@ -165,6 +193,43 @@ export class BackendManager {
    */
   isReady(): boolean {
     return this.isBackendReady;
+  }
+
+  /**
+   * Verifica saúde do backend via HTTP
+   */
+  private async checkBackendHealth(): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const request = require('http').request(
+        {
+          hostname: 'localhost',
+          port: this.options.port,
+          path: '/health',
+          method: 'GET',
+          timeout: 2000,
+        },
+        (response: any) => {
+          // Se receber resposta (qualquer código), considera pronto
+          response.on('data', () => {
+            // Ignora dados
+          });
+          response.on('end', () => {
+            resolve();
+          });
+        }
+      );
+
+      request.on('error', (error: any) => {
+        reject(error);
+      });
+
+      request.on('timeout', () => {
+        request.destroy();
+        reject(new Error('Health check timeout'));
+      });
+
+      request.end();
+    });
   }
 
   /**

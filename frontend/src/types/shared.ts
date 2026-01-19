@@ -13,7 +13,7 @@ export interface Contrato {
   terreno_id: number;
   numero_contrato: string;
   cliente_nome?: string; // Adicionado para exibição em previews
-  data_minuta: string; // YYYY-MM-DD
+  data_assinatura: string; // YYYY-MM-DD
   saldo_financiado: number;
   valor_parcela: number;
   corretor?: string;
@@ -21,7 +21,7 @@ export interface Contrato {
   valor_entrada?: number;
   prazo: number;
   prazo_nominal: number;
-  vencimento?: string; // YYYY-MM-DD
+  data_vencimento?: string; // YYYY-MM-DD
   primeira_parcela?: number;
   saldo_devedor: number;
   valor_total: number;
@@ -84,7 +84,7 @@ export interface Cliente {
 // ============================================
 export interface Terreno {
   id: number;
-  codigo: string;
+  matricula?: string;
   descricao?: string;
   lote?: string;
   quadra?: string;

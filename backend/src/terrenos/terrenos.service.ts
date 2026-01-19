@@ -10,7 +10,7 @@ import { UpdateTerrenoDto } from './dto/update-terreno.dto';
 
 export interface Terreno {
   id: number;
-  codigo: string;
+  matricula?: string;
   descricao?: string;
   lote?: string;
   quadra?: string;
@@ -30,25 +30,27 @@ export class TerrenosService {
   async create(createTerrenoDto: CreateTerrenoDto): Promise<Terreno> {
     const db = this.databaseService.getDb();
 
-    // Validar código único
-    const codigoExists = db
-      .prepare('SELECT id FROM terrenos WHERE codigo = ?')
-      .get(createTerrenoDto.codigo);
+    // Validar matrícula única (se fornecida)
+    if (createTerrenoDto.matricula) {
+      const matriculaExists = db
+        .prepare('SELECT id FROM terrenos WHERE matricula = ?')
+        .get(createTerrenoDto.matricula);
 
-    if (codigoExists) {
-      throw new ConflictException('Código já cadastrado');
+      if (matriculaExists) {
+        throw new ConflictException('Matrícula já cadastrada');
+      }
     }
 
     // Inserir no banco - apenas campos que pertencem ao terreno
     const result = db
       .prepare(
         `INSERT INTO terrenos (
-          codigo, descricao, lote, quadra, area, logradouro, preco, 
+          matricula, descricao, lote, quadra, area, logradouro, preco, 
           condicoes_pagamento, status
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
-        createTerrenoDto.codigo,
+        createTerrenoDto.matricula ?? null,
         createTerrenoDto.descricao ?? null,
         createTerrenoDto.lote ?? null,
         createTerrenoDto.quadra ?? null,
@@ -66,7 +68,7 @@ export class TerrenosService {
   async findAll(): Promise<Terreno[]> {
     const db = this.databaseService.getDb();
     const terrenos = db
-      .prepare('SELECT * FROM terrenos ORDER BY codigo ASC')
+      .prepare('SELECT * FROM terrenos ORDER BY matricula ASC')
       .all() as Terreno[];
 
     return terrenos;
@@ -94,13 +96,13 @@ export class TerrenosService {
 
     const db = this.databaseService.getDb();
 
-    if (updateTerrenoDto.codigo) {
-      const codigoExists = db
-        .prepare('SELECT id FROM terrenos WHERE codigo = ? AND id != ?')
-        .get(updateTerrenoDto.codigo, id);
+    if (updateTerrenoDto.matricula !== undefined) {
+      const matriculaExists = db
+        .prepare('SELECT id FROM terrenos WHERE matricula = ? AND id != ?')
+        .get(updateTerrenoDto.matricula, id);
 
-      if (codigoExists) {
-        throw new ConflictException('Código já cadastrado para outro terreno');
+      if (matriculaExists) {
+        throw new ConflictException('Matrícula já cadastrada para outro terreno');
       }
     }
 
@@ -113,9 +115,9 @@ export class TerrenosService {
     const fields: string[] = [];
     const values: any[] = [];
 
-    if (updateTerrenoDto.codigo !== undefined) {
-      fields.push('codigo = ?');
-      values.push(updateTerrenoDto.codigo);
+    if (updateTerrenoDto.matricula !== undefined) {
+      fields.push('matricula = ?');
+      values.push(updateTerrenoDto.matricula);
     }
     if (updateTerrenoDto.descricao !== undefined) {
       fields.push('descricao = ?');

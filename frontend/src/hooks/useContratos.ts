@@ -53,12 +53,23 @@ export const useContratos = () => {
     },
   });
 
+  // Aplicar reajuste
+  const reajusteMutation = useMutation({
+    mutationFn: ({ id, data }: { id: number; data: { indice_de_reajuste: number; data_do_reajuste?: string } }) =>
+      contratosService.aplicarReajuste(id, data),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.lists() });
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.detail(variables.id) });
+    },
+  });
+
   return {
     listQuery,
     useFindOne,
     createMutation,
     updateMutation,
     removeMutation,
+    reajusteMutation,
   };
 };
 

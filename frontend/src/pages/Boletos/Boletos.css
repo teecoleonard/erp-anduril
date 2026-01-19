@@ -927,3 +927,60 @@
   color: #6c757d;
   font-size: 11px;
 }
+/* Cancelar Boletos Modal */
+.cancelar-boletos-container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cancelar-boletos-container .filters-section {
+  background: #f8f9fa;
+  padding: 12px;
+  border-radius: 6px;
+  border: 1px solid #dee2e6;
+  margin-bottom: 0;
+}
+
+.cancelar-boletos-container .filters-section h3 {
+  margin: 0 0 12px 0;
+  font-size: 13px;
+  color: #2c3e50;
+}
+
+.cancelar-boletos-list {
+  flex-grow: 1;
+  overflow: auto;
+  max-height: 400px;
+}
+
+.cancelar-boletos-list h3 {
+  margin: 0 0 12px 0;
+  font-size: 13px;
+  color: #2c3e50;
+}
+
+.empty-message {
+  color: #6c757d;
+  font-size: 12px;
+  text-align: center;
+  padding: 20px;
+}
+
+.table-container tr.cancelavel:hover {
+  background-color: #fff3cd;
+}
+
+.table-container tr.cancelavel.selecionado {
+  background-color: #cfe2ff;
+}
+
+.table-container tr.cancelavel.selecionado:hover {
+  background-color: #b6d4fe;
+}
+
+.table-container input[type="checkbox"] {
+  cursor: pointer;
+  width: 18px;
+  height: 18px;
+}

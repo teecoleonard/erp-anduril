@@ -14,10 +14,9 @@ interface ClienteFormProps {
   onSubmit: (data: CadastroContratualFormData) => void | Promise<void>;
   onCancel: () => void;
   isLoading?: boolean;
-  onHasChangesChange?: (hasChanges: boolean) => void; // Callback para notificar mudanças
 }
 
-export const ClienteForm = ({ cliente, onSubmit, onCancel, isLoading, onHasChangesChange }: ClienteFormProps) => {
+export const ClienteForm = ({ cliente, onSubmit, onCancel, isLoading }: ClienteFormProps) => {
   const [isBuscandoCEP, setIsBuscandoCEP] = useState(false);
   
   // Calcular valores padrão do formulário (usar useMemo para evitar recriação desnecessária)
@@ -76,30 +75,45 @@ export const ClienteForm = ({ cliente, onSubmit, onCancel, isLoading, onHasChang
     setValue,
     watch,
     reset,
-    formState: { errors, isDirty },
+    formState: { errors },
   } = useForm<CadastroContratualFormData>({
     resolver: zodResolver(cadastroContratualSchema),
     defaultValues,
+    mode: 'onTouched', // Mudar para onTouched para reduzir re-renders
+    shouldFocusError: false,
+    shouldUnregister: false,
   });
 
-  // Atualizar valores do formulário quando o cliente mudar (importante para edição)
-  // Resetar quando o cliente mudar (objeto completo, não apenas ID) para garantir que dados atualizados sejam carregados
+  // Resetar formulário apenas quando mudar de cliente
   useEffect(() => {
-    reset(defaultValues, { keepDefaultValues: false });
-  }, [defaultValues, reset]); // Resetar quando defaultValues mudar (que depende do cliente completo)
-
-  // Notificar mudanças no formulário
-  useEffect(() => {
-    if (onHasChangesChange) {
-      onHasChangesChange(isDirty);
+    if (defaultValues) {
+      reset(defaultValues);
     }
-  }, [isDirty, onHasChangesChange]);
+  }, [cliente?.id]);
 
-  const cepValue = watch('cep');
-  const estadoCivil = watch('estado_civil');
+  // Usar watch com callback para não causar re-renders desnecessários
+  const [estadoCivil, setEstadoCivil] = useState<string>('');
+  const [cepValue, setCepValue] = useState<string>('');
   const mostrarCamposConjuge = estadoCivil === 'casado' || estadoCivil === 'uniao_estavel';
 
+  // Monitorar apenas estado civil e CEP com debounce para evitar re-renders excessivos
+  useEffect(() => {
+    let timeout: NodeJS.Timeout;
+    const subscription = watch(({ estado_civil, cep }) => {
+      // Usar timeout para evitar processar eventos muito rapidamente
+      timeout = setTimeout(() => {
+        setEstadoCivil(estado_civil || '');
+        setCepValue(cep || '');
+      }, 0); // setTimeout(0) garante que não bloqueie o input
+    });
+    return () => {
+      clearTimeout(timeout);
+      subscription.unsubscribe();
+    };
+  }, [watch]);
+
   const handleBuscarCEP = async () => {
+    const cepValue = watch('cep');
     if (!cepValue || cepValue.replace(/\D/g, '').length !== 8) {
       return;
     }

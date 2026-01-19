@@ -25,5 +25,10 @@ export const contratosService = {
   remove: async (id: number): Promise<void> => {
     await api.delete(`/contratos/${id}`);
   },
+
+  aplicarReajuste: async (id: number, data: { indice_de_reajuste: number; data_do_reajuste?: string }): Promise<Contrato> => {
+    const response = await api.post<Contrato>(`/contratos/${id}/reajustar`, data);
+    return response.data;
+  },
 };
 

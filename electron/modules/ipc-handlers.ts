@@ -27,12 +27,24 @@ export class IpcHandlers {
   register(): void {
     logger.info('[IPC] Registrando handlers...');
 
-    // Handler para solicitar status do backend
-    ipcMain.handle('backend:get-status', async () => {
-      logger.debug('[IPC] Requisição de status do backend');
-      return {
-        ready: this.options.backendManager.isReady(),
-      };
+    // Handler para solicitar status do backend (listener para send)
+    ipcMain.on('backend:getStatus', () => {
+      logger.debug('[IPC] Requisição de status do backend recebida');
+      const isReady = this.options.backendManager.isReady();
+      
+      // Responde imediatamente ao request
+      this.sendBackendStatus(
+        isReady ? 'ready' : 'loading',
+        isReady ? 'Backend pronto' : 'Inicializando backend...',
+        isReady ? 100 : 50
+      );
+      
+      // Se ainda não está pronto, envia status de loading com progresso
+      if (!isReady) {
+        setTimeout(() => {
+          this.sendBackendStatus('loading', 'Ainda inicializando...', 75);
+        }, 2000);
+      }
     });
 
     // Handler para mostrar dialog de salvar arquivo

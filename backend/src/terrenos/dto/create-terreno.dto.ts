@@ -14,8 +14,9 @@ export enum StatusTerreno {
 }
 
 export class CreateTerrenoDto {
-  @IsString({ message: 'Código é obrigatório' })
-  codigo!: string;
+  @IsOptional()
+  @IsString()
+  matricula?: string;
 
   @IsOptional()
   @IsString()
