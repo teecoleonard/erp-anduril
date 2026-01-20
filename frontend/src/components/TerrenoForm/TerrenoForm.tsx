@@ -59,7 +59,7 @@ export const TerrenoForm = ({ terreno, onSubmit, onCancel, isLoading, onHasChang
   }, [isDirty, onHasChangesChange]);
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="terreno-form">
+    <form onSubmit={handleSubmit(onSubmit)} className="form-section">
       <FormField label="Matrícula" error={errors.matricula?.message}>
         <input
           type="text"

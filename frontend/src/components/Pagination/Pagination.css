@@ -32,6 +32,7 @@
   font-size: 11px;
   transition: background-color 0.2s;
   min-height: 24px;
+  font-family: 'Roboto', sans-serif;
 }
 
 .pagination-btn:hover:not(:disabled) {
@@ -64,6 +65,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  font-family: 'Roboto', sans-serif;
 }
 
 .pagination-number:hover {

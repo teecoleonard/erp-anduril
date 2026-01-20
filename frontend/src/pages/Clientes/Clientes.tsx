@@ -24,6 +24,7 @@ export const Clientes = () => {
   const [filterCidade, setFilterCidade] = useState<string>('');
   const [filterEstado, setFilterEstado] = useState<string>('');
   const [filterEstadoCivil, setFilterEstadoCivil] = useState<string>('');
+  const [hasChanges, setHasChanges] = useState(false);
 
   const clientes = listQuery.data || [];
   const isLoading = listQuery.isLoading;
@@ -117,10 +118,12 @@ export const Clientes = () => {
   // Funções para fechar modais (chamam handleClose do Modal)
   const handleCloseCreateModal = () => {
     setIsCreateModalOpen(false);
+    setHasChanges(false);
   };
 
   const handleCloseEditModal = () => {
     setEditingId(null);
+    setHasChanges(false);
   };
 
   if (isLoading) {
@@ -275,11 +278,13 @@ export const Clientes = () => {
         title="Novo Cliente"
         size="large"
         onRequestClose={handleCloseCreateModal}
+        hasChanges={hasChanges}
       >
         <ClienteForm
           onSubmit={handleCreate}
           onCancel={handleCloseCreateModal}
           isLoading={createMutation.isPending}
+          onHasChangesChange={setHasChanges}
         />
       </Modal>
 
@@ -289,6 +294,7 @@ export const Clientes = () => {
         title="Editar Cliente"
         size="large"
         onRequestClose={handleCloseEditModal}
+        hasChanges={hasChanges}
       >
         {isLoadingEditing ? (
           <div style={{ padding: '2rem', textAlign: 'center' }}>Carregando dados do cliente...</div>
@@ -298,6 +304,7 @@ export const Clientes = () => {
             onSubmit={handleUpdate}
             onCancel={handleCloseEditModal}
             isLoading={updateMutation.isPending}
+            onHasChangesChange={setHasChanges}
           />
         ) : (
           <div style={{ padding: '2rem', textAlign: 'center' }}>

@@ -1,22 +1,11 @@
-.cliente-form {
-  display: flex;
-  flex-direction: column;
-  gap: 2rem;
-}
-
 .form-section {
   border-bottom: 1px solid #dee2e6;
   padding-bottom: 1.5rem;
+  font-family: 'Roboto', sans-serif;
 }
 
 .form-section:last-of-type {
   border-bottom: none;
-}
-
-.form-section h3 {
-  margin: 0 0 1.5rem 0;
-  color: #2c3e50;
-  font-size: 1.2rem;
 }
 
 .form-row {

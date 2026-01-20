@@ -14,9 +14,10 @@ interface ClienteFormProps {
   onSubmit: (data: CadastroContratualFormData) => void | Promise<void>;
   onCancel: () => void;
   isLoading?: boolean;
+  onHasChangesChange?: (hasChanges: boolean) => void; // Callback para notificar mudanças
 }
 
-export const ClienteForm = ({ cliente, onSubmit, onCancel, isLoading }: ClienteFormProps) => {
+export const ClienteForm = ({ cliente, onSubmit, onCancel, isLoading, onHasChangesChange }: ClienteFormProps) => {
   const [isBuscandoCEP, setIsBuscandoCEP] = useState(false);
   
   // Calcular valores padrão do formulário (usar useMemo para evitar recriação desnecessária)
@@ -75,7 +76,7 @@ export const ClienteForm = ({ cliente, onSubmit, onCancel, isLoading }: ClienteF
     setValue,
     watch,
     reset,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<CadastroContratualFormData>({
     resolver: zodResolver(cadastroContratualSchema),
     defaultValues,
@@ -90,6 +91,13 @@ export const ClienteForm = ({ cliente, onSubmit, onCancel, isLoading }: ClienteF
       reset(defaultValues);
     }
   }, [cliente?.id]);
+
+  // Notificar mudanças no formulário
+  useEffect(() => {
+    if (onHasChangesChange) {
+      onHasChangesChange(isDirty);
+    }
+  }, [isDirty, onHasChangesChange]);
 
   // Usar watch com callback para não causar re-renders desnecessários
   const [estadoCivil, setEstadoCivil] = useState<string>('');
@@ -140,9 +148,7 @@ export const ClienteForm = ({ cliente, onSubmit, onCancel, isLoading }: ClienteF
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="cliente-form">
-      <div className="form-section">
-        <h3>Dados Pessoais</h3>
+    <form onSubmit={handleSubmit(onSubmit)} className="form-section">
         <FormField label="Nome Completo" error={errors.nome_completo?.message} required>
           <input
             type="text"
@@ -187,7 +193,6 @@ export const ClienteForm = ({ cliente, onSubmit, onCancel, isLoading }: ClienteF
               <option value="uniao_estavel">União Estável</option>
             </select>
           </FormField>
-        </div>
 
         <div className="form-row">
           <FormField label="Nacionalidade" error={errors.nacionalidade?.message}>
