@@ -30,6 +30,7 @@ export const Contratos = () => {
   const [filterStatus, setFilterStatus] = useState<string>('');
   const [filterCliente, setFilterCliente] = useState<number | null>(null);
   const [filterTerreno, setFilterTerreno] = useState<number | null>(null);
+  const [hasChanges, setHasChanges] = useState(false);
 
   const contratos = listQuery.data || [];
   const clientes = clientesQuery.data || [];
@@ -134,10 +135,12 @@ export const Contratos = () => {
   // Funções para fechar modais (chamam handleClose do Modal)
   const handleCloseCreateModal = () => {
     setIsCreateModalOpen(false);
+    setHasChanges(false);
   };
 
   const handleCloseEditModal = () => {
     setEditingId(null);
+    setHasChanges(false);
   };
 
   if (isLoading) {
@@ -312,6 +315,7 @@ export const Contratos = () => {
         title="Novo Contrato"
         size="large"
         onRequestClose={handleCloseCreateModal}
+        hasChanges={hasChanges}
       >
         <ContratoForm
           clientes={clientes}
@@ -319,6 +323,7 @@ export const Contratos = () => {
           onSubmit={handleCreate}
           onCancel={handleCloseCreateModal}
           isLoading={createMutation.isPending}
+          onHasChangesChange={setHasChanges}
         />
       </Modal>
 
@@ -328,6 +333,7 @@ export const Contratos = () => {
         title="Editar Contrato"
         size="large"
         onRequestClose={handleCloseEditModal}
+        hasChanges={hasChanges}
       >
         {isLoadingEditing ? (
           <div style={{ padding: '2rem', textAlign: 'center' }}>Carregando dados do contrato...</div>
@@ -339,6 +345,7 @@ export const Contratos = () => {
             onSubmit={handleUpdate}
             onCancel={handleCloseEditModal}
             isLoading={updateMutation.isPending}
+            onHasChangesChange={setHasChanges}
           />
         ) : (
           <div style={{ padding: '2rem', textAlign: 'center' }}>

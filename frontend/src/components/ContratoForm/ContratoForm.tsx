@@ -119,7 +119,7 @@ export const ContratoForm = ({
   }, [valorParcelaCalculado, setValue]);
 
   return (
-    <form onSubmit={handleSubmit(onSubmit as any)} className="contrato-form">
+    <form onSubmit={handleSubmit(onSubmit as any)} className="form-section">
       <div className="form-row">
         <FormField label="Número do Contrato" error={errors.numero_contrato?.message} required>
           <input
@@ -265,16 +265,45 @@ export const ContratoForm = ({
         </FormField>
       </div>
 
-      <div style={{ marginTop: '1rem', padding: '1rem', backgroundColor: '#f8f9fa', borderRadius: '6px', border: '1px solid #dee2e6' }}>
-        <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', margin: 0 }}>
-          <input
-            type="checkbox"
-            {...register('contrato_especial')}
-            style={{ cursor: 'pointer', width: '18px', height: '18px' }}
-          />
+      <div style={{ 
+          marginTop: '1rem', 
+          padding: '1rem', 
+          backgroundColor: '#f8f9fa', 
+          borderRadius: '6px', 
+          border: '1px solid #dee2e6' 
+        }}>
+        <label style={{ 
+            display: 'flex', 
+            alignItems: 'flex-start', 
+            gap: '10px', 
+            cursor: 'pointer', 
+            margin: 0 
+          }}>
           <div>
-            <strong style={{ fontSize: '0.95rem', color: '#212529' }}>Contrato Especial</strong>
-            <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.85rem', color: '#6c757d' }}>
+            <span style={{ 
+              fontSize: '0.85rem', 
+              color: '#212529', 
+              fontFamily: 'Roboto, sans-serif',
+              fontWeight: '1000'
+            }}>
+              Contrato Especial
+            </span>
+              <input
+              type="checkbox"
+              {...register('contrato_especial')}
+              style={{ 
+                cursor: 'pointer', 
+                width: '18px', 
+                height: '18px',
+                marginLeft: '10px'
+              }}
+            />
+            <p style={{ 
+              margin: '0.25rem 0 0 0', 
+              fontSize: '0.75rem', 
+              color: '#6c757d',
+              fontFamily: 'Roboto, sans-serif'
+            }}>
               Marcar como contrato especial (sem reajuste automático)
             </p>
           </div>
@@ -293,25 +322,6 @@ export const ContratoForm = ({
               <option value="inadimplente">Inadimplente</option>
             </select>
           </FormField>
-        </div>
-      )}
-
-      {/* Na criação, mostrar checkbox para contrato especial */}
-      {!contrato && (
-        <div style={{ marginTop: '1rem', padding: '1rem', backgroundColor: '#f8f9fa', borderRadius: '6px', border: '1px solid #dee2e6' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', margin: 0 }}>
-            <input
-              type="checkbox"
-              {...register('contrato_especial')}
-              style={{ cursor: 'pointer', width: '18px', height: '18px' }}
-            />
-            <div>
-              <strong style={{ fontSize: '0.95rem', color: '#212529' }}>Contrato Especial</strong>
-              <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.85rem', color: '#6c757d' }}>
-                Contratos especiais não permitem reajustes automáticos
-              </p>
-            </div>
-          </label>
         </div>
       )}
 
@@ -341,7 +351,7 @@ export const ContratoForm = ({
               <span>Primeira Parcela:</span>
               <strong>R$ {!isNaN(Number(primeiraParcela)) && primeiraParcela ? Number(primeiraParcela).toFixed(2) : valorParcelaCalculado?.toFixed(2)}</strong>
               {primeiraParcela && !isNaN(Number(primeiraParcela)) && Number(primeiraParcela) !== valorParcelaCalculado && (
-                <span style={{ fontSize: '0.85rem', color: '#6c757d', marginLeft: '0.5rem' }}>
+                <span style={{ fontSize: '0.85rem', color: '#6c757d', marginLeft: '0.5rem', fontFamily: 'Roboto, sans-serif' }}>
                   (personalizada)
                 </span>
               )}

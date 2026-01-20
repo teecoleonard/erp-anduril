@@ -8,6 +8,7 @@ interface ModalProps {
   children: ReactNode;
   size?: 'small' | 'medium' | 'large';
   onRequestClose?: () => void;
+  hasChanges?: boolean; // Indica se há mudanças no formulário
 }
 
 export const Modal = ({ 
@@ -16,7 +17,8 @@ export const Modal = ({
   title, 
   children, 
   size = 'medium',
-  onRequestClose
+  onRequestClose,
+  hasChanges = false
 }: ModalProps) => {
   const modalContentRef = useRef<HTMLDivElement>(null);
   const focusedElementRef = useRef<HTMLElement | null>(null);
@@ -45,7 +47,16 @@ export const Modal = ({
   }, [isOpen]);
 
   const handleClose = () => {
-    setShowConfirmation(true);
+    // Só mostra confirmação se houver mudanças no formulário
+    if (hasChanges) {
+      setShowConfirmation(true);
+    } else {
+      // Se não há mudanças, fecha direto
+      if (onRequestClose) {
+        onRequestClose();
+      }
+      onClose();
+    }
   };
 
   const handleConfirmClose = () => {
@@ -80,17 +91,17 @@ export const Modal = ({
         className={`modal-content ${showConfirmation ? 'modal-small' : `modal-${size}`}`}
         onClick={(e) => e.stopPropagation()}
       >
-        {!showConfirmation ? (
-          <>
-            <div className="modal-header">
-              <h2>{title}</h2>
-              <button className="modal-close" onClick={handleClose}>
-                ×
-              </button>
-            </div>
-            <div className="modal-body">{children}</div>
-          </>
-        ) : (
+        <div style={{ display: showConfirmation ? 'none' : 'block' }}>
+          <div className="modal-header">
+            <h2>{title}</h2>
+            <button className="modal-close" onClick={handleClose}>
+              ×
+            </button>
+          </div>
+          <div className="modal-body">{children}</div>
+        </div>
+        
+        {showConfirmation && (
           <div className="modal-confirmation">
             <div className="confirmation-content">
               <h3>Deseja realmente sair?</h3>

@@ -22,6 +22,7 @@ export const Terrenos = () => {
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('');
+  const [hasChanges, setHasChanges] = useState(false);
 
   const terrenos = listQuery.data || [];
   const isLoading = listQuery.isLoading;
@@ -104,10 +105,12 @@ export const Terrenos = () => {
   // Funções para fechar modais (chamam handleClose do Modal)
   const handleCloseCreateModal = () => {
     setIsCreateModalOpen(false);
+    setHasChanges(false);
   };
 
   const handleCloseEditModal = () => {
     setEditingId(null);
+    setHasChanges(false);
   };
 
   if (isLoading) {
@@ -234,11 +237,13 @@ export const Terrenos = () => {
         title="Novo Terreno"
         size="medium"
         onRequestClose={handleCloseCreateModal}
+        hasChanges={hasChanges}
       >
         <TerrenoForm
           onSubmit={handleCreate}
           onCancel={handleCloseCreateModal}
           isLoading={createMutation.isPending}
+          onHasChangesChange={setHasChanges}
         />
       </Modal>
 
@@ -248,6 +253,7 @@ export const Terrenos = () => {
         title="Editar Terreno"
         size="medium"
         onRequestClose={handleCloseEditModal}
+        hasChanges={hasChanges}
       >
         {isLoadingEditing ? (
           <div style={{ padding: '2rem', textAlign: 'center' }}>Carregando dados do terreno...</div>
@@ -257,6 +263,7 @@ export const Terrenos = () => {
             onSubmit={handleUpdate}
             onCancel={handleCloseEditModal}
             isLoading={updateMutation.isPending}
+            onHasChangesChange={setHasChanges}
           />
         ) : (
           <div style={{ padding: '2rem', textAlign: 'center' }}>
