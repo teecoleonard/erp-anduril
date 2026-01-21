@@ -3,6 +3,7 @@ import {
   IsEnum,
   IsDateString,
   IsString,
+  IsInt,
 } from 'class-validator';
 
 export enum StatusBoleto {
@@ -27,5 +28,9 @@ export class UpdateBoletoDto {
   @IsOptional()
   @IsString()
   observacoes?: string;
+  
+  @IsOptional()
+  @IsInt({ message: 'Dia do vencimento deve ser um número inteiro' })
+  dia_do_vencimento?: number; // Dia do mês para vencimento de boletos
 }
 

@@ -60,6 +60,7 @@ export const Clientes = () => {
       }) as any;
       
       await createMutation.mutateAsync(cleanedData);
+      notificationService.success('Cliente criado com sucesso', 'O novo cliente foi registrado no sistema');
       setIsCreateModalOpen(false);
     } catch (error: any) {
       let errorMessage = 'Erro ao criar cliente. Verifique os dados e tente novamente.';
@@ -86,6 +87,7 @@ export const Clientes = () => {
         }) as any;
         
         await updateMutation.mutateAsync({ id: editingId, data: cleanedData });
+        notificationService.success('Cliente atualizado com sucesso', 'As alterações foram salvas no sistema');
         setEditingId(null);
       } catch (error: any) {
         let errorMessage = 'Erro ao atualizar cliente. Verifique os dados e tente novamente.';
@@ -108,6 +110,7 @@ export const Clientes = () => {
     if (deleteId) {
       removeMutation.mutate(deleteId, {
         onSuccess: () => {
+          notificationService.success('Cliente removido com sucesso', 'O cliente foi excluído do sistema');
           setDeleteId(null);
         },
       });

@@ -49,6 +49,7 @@ export const Terrenos = () => {
       const cleanedData = prepareFormData(data) as any;
       
       await createMutation.mutateAsync(cleanedData);
+      notificationService.success('Terreno criado com sucesso', 'O novo terreno foi registrado no sistema');
       setIsCreateModalOpen(false);
     } catch (error: any) {
       let errorMessage = 'Erro ao criar terreno. Verifique os dados e tente novamente.';
@@ -73,6 +74,7 @@ export const Terrenos = () => {
         const cleanedData = prepareFormData(data) as any;
         
         await updateMutation.mutateAsync({ id: editingId, data: cleanedData });
+        notificationService.success('Terreno atualizado com sucesso', 'As alterações foram salvas no sistema');
         setEditingId(null);
       } catch (error: any) {
         let errorMessage = 'Erro ao atualizar terreno. Verifique os dados e tente novamente.';
@@ -95,6 +97,7 @@ export const Terrenos = () => {
     if (deleteId) {
       removeMutation.mutate(deleteId, {
         onSuccess: () => {
+          notificationService.success('Terreno removido com sucesso', 'O terreno foi excluído do sistema');
           setDeleteId(null);
         },
       });

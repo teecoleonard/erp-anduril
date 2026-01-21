@@ -11,6 +11,7 @@ import { Boletos } from './pages/Boletos/Boletos';
 import { CNAB } from './pages/CNAB/CNAB';
 import { Empresa } from './pages/Empresa/Empresa';
 import { Admin } from './pages/Admin/Admin';
+import { exportacaoEventsService } from './services/exportacao-events.service';
 
 function App() {
   const [backendReady, setBackendReady] = useState(false);
@@ -72,6 +73,21 @@ function App() {
       }
     };
   }, []);
+
+  // Conecta ao stream de eventos de exportação quando backend estiver pronto
+useEffect(() => {
+  if (!backendReady) {
+    return;
+  }
+
+  console.log('[App] Conectando ao stream de eventos de exportação...');
+  exportacaoEventsService.connect();
+
+  return () => {
+    console.log('[App] Desconectando do stream de eventos de exportação...');
+    exportacaoEventsService.disconnect();
+  };
+}, [backendReady]);
 
   // Mostra loading screen enquanto backend não está pronto
   if (!backendReady) {

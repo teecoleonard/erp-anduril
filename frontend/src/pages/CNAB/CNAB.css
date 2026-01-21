@@ -33,19 +33,21 @@
   margin: 0 0 12px 0;
   color: #2c3e50;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .cnab-card p {
   margin: 0 0 16px 0;
   color: #7f8c8d;
   font-size: 11px;
+  font-family: 'Roboto', sans-serif;
 }
 
 .page-header p {
   margin: 6px 0 0 0;
   color: #7f8c8d;
   font-size: 11px;
+  font-family: 'Roboto', sans-serif;
 }
 
 /* Formulários */
@@ -65,10 +67,19 @@
 .form-section h3 {
   margin: 0 0 12px 0;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   color: #2c3e50;
   padding-bottom: 8px;
   border-bottom: 2px solid #e9ecef;
+}
+
+.form-section strong {
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.form-section .select-option {
+  font-size: 0.75rem;
 }
 
 .form-row {
@@ -83,6 +94,7 @@
   flex-direction: column;
   gap: 0.5rem;
 }
+
 
 .form-section label {
   display: flex;
@@ -102,7 +114,7 @@
   padding: 0.75rem;
   border: 1px solid #ddd;
   border-radius: 4px;
-  font-size: 0.95rem;
+  font-size: 0.75rem;
   color: #495057;
   transition: border-color 0.2s;
 }
@@ -125,7 +137,7 @@
 
 .form-section small {
   color: #7f8c8d;
-  font-size: 0.85rem;
+  font-size: 0.65rem;
 }
 
 .form-actions {

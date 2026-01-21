@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
 export const contratoSchema = z.object({
-  numero_contrato: z.string().min(1, 'Número do contrato é obrigatório'),
+  id: z.number().int().optional(),
+  numero_contrato: z.string().min(1, 'Número do contrato é obrigatório').max(50, 'Número do contrato deve ter no máximo 50 caracteres'),
   cliente_id: z.number().int().min(1, 'Cliente é obrigatório'),
   terreno_id: z.number().int().min(1, 'Terreno é obrigatório'),
   valor_total: z.number().min(0.01, 'Valor total deve ser maior que zero'),
@@ -19,6 +20,7 @@ export const contratoSchema = z.object({
   data_do_ultimo_reajuste: z.string().optional(),
   primeira_parcela: z.number().min(0, 'Primeira parcela deve ser maior ou igual a zero').optional(),
   contrato_especial: z.boolean().optional(),
+  dia_do_vencimento: z.number().int().min(1, 'Dia deve estar entre 1 e 31').max(31, 'Dia deve estar entre 1 e 31').optional(),
   status: z.enum(['ativo', 'inativo', 'cancelado', 'finalizado', 'inadimplente', 'a_vencer', 'vencido']).optional(),
 }).refine((data) => {
   if (data.valor_entrada !== undefined && data.valor_entrada >= data.valor_total) {

@@ -272,7 +272,7 @@ export const Admin: React.FC = () => {
             <div className="exportacao-info-small">
               <p className="exportacao-text-small">✓ Arquivos salvos automaticamente:</p>
               <ul className="exportacao-list-small">
-                <li>relatorio_DD-MM-YYYY.xlsx</li>
+                <li>relatorio_completo.xlsx</li>
               </ul>
               <p className="exportacao-note-small">
                 Atualizados automaticamente quando há mudanças no banco de dados.

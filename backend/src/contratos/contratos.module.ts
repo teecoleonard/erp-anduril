@@ -3,9 +3,10 @@ import { ContratosController } from './contratos.controller';
 import { ContratosService } from './contratos.service';
 import { CadastroContratualModule } from '../clientes/cadastro-contratual.module';
 import { TerrenosModule } from '../terrenos/terrenos.module';
+import { BoletosModule } from '../boletos/boletos.module';
 
 @Module({
-  imports: [CadastroContratualModule, TerrenosModule],
+  imports: [CadastroContratualModule, TerrenosModule, BoletosModule],
   controllers: [ContratosController],
   providers: [ContratosService],
   exports: [ContratosService],

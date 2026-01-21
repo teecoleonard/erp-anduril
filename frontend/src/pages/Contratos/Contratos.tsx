@@ -61,6 +61,7 @@ export const Contratos = () => {
       const cleanedData = prepareFormData(data) as any;
       
       await createMutation.mutateAsync(cleanedData);
+      notificationService.success('Contrato criado com sucesso', 'O novo contrato foi registrado no sistema');
       setIsCreateModalOpen(false);
     } catch (error: any) {
       let errorMessage = 'Erro ao criar contrato. Verifique os dados e tente novamente.';
@@ -85,6 +86,7 @@ export const Contratos = () => {
         const cleanedData = prepareFormData(data) as any;
         
         await updateMutation.mutateAsync({ id: editingId, data: cleanedData });
+        notificationService.success('Contrato atualizado com sucesso', 'As alterações foram salvas no sistema');
         setEditingId(null);
       } catch (error: any) {
         let errorMessage = 'Erro ao atualizar contrato. Verifique os dados e tente novamente.';
@@ -107,6 +109,7 @@ export const Contratos = () => {
     if (deleteId) {
       removeMutation.mutate(deleteId, {
         onSuccess: () => {
+          notificationService.success('Contrato removido com sucesso', 'O contrato foi excluído do sistema');
           setDeleteId(null);
         },
       });
@@ -263,7 +266,7 @@ export const Contratos = () => {
                   </td>
                   <td>
                     <span className={`status-badge contrato-status status-${contrato.status}`}>
-                      {contrato.status}
+                      {contrato.status.replace('_', ' ').toUpperCase()}
                     </span>
                   </td>
                   <td>
@@ -274,6 +277,13 @@ export const Contratos = () => {
                       >
                         Editar
                       </button>
+                      <button
+                        className="btn-delete"
+                        onClick={() => setDeleteId(contrato.id)}
+                        disabled={removeMutation.isPending}
+                      >
+                        Excluir
+                      </button>
                       {!contrato.contrato_especial && (
                         <button
                           className="btn-reajustar"
@@ -283,13 +293,6 @@ export const Contratos = () => {
                           Reajustar
                         </button>
                       )}
-                      <button
-                        className="btn-delete"
-                        onClick={() => setDeleteId(contrato.id)}
-                        disabled={removeMutation.isPending}
-                      >
-                        Excluir
-                      </button>
                     </div>
                   </td>
                 </tr>
