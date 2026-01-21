@@ -3,6 +3,7 @@ import { useCNAB } from '../../hooks/useCNAB';
 import { useBoletos } from '../../hooks/useBoletos';
 import { useQuery } from '@tanstack/react-query';
 import { Modal } from '../../components/Modal/Modal';
+import { LoadingSpinner } from '../../components/LoadingSpinner/LoadingSpinner';
 import downloadService from '../../services/download.service';
 import { notificationService } from '../../services/notification.service';
 import { empresaService } from '../../services/empresa.service';
@@ -229,6 +230,14 @@ export const CNAB = () => {
       notificationService.error('Erro ao importar retorno', errorMessage);
     }
   };
+
+  if (isLoading) {
+    return (
+      <div className="cnab-page cnab-loading">
+        <LoadingSpinner message="Carregando CNAB..." />
+      </div>
+    );
+  }
 
   return (
     <div className="cnab-page">
@@ -575,7 +584,7 @@ export const CNAB = () => {
             </p>
 
             {isLoading ? (
-              <div className="loading-state">Carregando boletos...</div>
+              <LoadingSpinner message="Carregando boletos..." size="small" />
             ) : boletos.length === 0 ? (
               <div className="empty-state">Nenhum boleto pendente encontrado</div>
             ) : (

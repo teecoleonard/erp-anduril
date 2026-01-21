@@ -3,6 +3,7 @@ import { useCadastroContratual } from '../../hooks/useCadastroContratual';
 import { useTerrenos } from '../../hooks/useTerrenos';
 import { useContratos } from '../../hooks/useContratos';
 import { useBoletos } from '../../hooks/useBoletos';
+import { LoadingSpinner } from '../../components/LoadingSpinner/LoadingSpinner';
 import './Dashboard.css';
 
 export const Dashboard = () => {
@@ -20,9 +21,8 @@ export const Dashboard = () => {
 
   if (isLoading) {
     return (
-      <div className="dashboard">
-        <h1>Dashboard</h1>
-        <p>Carregando...</p>
+      <div className="dashboard dashboard-loading">
+        <LoadingSpinner message="Carregando dashboard..." />
       </div>
     );
   }

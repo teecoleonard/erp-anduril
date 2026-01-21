@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { empresaService, UpdateDadosEmpresaDto } from '../../services/empresa.service';
 import { notificationService } from '../../services/notification.service';
 import { formatCPFCNPJ } from '../../utils/formatters';
+import { LoadingSpinner } from '../../components/LoadingSpinner/LoadingSpinner';
 import './Empresa.css';
 
 export const Empresa = () => {
@@ -65,7 +66,11 @@ export const Empresa = () => {
   };
 
   if (isLoading) {
-    return <div className="empresa-page">Carregando...</div>;
+    return (
+      <div className="empresa-page">
+        <LoadingSpinner message="Carregando dados da empresa..." />
+      </div>
+    );
   }
 
   const currentData = empresa || {

@@ -10,6 +10,7 @@ import { ConfirmModal } from '../../components/ConfirmModal/ConfirmModal';
 import { TerrenoForm } from '../../components/TerrenoForm/TerrenoForm';
 import { SearchBar } from '../../components/SearchBar/SearchBar';
 import { Pagination } from '../../components/Pagination/Pagination';
+import { LoadingSpinner } from '../../components/LoadingSpinner/LoadingSpinner';
 import { Terreno } from '../../types';
 import { TerrenoFormData } from '../../schemas/terreno.schema';
 import './Terrenos.css';
@@ -117,7 +118,11 @@ export const Terrenos = () => {
   };
 
   if (isLoading) {
-    return <div className="terrenos-page">Carregando...</div>;
+    return (
+      <div className="terrenos-page">
+        <LoadingSpinner message="Carregando terrenos..." />
+      </div>
+    );
   }
 
   return (
@@ -259,7 +264,7 @@ export const Terrenos = () => {
         hasChanges={hasChanges}
       >
         {isLoadingEditing ? (
-          <div style={{ padding: '2rem', textAlign: 'center' }}>Carregando dados do terreno...</div>
+          <LoadingSpinner message="Carregando dados do terreno..." size="small" />
         ) : editingTerreno ? (
           <TerrenoForm
             terreno={editingTerreno}

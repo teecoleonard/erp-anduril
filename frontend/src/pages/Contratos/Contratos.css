@@ -163,3 +163,11 @@
 .btn-secondary:hover {
   background-color: #7f8c8d;
 }
+
+/* Loading state */
+.contratos-page > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 400px;
+}

@@ -10,6 +10,7 @@ import { ConfirmModal } from '../../components/ConfirmModal/ConfirmModal';
 import { ClienteForm } from '../../components/ClienteForm/ClienteForm';
 import { SearchBar } from '../../components/SearchBar/SearchBar';
 import { Pagination } from '../../components/Pagination/Pagination';
+import { LoadingSpinner } from '../../components/LoadingSpinner/LoadingSpinner';
 import { CadastroContratual } from '../../types';
 import { CadastroContratualFormData } from '../../schemas/cadastro-contratual.schema';
 import './Clientes.css';
@@ -130,7 +131,11 @@ export const Clientes = () => {
   };
 
   if (isLoading) {
-    return <div className="clientes-page">Carregando...</div>;
+    return (
+      <div className="clientes-page">
+        <LoadingSpinner message="Carregando clientes..." />
+      </div>
+    );
   }
 
   return (
@@ -300,7 +305,7 @@ export const Clientes = () => {
         hasChanges={hasChanges}
       >
         {isLoadingEditing ? (
-          <div style={{ padding: '2rem', textAlign: 'center' }}>Carregando dados do cliente...</div>
+          <LoadingSpinner message="Carregando dados do cliente..." size="small" />
         ) : editingCliente ? (
           <ClienteForm
             cliente={editingCliente}

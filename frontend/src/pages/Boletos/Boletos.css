@@ -948,6 +948,13 @@
   color: #2c3e50;
 }
 
+/* Loading state */
+.boletos-page > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 400px;
+}
 .cancelar-boletos-list {
   flex-grow: 1;
   overflow: auto;

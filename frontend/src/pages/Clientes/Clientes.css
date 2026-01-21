@@ -142,3 +142,11 @@
 .action-buttons button {
   font-family: 'Roboto', sans-serif;
 }
+
+/* Loading state */
+.clientes-page > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 400px;
+}

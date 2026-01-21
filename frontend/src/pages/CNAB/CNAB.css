@@ -278,6 +278,14 @@
   cursor: not-allowed;
 }
 
+/* Loading state */
+.cnab-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 400px;
+}
+
 .btn-secondary {
   background: #6c757d;
   color: white;

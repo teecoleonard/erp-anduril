@@ -6,6 +6,7 @@ import { FilterBoletoDto, Boleto, Contrato } from '../../types';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { SearchBar } from '../../components/SearchBar/SearchBar';
 import { Pagination } from '../../components/Pagination/Pagination';
+import { LoadingSpinner } from '../../components/LoadingSpinner/LoadingSpinner';
 import { boletosService } from '../../services/boletos.service';
 import { notificationService } from '../../services/notification.service';
 import { Modal } from '../../components/Modal/Modal';
@@ -741,7 +742,11 @@ export const Boletos = () => {
   };
 
   if (isLoading) {
-    return <div className="boletos-page">Carregando...</div>;
+    return (
+      <div className="boletos-page">
+        <LoadingSpinner message="Carregando boletos..." />
+      </div>
+    );
   }
 
   return (
@@ -1058,7 +1063,7 @@ export const Boletos = () => {
                             </div>
                             
                             {isLoadingBoletosContrato ? (
-                              <div className="loading-state">Carregando boletos...</div>
+                              <LoadingSpinner message="Carregando boletos..." size="small" />
                             ) : boletosContrato.length > 0 ? (
                               <div className="boletos-pendentes-container">
                                 <h4>📋 Boletos Pendentes ({boletosContrato.length})</h4>
@@ -1171,7 +1176,7 @@ export const Boletos = () => {
                             </div>
                             
                             {isLoadingBoletosMultiplos ? (
-                              <div className="loading-state">Carregando boletos...</div>
+                              <LoadingSpinner message="Carregando boletos..." size="small" />
                             ) : boletosMultiplosContratos.length > 0 ? (
                               <div className="boletos-pendentes-container">
                                 <h4>📋 Boletos a Gerar ({boletosMultiplosContratos.length})</h4>

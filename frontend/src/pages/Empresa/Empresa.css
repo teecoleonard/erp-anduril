@@ -158,3 +158,11 @@
 .btn-secondary:hover:not(:disabled) {
   background-color: #7f8c8d;
 }
+
+/* Loading state */
+.empresa-page > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 400px;
+}

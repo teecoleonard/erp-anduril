@@ -4,6 +4,13 @@
   margin: 0 auto;
 }
 
+.banco-dados-page > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 400px;
+}
+
 .banco-dados-header {
   display: flex;
   justify-content: space-between;

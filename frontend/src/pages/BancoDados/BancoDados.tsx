@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { databaseService, DatabaseInfo, BackupInfo } from '../../services/database.service';
 import { notificationService } from '../../services/notification.service';
 import { formatBytes, formatDate } from '../../utils/formatters';
+import { LoadingSpinner } from '../../components/LoadingSpinner/LoadingSpinner';
 import './BancoDados.css';
 
 export const BancoDados = () => {
@@ -149,7 +150,7 @@ export const BancoDados = () => {
     return (
       <div className="banco-dados-page">
         <h1>Gerenciamento de Banco de Dados</h1>
-        <p>Carregando...</p>
+        <LoadingSpinner message="Carregando dados do banco..." />
       </div>
     );
   }

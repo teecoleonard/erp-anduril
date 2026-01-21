@@ -12,6 +12,7 @@ import { ConfirmModal } from '../../components/ConfirmModal/ConfirmModal';
 import { ContratoForm } from '../../components/ContratoForm/ContratoForm';
 import { SearchBar } from '../../components/SearchBar/SearchBar';
 import { Pagination } from '../../components/Pagination/Pagination';
+import { LoadingSpinner } from '../../components/LoadingSpinner/LoadingSpinner';
 import { Contrato } from '../../types';
 import { ContratoFormData } from '../../schemas/contrato.schema';
 import './Contratos.css';
@@ -147,7 +148,11 @@ export const Contratos = () => {
   };
 
   if (isLoading) {
-    return <div className="contratos-page">Carregando...</div>;
+    return (
+      <div className="contratos-page">
+        <LoadingSpinner message="Carregando contratos..." />
+      </div>
+    );
   }
 
   return (
@@ -339,7 +344,7 @@ export const Contratos = () => {
         hasChanges={hasChanges}
       >
         {isLoadingEditing ? (
-          <div style={{ padding: '2rem', textAlign: 'center' }}>Carregando dados do contrato...</div>
+          <LoadingSpinner message="Carregando dados do contrato..." size="small" />
         ) : editingContrato ? (
           <ContratoForm
             contrato={editingContrato}
