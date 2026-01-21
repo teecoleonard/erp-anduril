@@ -390,9 +390,10 @@ export const CNAB = () => {
             <div className="form-row">
               <div className="form-field">
                 <label>
-                  <strong>Carteira / Banco para Emissão do Boleto</strong>
+                  <p>Carteira / Banco para Emissão do Boleto</p>
                 </label>
                 <select
+                  className='select-option'
                   value={bancoCodigo || 756}
                   onChange={(e) => {
                     const newValue = e.target.value ? parseInt(e.target.value) : 756;
@@ -406,9 +407,9 @@ export const CNAB = () => {
 
               <div className="form-field">
                 <label>
-                  <strong>Tipos de Movimento Financeiro</strong>
+                  <p>Tipos de Movimento Financeiro</p>
                 </label>
-                <select defaultValue="01">
+                <select className='select-option' defaultValue="01">
                   <option value="01">GERAÇÃO DE MOVIMENTO - 01 - S</option>
                 </select>
                 <small>Tipo de movimento padrão para remessa</small>
@@ -418,7 +419,7 @@ export const CNAB = () => {
             <div className="form-row">
               <div className="form-field">
                 <label>
-                  <strong>Número da Remessa</strong>
+                  <p>Número da Remessa</p>
                 </label>
                 <input
                   type="text"
@@ -431,7 +432,7 @@ export const CNAB = () => {
 
               <div className="form-field">
                 <label>
-                  <strong>Versão CNAB</strong>
+                  <p>Versão CNAB</p>
                 </label>
                 <input
                   type="text"
@@ -445,7 +446,7 @@ export const CNAB = () => {
             <div className="form-row">
               <div className="form-field">
                 <label>
-                  <strong>Data Inicial</strong>
+                  <p>Data Inicial</p>
                 </label>
                 <input
                   type="date"
@@ -459,7 +460,7 @@ export const CNAB = () => {
 
               <div className="form-field">
                 <label>
-                  <strong>Data Final</strong>
+                  <p>Data Final</p>
                 </label>
                 <input
                   type="date"
@@ -475,7 +476,7 @@ export const CNAB = () => {
             <div className="form-row">
               <div className="form-field">
                 <label>
-                  <strong>Série dos Títulos</strong>
+                  <p>Série dos Títulos</p>
                 </label>
                 <input
                   type="text"
@@ -490,7 +491,7 @@ export const CNAB = () => {
 
               <div className="form-field">
                 <label>
-                  <strong>Extensão do Arquivo</strong>
+                  <p>Extensão do Arquivo</p>
                 </label>
                 <select
                   value={extensaoArquivo}
@@ -514,7 +515,7 @@ export const CNAB = () => {
             <div className="form-row">
               <div className="form-field">
                 <label>
-                  <strong>Nome do Arquivo a ser gerado</strong>
+                  <p>Nome do Arquivo a ser gerado</p>
                 </label>
                 <input
                   type="text"
@@ -531,7 +532,7 @@ export const CNAB = () => {
             <div className="form-row">
               <div className="form-field">
                 <label>
-                  <strong>Tipo de Arquivo</strong>
+                  <p>Tipo de Arquivo</p>
                 </label>
                 <select defaultValue="CNAB240" disabled>
                   <option value="CNAB240">CNAB 240</option>
@@ -541,7 +542,7 @@ export const CNAB = () => {
 
               <div className="form-field">
                 <label>
-                  <strong>Qtde. de Registros</strong>
+                  <p>Qtde. de Registros</p>
                 </label>
                 <input
                   type="text"

@@ -54,6 +54,24 @@ export class BackupService {
     try {
       await fsPromises.mkdir(this.backupsDir, { recursive: true });
       this.logger.log(`Diretório de backups pronto: ${this.backupsDir}`, 'BackupService');
+      
+      // Realizar backup inicial assim que o servidor iniciar
+      this.logger.log('Executando backup inicial na inicialização do servidor', 'BackupService');
+      try {
+        await this.realizarBackup();
+        await this.limparBackupsAntigos(20); // Manter os 20 mais recentes
+        this.backupAccess.audit('startup', 'success');
+        this.logger.log('Backup inicial concluído com sucesso', 'BackupService');
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        const errorStack = error instanceof Error ? error.stack : undefined;
+        this.backupAccess.audit('startup', 'failed');
+        this.logger.error(
+          `Erro ao executar backup inicial: ${errorMessage}`,
+          errorStack,
+          'BackupService',
+        );
+      }
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       this.logger.error(
@@ -65,25 +83,25 @@ export class BackupService {
   }
 
   /**
-   * Executa backup diário automaticamente às 18:00 (UTC-3) / 21:00 (UTC)
+   * Executa backup automaticamente a cada 2 horas
    */
-  @Cron('0 18 * * *', {
-    name: 'backup-diario',
+  @Cron('0 */2 * * *', {
+    name: 'backup-automatico-2h',
     timeZone: 'America/Sao_Paulo',
   })
-  async backupDiario(): Promise<void> {
-    this.logger.log('Iniciando backup diário automático (18:00 UTC-3)', 'BackupService');
+  async backupAutomatico(): Promise<void> {
+    this.logger.log('Iniciando backup automático (a cada 2 horas)', 'BackupService');
     try {
       await this.realizarBackup();
-      await this.limparBackupsAntigos(7); // Manter apenas os 7 mais recentes
+      await this.limparBackupsAntigos(20); // Manter os 20 mais recentes
       this.backupAccess.audit('scheduled', 'success');
-      this.logger.log('Backup diário concluído com sucesso', 'BackupService');
+      this.logger.log('Backup automático concluído com sucesso', 'BackupService');
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       const errorStack = error instanceof Error ? error.stack : undefined;
       this.backupAccess.audit('scheduled', 'failed');
       this.logger.error(
-        `Erro ao executar backup diário: ${errorMessage}`,
+        `Erro ao executar backup automático: ${errorMessage}`,
         errorStack,
         'BackupService',
       );
@@ -221,8 +239,9 @@ export class BackupService {
       // Métodos que podem chamar realizarBackup() diretamente
       const methodsAllowed = [
         'backupAntesOperacaoCritica',  // Chamadas de operações críticas
-        'backupDiario',                 // Backup agendado
+        'backupAutomatico',             // Backup agendado a cada 2 horas
         'realizarBackupManual',         // Backup manual de admin
+        'initializeBackupDir',          // Backup inicial na inicialização
       ];
       
       // Verificar se a chamada veio de um desses métodos

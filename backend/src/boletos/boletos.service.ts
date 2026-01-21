@@ -595,6 +595,89 @@ export class BoletosService {
     };
   }
 
+
+  /**
+   * Gerar boletos para o contrato baseado no dia do vencimento definido
+   * Os vencimentos serão do dia especificado de cada mês, começando a partir do próximo mês após a assinatura
+   */
+  async gerarBoletosComDiaVencimento(contratoId: number): Promise<void> {
+    const db = this.databaseService.getDb();
+
+    const contrato = db.prepare('SELECT * FROM contratos WHERE id = ?').get(contratoId) as any;
+
+    if (!contrato) {
+      throw new NotFoundException(`Contrato com ID ${contratoId} não encontrado`);
+    }
+
+    if(!contrato.dia_do_vencimento) {
+      throw new BadRequestException(`Contrato com ID ${contratoId} não possui dia de vencimento definido`);
+    }
+
+    if(!contrato.data_assinatura) {
+      throw new BadRequestException(`Contrato com ID ${contratoId} não possui data de assinatura definida`);
+    }
+
+    // Data inicial para gerar os boletos (primeira parcela - próximos meses)
+    const dataPrimeiraBoleto = new Date(contrato.data_assinatura);
+    dataPrimeiraBoleto.setMonth(dataPrimeiraBoleto.getMonth() + 1);
+    dataPrimeiraBoleto.setDate(contrato.dia_do_vencimento);
+
+    // Gerar boletos para cada parcela do boleto
+    for (let parcela = 1; parcela <= contrato.quantidade_parcelas; parcela++) {
+      const dataVencimento = new Date(dataPrimeiraBoleto);
+
+      // Calcular o mês da parcela
+      dataVencimento.setMonth(dataPrimeiraBoleto.getMonth() + (parcela - 1));
+
+      // Ajustar dia se mês não tiver o dia especificado (ex: 29, 30 e 31 em fevereiro)
+      const ultimoDiaDoMes = new Date(dataVencimento.getFullYear(), dataVencimento.getMonth() + 1, 0).getDate();
+      if (dataVencimento.getDate() > ultimoDiaDoMes) {
+        dataVencimento.setDate(ultimoDiaDoMes);
+      }
+
+      const dataVencimentoStr = dataVencimento.toISOString().split('T')[0];
+
+      // Valor da parcela (primeira usa "primeira_parcela", demais usam "valor_parcela")
+      const valorParcela = parcela === 1
+        ? (contrato.primeira_parcela ?? contrato.valor_parcela)
+        : contrato.valor_parcela;
+
+      // Usar "parcela" que é o parâmetro do loop (1..N), não recalcular baseado na data
+      const boletoExistente = db
+        .prepare('SELECT id FROM boletos WHERE contrato_id = ? AND parcela = ?')
+        .get(contratoId, parcela) as { id: number } | undefined;
+
+      if (boletoExistente) {
+        // Se o boleto para esta parcela já existe, pular para a próxima
+        continue;
+      }
+
+      const numeroBoleto = `BOL-${contratoId}-${parcela.toString().padStart(3, '0')}-${Date.now().toString().slice(-8)}`;
+
+      // Buscar cadastro_simplificado_id do cliente (se existir)
+      const cadastroSimplificado = db
+        .prepare('SELECT id FROM cadastro_simplificado WHERE cadastro_contratual_id = ? LIMIT 1')
+        .get(contrato.cliente_id) as { id: number } | undefined;
+      const cadastroSimplificadoId = cadastroSimplificado?.id || null;
+
+      db.prepare(
+        `INSERT INTO boletos (
+          contrato_id, cliente_id, cadastro_simplificado_id, numero_boleto, parcela,
+          valor_parcela, data_vencimento, status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        contratoId,
+        contrato.cliente_id,
+        cadastroSimplificadoId,
+        numeroBoleto,
+        parcela,
+        valorParcela,
+        dataVencimentoStr,
+        'aberto',
+      );
+    }
+  }
+
   /**
    * Valida transições de status permitidas
    */

@@ -322,6 +322,7 @@ export class DatabaseService implements OnModuleInit {
         indice_de_reajuste REAL,
         data_do_ultimo_reajuste DATE,
         contrato_especial INTEGER DEFAULT 0,
+        dia_do_vencimento INTEGER,
         status TEXT DEFAULT 'ativo' CHECK(status IN ('ativo', 'inativo', 'cancelado', 'finalizado', 'inadimplente', 'a_vencer', 'vencido')),
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -369,6 +370,7 @@ export class DatabaseService implements OnModuleInit {
             saldo_devedor REAL NOT NULL,
             valor_total REAL NOT NULL,
             quantidade_parcelas INTEGER NOT NULL,
+            dia_do_vencimento INTEGER,
             status TEXT DEFAULT 'ativo' CHECK(status IN ('ativo', 'inativo', 'cancelado', 'finalizado', 'inadimplente', 'a_vencer', 'vencido')),
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -386,13 +388,13 @@ export class DatabaseService implements OnModuleInit {
             id, cliente_id, terreno_id, numero_contrato, data_assinatura,
             saldo_financiado, valor_parcela, corretor, taxa, valor_entrada,
             prazo, prazo_nominal, data_vencimento, primeira_parcela, saldo_devedor,
-            valor_total, quantidade_parcelas, status, created_at, updated_at
+            valor_total, quantidade_parcelas, dia_do_vencimento, status, created_at, updated_at
           )
           SELECT 
             id, cliente_id, terreno_id, numero_contrato, ${dataMinutaCol},
             saldo_financiado, valor_parcela, corretor, taxa, valor_entrada,
             prazo, prazo_nominal, ${vencimentoCol}, primeira_parcela, saldo_devedor,
-            valor_total, quantidade_parcelas, status, created_at, updated_at
+            valor_total, quantidade_parcelas, dia_do_vencimento, status, created_at, updated_at
           FROM contratos;
         `);
         
@@ -449,6 +451,7 @@ export class DatabaseService implements OnModuleInit {
             indice_de_reajuste REAL,
             data_do_ultimo_reajuste DATE,
             contrato_especial INTEGER DEFAULT 0,
+            dia_do_vencimento INTEGER,
             status TEXT DEFAULT 'ativo' CHECK(status IN ('ativo', 'inativo', 'cancelado', 'finalizado', 'inadimplente', 'a_vencer', 'vencido')),
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -462,7 +465,7 @@ export class DatabaseService implements OnModuleInit {
           SELECT id, cliente_id, terreno_id, numero_contrato, data_assinatura, saldo_financiado, valor_parcela,
                  corretor, taxa, valor_entrada, prazo, prazo_nominal, data_vencimento, primeira_parcela,
                  saldo_devedor, valor_total, quantidade_parcelas, indice_de_reajuste, data_do_ultimo_reajuste,
-                 contrato_especial, status, created_at, updated_at
+                 contrato_especial, dia_do_vencimento, status, created_at, updated_at
           FROM contratos;
         `);
         
@@ -699,6 +702,9 @@ export class DatabaseService implements OnModuleInit {
 
       // Migração: Adicionar campos Sicoob (cooperativa, código cliente, modalidade)
       this.migrarCamposSicoob();
+
+      // Migração: Adicionar coluna dia_do_vencimento na tabela contratos
+      this.adicionarColunaDiaVencimento();
     } catch (error) {
       console.error('Erro ao aplicar migrações:', error);
     }
@@ -753,6 +759,7 @@ export class DatabaseService implements OnModuleInit {
             saldo_devedor REAL NOT NULL,
             valor_total REAL NOT NULL,
             quantidade_parcelas INTEGER NOT NULL,
+            dia_do_vencimento INTEGER,
             status TEXT DEFAULT 'ativo' CHECK(status IN ('ativo', 'inativo', 'cancelado', 'finalizado', 'inadimplente', 'a_vencer', 'vencido')),
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -936,6 +943,40 @@ export class DatabaseService implements OnModuleInit {
       this.logger.log('Migração dos campos Sicoob concluída com sucesso', 'DatabaseService');
     } catch (error) {
       this.logger.error(`Erro ao migrar campos Sicoob: ${error}`, 'DatabaseService');
+    }
+  }
+
+  /**
+   * Adiciona coluna dia_do_vencimento na tabela contratos se não existir
+   */
+  private adicionarColunaDiaVencimento(): void {
+    try {
+      // Verificar se a tabela contratos existe
+      const tabelaExiste = this.db
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='contratos'")
+        .get() as { name: string } | undefined;
+
+      if (!tabelaExiste) {
+        return; // Tabela não existe ainda, será criada com o campo correto
+      }
+
+      // Verificar se coluna já existe
+      const colunas = this.db
+        .prepare("PRAGMA table_info(contratos)")
+        .all() as Array<{ name: string; type: string }>;
+
+      const temDiaVencimento = colunas.some(col => col.name === 'dia_do_vencimento');
+
+      if (!temDiaVencimento) {
+        this.logger.log('Adicionando coluna dia_do_vencimento na tabela contratos...', 'DatabaseService');
+        this.db.exec(`ALTER TABLE contratos ADD COLUMN dia_do_vencimento INTEGER DEFAULT 1 NOT NULL;`);
+        this.logger.log('Coluna dia_do_vencimento adicionada com sucesso!', 'DatabaseService');
+      }
+    } catch (error) {
+      this.logger.error(
+        `Erro ao adicionar coluna dia_do_vencimento: ${error instanceof Error ? error.message : String(error)}`,
+        'DatabaseService',
+      );
     }
   }
 

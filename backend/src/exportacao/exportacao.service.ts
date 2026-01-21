@@ -4,6 +4,7 @@ import { DatabaseService } from '../database/database.service';
 import { BoletosService } from '../boletos/boletos.service';
 import { ConfigService } from '../config/config.service';
 import { LoggerService } from '../common/logger/logger.service';
+import { ExportacaoGateway } from './exportacao.gateway';
 import * as XLSX from 'xlsx';
 import * as fs from 'fs';
 import * as fsPromises from 'fs/promises';
@@ -21,6 +22,7 @@ export class ExportacaoService implements OnModuleInit {
     private readonly configService: ConfigService,
     @Inject(LoggerService)
     private readonly logger: LoggerService,
+    private readonly exportacaoGateway: ExportacaoGateway,
   ) {}
 
   async onModuleInit() {
@@ -391,6 +393,7 @@ export class ExportacaoService implements OnModuleInit {
       quantidade_parcelas: c.quantidade_parcelas,
       status: c.status,
       contrato_especial: c.contrato_especial,
+      dia_do_vencimento: c.dia_do_vencimento || null,
       created_at: c.created_at || null,
       updated_at: c.updated_at || null,
     }));
@@ -483,45 +486,84 @@ export class ExportacaoService implements OnModuleInit {
       const caminhoArquivo = path.join(pasta, nomeArquivo);
       await fsPromises.writeFile(caminhoArquivo, buffer);
       this.logger.log(`Arquivo Excel salvo: ${caminhoArquivo}`, 'ExportacaoService');
+      
+      // Emitir evento de sucesso
+      this.exportacaoGateway.emitSuccess(`Excel atualizado com sucesso: ${nomeArquivo}`);
     } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
       this.logger.error(
-        `Erro ao salvar arquivo Excel: ${error instanceof Error ? error.message : String(error)}`,
+        `Erro ao salvar arquivo Excel: ${errorMessage}`,
         'ExportacaoService',
       );
+      
+      // Verificar se é erro de arquivo aberto/bloqueado
+      if (errorMessage.includes('EBUSY') || errorMessage.includes('resource busy') || errorMessage.includes('locked')) {
+        this.exportacaoGateway.emitError(
+          'Não foi possível atualizar o Excel pois o arquivo está aberto',
+          'Feche o arquivo Excel e aguarde alguns minutos para que o sistema tente novamente automaticamente, ou reinicie o sistema.'
+        );
+      } else {
+        this.exportacaoGateway.emitError(
+          'Erro ao atualizar arquivo Excel',
+          errorMessage
+        );
+      }
+      
       throw error;
     }
   }
 
   /**
-   * Verifica se precisa atualizar o arquivo baseado na última modificação
+   * Verifica se precisa atualizar o arquivo baseado na última modificação dos dados
    */
-  private precisaAtualizar(tipo: string): boolean {
-    const pasta = this.configService.getExportacaoPasta();
-    if (!pasta) {
-      return false;
-    }
-
-    const nomeArquivo = this.getNomeArquivo(tipo);
-    const caminhoArquivo = path.join(pasta, nomeArquivo);
-
+  private precisaAtualizarDados(): boolean {
+    const db = this.databaseService.getDb();
+    
     try {
-      if (!fs.existsSync(caminhoArquivo)) {
-        return true; // Arquivo não existe, precisa criar
+      // Pega timestamp da última atualização em qualquer tabela relevante
+      const ultimoContrato = db
+        .prepare('SELECT MAX(updated_at) as ultima_atualizacao FROM contratos')
+        .get() as any;
+      
+      const ultimoBoleto = db
+        .prepare('SELECT MAX(updated_at) as ultima_atualizacao FROM boletos')
+        .get() as any;
+      
+      const ultimoTerreno = db
+        .prepare('SELECT MAX(updated_at) as ultima_atualizacao FROM terrenos')
+        .get() as any;
+
+      const ultimoCliente = db
+        .prepare('SELECT MAX(updated_at) as ultima_atualizacao FROM cadastro_contratual')
+        .get() as any;
+
+      const datas = [
+        ultimoContrato?.ultima_atualizacao,
+        ultimoBoleto?.ultima_atualizacao,
+        ultimoTerreno?.ultima_atualizacao,
+        ultimoCliente?.ultima_atualizacao,
+      ].filter(d => d);
+
+      if (datas.length === 0) {
+        return false; // Nenhum dado
       }
 
-      const stats = fs.statSync(caminhoArquivo);
-      const ultimaModificacao = stats.mtimeMs;
-      const ultimaAtualizacao = this.ultimaAtualizacao.get(tipo) || 0;
+      // Pega a data mais recente de mudança nos dados
+      const ultimaMudanca = new Date(
+        Math.max(...datas.map(d => new Date(d).getTime()))
+      ).getTime();
 
-      // Atualizar se arquivo foi modificado externamente ou se nunca foi atualizado
-      if (ultimaModificacao > ultimaAtualizacao) {
-        return true;
-      }
+      // Pega a última exportação registrada
+      const ultimaExportacaoTime = this.ultimaAtualizacao.get('relatorio_completo') || 0;
 
-      return false;
+      // Se os dados foram modificados após a última exportação, precisa atualizar
+      return ultimaMudanca > ultimaExportacaoTime;
     } catch (error) {
-      // Em caso de erro, tenta atualizar
-      return true;
+      this.logger.error(
+        `Erro ao verificar se precisa atualizar dados: ${error instanceof Error ? error.message : String(error)}`,
+        'ExportacaoService',
+      );
+      return true; // Em caso de erro, tenta atualizar por segurança
     }
   }
 
@@ -536,7 +578,7 @@ export class ExportacaoService implements OnModuleInit {
     const data = `${dia}-${mes}-${ano}`; // Formato brasileiro: DD-MM-YYYY
     // Apenas relatorio_completo é usado na exportação automática
     if (tipo === 'relatorio_completo') {
-      return `relatorio_${data}.xlsx`;
+      return `relatorio_completo.xlsx`;
     }
     return `${tipo}_${data}.xlsx`;
   }
@@ -568,7 +610,7 @@ export class ExportacaoService implements OnModuleInit {
    * Exporta relatório completo automaticamente
    */
   async exportarRelatorioCompletoAutomatico(): Promise<void> {
-    if (!this.precisaAtualizar('relatorio_completo')) {
+    if (!this.precisaAtualizarDados()) {
       return;
     }
 
@@ -605,40 +647,8 @@ export class ExportacaoService implements OnModuleInit {
 
     try {
       // Verifica se houve mudanças nos dados desde a última exportação
-      const db = this.databaseService.getDb();
-      
-      // Pega timestamp da última atualização em qualquer tabela
-      const ultimoContrato = db
-        .prepare('SELECT MAX(updated_at) as ultima_atualizacao FROM contratos')
-        .get() as any;
-      
-      const ultimoBoleto = db
-        .prepare('SELECT MAX(updated_at) as ultima_atualizacao FROM boletos')
-        .get() as any;
-      
-      const ultimoTerreno = db
-        .prepare('SELECT MAX(updated_at) as ultima_atualizacao FROM terrenos')
-        .get() as any;
-
-      const datas = [
-        ultimoContrato?.ultima_atualizacao,
-        ultimoBoleto?.ultima_atualizacao,
-        ultimoTerreno?.ultima_atualizacao,
-      ].filter(d => d);
-
-      if (datas.length === 0) {
-        return; // Nenhum dado
-      }
-
-      // Pega a data mais recente de mudança
-      const ultimaMudanca = new Date(
-        Math.max(...datas.map(d => new Date(d).getTime()))
-      );
-
-      // Se houve mudanças após a última exportação, atualiza
-      if (ultimaMudanca > this.ultimaExportacao) {
+      if (this.precisaAtualizarDados()) {
         await this.exportarTodosAutomaticamente();
-        this.ultimaExportacao = new Date();
       }
     } catch (error) {
       this.logger.error(

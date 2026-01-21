@@ -26,6 +26,10 @@ export interface Contrato {
   saldo_devedor: number;
   valor_total: number;
   quantidade_parcelas: number;
+  dia_do_vencimento?: number; // Dia do mês para vencimento de boletos
+  indice_de_reajuste?: number;
+  data_do_ultimo_reajuste?: string; // YYYY-MM-DD
+  contrato_especial?: boolean;
   status: ContratoStatus;
   created_at: string;
   updated_at: string;

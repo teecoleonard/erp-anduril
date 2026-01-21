@@ -81,9 +81,12 @@ export class CreateContratoDto {
   @IsOptional()
   contrato_especial?: boolean; // Flag para contrato especial (sem reajuste)
 
+  @IsNumber({}, { message: 'Dia do vencimento é obrigatório' })
+  dia_do_vencimento!: number; // Dia do mês escolhido para vencimento dos boletos
+
   @IsOptional()
   @IsEnum(StatusContrato, {
-    message: 'Status deve ser: ativo, inativo, cancelado ou finalizado',
+    message: 'Status deve ser: ativo, inativo, cancelado ou finalizado ',
   })
   status?: StatusContrato;
 }

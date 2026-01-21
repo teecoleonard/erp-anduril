@@ -7,6 +7,7 @@ import {
 import { DatabaseService } from '../database/database.service';
 import { CadastroContratualService } from '../clientes/cadastro-contratual.service';
 import { TerrenosService } from '../terrenos/terrenos.service';
+import { BoletosService } from '../boletos/boletos.service';
 import { StatusTerreno } from '../terrenos/dto/create-terreno.dto';
 import {
   CreateContratoDto,
@@ -40,6 +41,7 @@ export interface Contrato {
   status: StatusContrato;
   created_at: string;
   updated_at: string;
+  dia_do_vencimento?: number; // Dia escolhido pelo cliente para vencimento dos boletos
 }
 
 @Injectable()
@@ -48,6 +50,7 @@ export class ContratosService {
     private readonly databaseService: DatabaseService,
     private readonly cadastroContratualService: CadastroContratualService,
     private readonly terrenosService: TerrenosService,
+    private readonly boletosService: BoletosService,
   ) {}
 
   async create(createContratoDto: CreateContratoDto): Promise<Contrato> {
@@ -88,7 +91,7 @@ export class ContratosService {
     const prazo = createContratoDto.prazo || createContratoDto.quantidade_parcelas;
     const primeiraParcela = createContratoDto.primeira_parcela ?? valorParcela;
     const taxa = createContratoDto.taxa || 0;
-    
+    const diaDoVencimento = createContratoDto.dia_do_vencimento; // Será aplicado nos boletos gerados
     // data_assinatura pode ser fornecida ou usa a data atual
     const dataAssinatura = createContratoDto.data_assinatura || new Date().toISOString().split('T')[0];
 
@@ -135,7 +138,7 @@ export class ContratosService {
             cliente_id, terreno_id, numero_contrato, data_assinatura,
             saldo_financiado, valor_parcela, corretor, taxa, valor_entrada,
             prazo, prazo_nominal, data_vencimento, primeira_parcela, saldo_devedor,
-            valor_total, quantidade_parcelas, contrato_especial, status
+            valor_total, quantidade_parcelas, contrato_especial, dia_do_vencimento, status
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
@@ -156,6 +159,7 @@ export class ContratosService {
           createContratoDto.valor_total,
           createContratoDto.quantidade_parcelas,
           createContratoDto.contrato_especial ? 1 : 0,
+          createContratoDto.dia_do_vencimento,
           createContratoDto.status || StatusContrato.ATIVO,
         );
 
@@ -193,6 +197,7 @@ export class ContratosService {
           c.corretor, c.taxa, c.prazo, c.prazo_nominal, c.data_vencimento,
           c.primeira_parcela, c.saldo_devedor, c.quantidade_parcelas, c.status,
           c.indice_de_reajuste, c.data_do_ultimo_reajuste, c.contrato_especial,
+          c.dia_do_vencimento,          
           c.created_at, c.updated_at,
           cc.nome_completo as cliente_nome,
           cc.cpf_cnpj
@@ -298,6 +303,7 @@ export class ContratosService {
           c.primeira_parcela, c.saldo_devedor, c.quantidade_parcelas, c.status,
           c.indice_de_reajuste, c.data_do_ultimo_reajuste, c.contrato_especial,
           c.created_at, c.updated_at,
+          c.dia_do_vencimento,
           cc.nome_completo as cliente_nome,
           cc.cpf_cnpj
         FROM contratos c
@@ -387,6 +393,15 @@ export class ContratosService {
       fields.push('primeira_parcela = ?');
       values.push(updateContratoDto.primeira_parcela ?? null);
     }
+
+    if (updateContratoDto.dia_do_vencimento !== undefined) {
+      // Valida se dia é entre 1 a 31
+      if (updateContratoDto.dia_do_vencimento < 1 || updateContratoDto.dia_do_vencimento > 31) {
+        throw new BadRequestException('O dia do vencimento deve ser um valor entre 1 e 31.');
+      }
+      fields.push('dia_do_vencimento = ?');
+      values.push(updateContratoDto.dia_do_vencimento);
+    }
     
     if (updateContratoDto.status !== undefined) {
       fields.push('status = ?');
@@ -475,6 +490,11 @@ export class ContratosService {
       ...values,
       id,
     );
+
+    // Se dia_do_vencimento foi alterado, regenerar boletos
+    if (updateContratoDto.dia_do_vencimento !== undefined) {
+      await this.boletosService.gerarBoletosComDiaVencimento(id);
+    }
 
     // Retornar contrato atualizado
     return this.findOne(id);

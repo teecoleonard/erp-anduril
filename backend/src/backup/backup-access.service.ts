@@ -76,13 +76,13 @@ export class BackupAccessService {
   /**
    * Registra uma operação de backup para auditoria
    * 
-   * @param type - Tipo de backup: 'manual' | 'critical' | 'scheduled' | 'restore'
+   * @param type - Tipo de backup: 'manual' | 'critical' | 'scheduled' | 'restore' | 'startup'
    * @param status - Status da operação: 'authorized' | 'denied' | 'success' | 'failed'
    * @param ipAddress - IP do cliente (opcional)
    * @param reason - Motivo adicional (optional)
    */
   audit(
-    type: 'manual' | 'critical' | 'scheduled' | 'restore',
+    type: 'manual' | 'critical' | 'scheduled' | 'restore' | 'startup',
     status: 'authorized' | 'denied' | 'success' | 'failed',
     ipAddress?: string,
     reason?: string,

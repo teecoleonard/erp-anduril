@@ -8,13 +8,16 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { Response } from 'express';
+import { Observable } from 'rxjs';
 import { ExportacaoService } from './exportacao.service';
+import { ExportacaoGateway } from './exportacao.gateway';
 import { FilterBoletoDto } from '../boletos/dto/filter-boleto.dto';
 
 @Controller('exportacao')
 export class ExportacaoController {
   constructor(
     private readonly exportacaoService: ExportacaoService,
+    private readonly exportacaoGateway: ExportacaoGateway,
   ) {}
 
   @Get('clientes')
@@ -109,5 +112,32 @@ export class ExportacaoController {
     return {
       message: 'Arquivos Excel atualizados com sucesso',
     };
+  }
+
+  @Get('events')
+  events(@Res() res: Response): Observable<MessageEvent> {
+    // Configurar headers para SSE
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+
+    const events$ = this.exportacaoGateway.getEvents();
+    
+    // Subscrever e enviar eventos
+    events$.subscribe({
+      next: (event) => {
+        res.write(`data: ${JSON.stringify(event.data)}\n\n`);
+      },
+      error: (err) => {
+        console.error('Erro no stream SSE:', err);
+        res.end();
+      },
+      complete: () => {
+        res.end();
+      },
+    });
+
+    return events$;
   }
 }
