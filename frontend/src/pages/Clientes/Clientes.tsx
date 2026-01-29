@@ -132,7 +132,7 @@ export const Clientes = () => {
 
   if (isLoading) {
     return (
-      <div className="clientes-page">
+      <div className="clientes-page clientes-loading">
         <LoadingSpinner message="Carregando clientes..." />
       </div>
     );

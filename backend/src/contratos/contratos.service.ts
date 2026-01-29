@@ -83,6 +83,13 @@ export class ContratosService {
       );
     }
 
+    // ✅ Validar dia_do_vencimento (obrigatório)
+    if (!createContratoDto.dia_do_vencimento || createContratoDto.dia_do_vencimento < 1 || createContratoDto.dia_do_vencimento > 31) {
+      throw new BadRequestException(
+        'Dia do vencimento deve ser fornecido e estar entre 1 e 31',
+      );
+    }
+
     // Calcular valores
     const valorEntrada = createContratoDto.valor_entrada || 0;
     const saldoFinanciado = createContratoDto.valor_total - valorEntrada;
@@ -91,9 +98,15 @@ export class ContratosService {
     const prazo = createContratoDto.prazo || createContratoDto.quantidade_parcelas;
     const primeiraParcela = createContratoDto.primeira_parcela ?? valorParcela;
     const taxa = createContratoDto.taxa || 0;
-    const diaDoVencimento = createContratoDto.dia_do_vencimento; // Será aplicado nos boletos gerados
+    const diaDoVencimento = createContratoDto.dia_do_vencimento;
     // data_assinatura pode ser fornecida ou usa a data atual
     const dataAssinatura = createContratoDto.data_assinatura || new Date().toISOString().split('T')[0];
+
+    // ✅ NOVO: Calcular data_vencimento automaticamente (anualmente a partir da data de assinatura + 1 ano)
+    const dataBruta = new Date(dataAssinatura);
+    dataBruta.setFullYear(dataBruta.getFullYear() + 1); // Próximo ano
+    
+    const dataVencimentoCalculada = dataBruta.toISOString().split('T')[0]; // YYYY-MM-DD
 
     // Usar transação para garantir atomicidade: verificar disponibilidade e atualizar status em uma única operação
     const transaction = db.transaction(() => {
@@ -132,14 +145,15 @@ export class ContratosService {
       // Inserir contrato no banco
       // saldo_devedor inicialmente = saldo_financiado
       // prazo_nominal inicialmente = quantidade_parcelas
+      // ✅ data_vencimento é calculada automaticamente (anualmente)
       const result = db
         .prepare(
           `INSERT INTO contratos (
             cliente_id, terreno_id, numero_contrato, data_assinatura,
             saldo_financiado, valor_parcela, corretor, taxa, valor_entrada,
-            prazo, prazo_nominal, data_vencimento, primeira_parcela, saldo_devedor,
+            prazo, prazo_nominal, data_vencimento, primeira_parcela, saldo_devedor, indice_de_reajuste,
             valor_total, quantidade_parcelas, contrato_especial, dia_do_vencimento, status
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           createContratoDto.cliente_id,
@@ -153,9 +167,10 @@ export class ContratosService {
           valorEntrada ?? null,
           prazo,
           createContratoDto.quantidade_parcelas, // prazo_nominal inicial = quantidade_parcelas
-          createContratoDto.data_vencimento ?? null,
+          dataVencimentoCalculada, // ✅ Usa data calculada automaticamente
           primeiraParcela,
           saldoFinanciado, // saldo_devedor inicial = saldo_financiado
+          createContratoDto.indice_de_reajuste ?? null, // Índice de reajuste inicial sempre é null (ele a ser aplicado depois de 1 ano)
           createContratoDto.valor_total,
           createContratoDto.quantidade_parcelas,
           createContratoDto.contrato_especial ? 1 : 0,
@@ -328,18 +343,28 @@ export class ContratosService {
     // Buscar contrato atual para validar existência e verificar valores originais
     const contratoAtual = await this.findOne(id);
 
+    // Campos imutáveis após a criação
+
+    const camposBloqueados = {
+      numero_contrato: 'Número do contrato',
+      cliente_id: 'Cliente',
+      terreno_id: 'Terreno',
+      valor_total: 'Valor total',
+      valor_entrada: 'Valor de entrada',
+      quantidade_parcelas: 'Quantidade de parcelas',
+      prazo: 'Prazo',
+      data_assinatura: 'Data de assinatura',
+      primeira_parcela: 'Primeira parcela',
+    };
+
     // Validar que cliente_id e terreno_id não podem ser alterados após criação
     // Esses campos são imutáveis pois definem a identidade fundamental do contrato
-    if (updateContratoDto.cliente_id !== undefined && updateContratoDto.cliente_id !== contratoAtual.cliente_id) {
-      throw new BadRequestException(
-        'O cliente associado ao contrato não pode ser alterado após a criação.',
-      );
-    }
-
-    if (updateContratoDto.terreno_id !== undefined && updateContratoDto.terreno_id !== contratoAtual.terreno_id) {
-      throw new BadRequestException(
-        'O terreno associado ao contrato não pode ser alterado após a criação.',
-      );
+    for (const [campo, nomeCampo] of Object.entries(camposBloqueados)) { 
+      if ((updateContratoDto as Record<string, any>)[campo] !== undefined && (updateContratoDto as Record<string, any>)[campo] !== (contratoAtual as Record<string, any>)[campo]) {
+        throw new BadRequestException(
+          `O campo "${nomeCampo}" não pode ser alterado após a criação do contrato.`,
+        );
+      }
     }
 
     // Validar que os IDs referenciados ainda existem (integridade referencial)
@@ -354,21 +379,6 @@ export class ContratosService {
     // NOTA: cliente_id e terreno_id são ignorados se fornecidos (já validados acima)
     // Isso garante que mesmo que sejam enviados com os mesmos valores, não causem problemas
     
-    if (updateContratoDto.valor_total !== undefined) {
-      fields.push('valor_total = ?');
-      values.push(updateContratoDto.valor_total);
-    }
-    
-    if (updateContratoDto.valor_entrada !== undefined) {
-      fields.push('valor_entrada = ?');
-      values.push(updateContratoDto.valor_entrada ?? null);
-    }
-    
-    if (updateContratoDto.quantidade_parcelas !== undefined) {
-      fields.push('quantidade_parcelas = ?');
-      values.push(updateContratoDto.quantidade_parcelas);
-    }
-    
     if (updateContratoDto.taxa !== undefined) {
       fields.push('taxa = ?');
       values.push(updateContratoDto.taxa);
@@ -379,19 +389,9 @@ export class ContratosService {
       values.push(updateContratoDto.corretor ?? null);
     }
     
-    if (updateContratoDto.prazo !== undefined) {
-      fields.push('prazo = ?');
-      values.push(updateContratoDto.prazo);
-    }
-    
     if (updateContratoDto.data_vencimento !== undefined) {
       fields.push('data_vencimento = ?');
       values.push(updateContratoDto.data_vencimento ?? null);
-    }
-    
-    if (updateContratoDto.primeira_parcela !== undefined) {
-      fields.push('primeira_parcela = ?');
-      values.push(updateContratoDto.primeira_parcela ?? null);
     }
 
     if (updateContratoDto.dia_do_vencimento !== undefined) {
@@ -413,83 +413,16 @@ export class ContratosService {
           `UPDATE terrenos 
            SET status = ?, updated_at = CURRENT_TIMESTAMP 
            WHERE id = ?`,
-        ).run('disponivel', contratoAtual.terreno_id);
+        ).run(StatusTerreno.DISPONIVEL, contratoAtual.terreno_id);
       }
-    }
-
-    // Recalcular campos derivados se valor_total, valor_entrada ou quantidade_parcelas mudaram
-    if (
-      updateContratoDto.valor_total !== undefined ||
-      updateContratoDto.valor_entrada !== undefined ||
-      updateContratoDto.quantidade_parcelas !== undefined
-    ) {
-      // Usar contratoAtual já buscado anteriormente (evita chamada duplicada)
-      const valorTotal =
-        updateContratoDto.valor_total ?? contratoAtual.valor_total;
-      const valorEntrada =
-        updateContratoDto.valor_entrada ?? contratoAtual.valor_entrada ?? 0;
-      const quantidadeParcelas =
-        updateContratoDto.quantidade_parcelas ??
-        contratoAtual.quantidade_parcelas;
-
-      if (valorEntrada >= valorTotal) {
-        throw new BadRequestException(
-          'Valor de entrada não pode ser maior ou igual ao valor total',
-        );
-      }
-
-      const saldoFinanciado = valorTotal - valorEntrada;
-      // Arredondar valor_parcela para 2 casas decimais (moeda)
-      const novoValorParcela = Math.round((saldoFinanciado / quantidadeParcelas) * 100) / 100;
-      const saldoFinanciadoAnterior = contratoAtual.saldo_financiado;
-      const saldoDevedorAtual = contratoAtual.saldo_devedor;
-      
-      fields.push('saldo_financiado = ?');
-      values.push(saldoFinanciado);
-      fields.push('valor_parcela = ?');
-      values.push(novoValorParcela);
-      
-      // NÃO resetar saldo_devedor para saldo_financiado quando valores financeiros mudam
-      // O saldo_devedor deve refletir o saldo restante após pagamentos
-      // Apenas ajustar proporcionalmente se o saldo_financiado mudou
-      if (saldoFinanciadoAnterior !== saldoFinanciado) {
-        const diferencaSaldoFinanciado = saldoFinanciado - saldoFinanciadoAnterior;
-        
-        // Se ainda há saldo devedor, ajustar pela diferença
-        if (saldoDevedorAtual > 0 && saldoFinanciadoAnterior > 0) {
-          const novoSaldoDevedor = Math.max(0, saldoDevedorAtual + diferencaSaldoFinanciado);
-          fields.push('saldo_devedor = ?');
-          values.push(novoSaldoDevedor);
-        }
-        // Se estava totalmente pago (saldo_devedor = 0) e o saldo_financiado aumentou,
-        // o novo saldo_devedor será apenas a diferença
-        else if (saldoDevedorAtual === 0 && diferencaSaldoFinanciado > 0) {
-          fields.push('saldo_devedor = ?');
-          values.push(diferencaSaldoFinanciado);
-        }
-        // Se o saldo_financiado diminuiu e estava totalmente pago, manter saldo_devedor = 0
-        // (não fazer nada, não atualizar o campo)
-      }
-      // Se saldo_financiado não mudou, não atualizar saldo_devedor (preservar histórico de pagamentos)
-      
-      // NÃO atualizar prazo_nominal automaticamente quando quantidade_parcelas muda
-      // O prazo_nominal representa quantos meses faltam para pagar e deve ser calculado
-      // baseado nos boletos pagos, não resetado para quantidade_parcelas
-      // Se necessário recalcular, deve ser feito separadamente considerando o histórico de pagamentos
     }
 
     if (fields.length === 0) {
       throw new BadRequestException('Nenhum campo fornecido para atualização');
     }
 
-    // Atualizar timestamp (CURRENT_TIMESTAMP é função SQL, não precisa de placeholder)
     fields.push('updated_at = CURRENT_TIMESTAMP');
-
-    // Executar atualização (id é passado separadamente para o WHERE)
-    db.prepare(`UPDATE contratos SET ${fields.join(', ')} WHERE id = ?`).run(
-      ...values,
-      id,
-    );
+    db.prepare(`UPDATE contratos SET ${fields.join(', ')} WHERE id = ?`).run(...values, id);
 
     // Se dia_do_vencimento foi alterado, regenerar boletos
     if (updateContratoDto.dia_do_vencimento !== undefined) {
@@ -501,33 +434,115 @@ export class ContratosService {
   }
 
   async aplicarReajuste(id: number, updateReajusteDto: any): Promise<Contrato> {
+    console.log(`\n[DEBUG REAJUSTE] Iniciando aplicação de reajuste para contrato ID: ${id}`);
+    console.log(`[DEBUG REAJUSTE] DTO recebido:`, updateReajusteDto);
+
     // Validar existência do contrato
     const contrato = await this.findOne(id);
+    console.log(`[DEBUG REAJUSTE] Contrato encontrado:`, {
+      id: contrato.id,
+      numero_contrato: contrato.numero_contrato,
+      saldo_devedor_atual: contrato.saldo_devedor,
+      data_do_ultimo_reajuste: contrato.data_do_ultimo_reajuste,
+    });
 
     const db = this.databaseService.getDb();
     const indiceReajuste = updateReajusteDto.indice_de_reajuste;
     const dataReajuste = updateReajusteDto.data_do_reajuste || new Date().toISOString().split('T')[0];
 
+    console.log(`[DEBUG REAJUSTE] Índice de reajuste: ${indiceReajuste}%`);
+    console.log(`[DEBUG REAJUSTE] Data do reajuste: ${dataReajuste}`);
+
     if (indiceReajuste === undefined || indiceReajuste === null) {
+      console.error(`[DEBUG REAJUSTE] ❌ Índice de reajuste não fornecido!`);
       throw new BadRequestException('Índice de reajuste é obrigatório');
+    }
+
+    // ✅ NOVO: Validar se 1 ano passou desde o último reajuste
+    if (contrato.data_do_ultimo_reajuste) {
+      console.log(`[DEBUG REAJUSTE] Último reajuste em: ${contrato.data_do_ultimo_reajuste}`);
+      const ultimaData = new Date(contrato.data_do_ultimo_reajuste);
+      const dataAtualReajuste = new Date(dataReajuste);
+      const diasDecorridos = Math.floor(
+        (dataAtualReajuste.getTime() - ultimaData.getTime()) / (1000 * 60 * 60 * 24),
+      );
+
+      console.log(`[DEBUG REAJUSTE] Dias decorridos desde último reajuste: ${diasDecorridos}`);
+
+      if (diasDecorridos < 365) {
+        const proximaDataReajuste = new Date(ultimaData);
+        proximaDataReajuste.setFullYear(proximaDataReajuste.getFullYear() + 1);
+        console.error(`[DEBUG REAJUSTE] ❌ Reajuste solicitado muito cedo! Próximo permitido em ${proximaDataReajuste.toISOString().split('T')[0]}`);
+        throw new BadRequestException(
+          `Reajuste já foi realizado em ${contrato.data_do_ultimo_reajuste}. ` +
+          `Próximo reajuste permitido apenas em ${proximaDataReajuste.toISOString().split('T')[0]}`,
+        );
+      }
+    } else {
+      console.log(`[DEBUG REAJUSTE] ℹ️ Nenhum reajuste anterior encontrado - é o primeiro reajuste`);
     }
 
     // Calcular novo saldo_devedor com base no índice de reajuste
     // Lógica: novo_saldo_devedor = saldo_devedor_atual * (1 + indice_reajuste / 100)
     const novoSaldoDevedor = Math.round(contrato.saldo_devedor * (1 + indiceReajuste / 100) * 100) / 100;
+    console.log(`[DEBUG REAJUSTE] Cálculo do novo saldo devedor:`);
+    console.log(`  Saldo anterior: R$ ${contrato.saldo_devedor}`);
+    console.log(`  Fórmula: ${contrato.saldo_devedor} * (1 + ${indiceReajuste}/100)`);
+    console.log(`  Novo saldo: R$ ${novoSaldoDevedor}`);
+    console.log(`  Diferença: R$ ${novoSaldoDevedor - contrato.saldo_devedor}`);
+
+    // ✅ NOVO: Atualizar valor_parcela dos boletos futuros com reajuste
+    // Apenas boletos com status 'aberto' e data_vencimento no futuro
+    console.log(`[DEBUG REAJUSTE] Buscando boletos futuros para atualizar...`);
+    const boletosParaAtualizar = db
+      .prepare(
+        `SELECT id, valor_parcela, data_vencimento FROM boletos 
+         WHERE contrato_id = ? 
+           AND data_vencimento > ?
+           AND status = ?`,
+      )
+      .all(id, dataReajuste, 'aberto');
+    
+    console.log(`[DEBUG REAJUSTE] Boletos encontrados para atualização: ${(boletosParaAtualizar as any[]).length}`);
+    if ((boletosParaAtualizar as any[]).length > 0) {
+      console.log(`[DEBUG REAJUSTE] Amostra dos boletos:`, (boletosParaAtualizar as any[]).slice(0, 3));
+    }
+
+    const boletosAtualizados = db
+      .prepare(
+        `UPDATE boletos 
+         SET valor_parcela = ROUND(valor_parcela * (1 + ? / 100), 2),
+             updated_at = CURRENT_TIMESTAMP
+         WHERE contrato_id = ? 
+           AND data_vencimento > ?
+           AND status = ?`,
+      )
+      .run(indiceReajuste, id, dataReajuste, 'aberto');
+
+    console.log(`[DEBUG REAJUSTE] ✅ ${boletosAtualizados.changes} boletos atualizados com sucesso`);
 
     // Atualizar contrato com novo índice e data do reajuste
+    console.log(`[DEBUG REAJUSTE] Atualizando registro do contrato...`);
     db.prepare(
       `UPDATE contratos 
        SET indice_de_reajuste = ?, 
            data_do_ultimo_reajuste = ?,
            saldo_devedor = ?,
            updated_at = CURRENT_TIMESTAMP
-       WHERE id = ?`
+       WHERE id = ?`,
     ).run(indiceReajuste, dataReajuste, novoSaldoDevedor, id);
 
+    console.log(`[DEBUG REAJUSTE] ✅ Contrato atualizado com sucesso!`);
+    console.log(`[DEBUG REAJUSTE] Resumo do reajuste:`);
+    console.log(`  - Índice aplicado: ${indiceReajuste}%`);
+    console.log(`  - Data do reajuste: ${dataReajuste}`);
+    console.log(`  - Novo saldo devedor: R$ ${novoSaldoDevedor}`);
+    console.log(`  - Boletos reajustados: ${boletosAtualizados.changes}`);
+
     // Retornar contrato atualizado
-    return this.findOne(id);
+    const contratoAtualizado = await this.findOne(id);
+    console.log(`[DEBUG REAJUSTE] Contrato atualizado retornado com sucesso\n`);
+    return contratoAtualizado;
   }
 
   async remove(id: number): Promise<void> {
@@ -553,8 +568,118 @@ export class ContratosService {
       );
     }
 
+    // Liberar o terreno associado
+    db.prepare(
+      `UPDATE terrenos 
+       SET status = ?, updated_at = CURRENT_TIMESTAMP 
+       WHERE id = (SELECT terreno_id FROM contratos WHERE id = ?)`,
+    ).run(StatusTerreno.DISPONIVEL, id);
+
     // Excluir do banco (boletos serão excluídos em cascata)
     db.prepare('DELETE FROM contratos WHERE id = ?').run(id);
+  }
+
+  /**
+   * Obtém contadores de contratos a vencer e com reajuste pendente
+   * Útil para dashboard mostrar alertas
+   */
+  async obterEstatisticasContratos(): Promise<{
+    aVencer: number;
+    vencidos: number;
+    comReajustePendente: number;
+  }> {
+    const db = this.databaseService.getDb();
+    const hoje = new Date();
+    const hojeStr = hoje.toISOString().split('T')[0];
+
+    // Data limite (30 dias a partir de hoje)
+    const data30diasFutura = new Date(hoje);
+    data30diasFutura.setDate(data30diasFutura.getDate() + 30);
+    const data30diasStr = data30diasFutura.toISOString().split('T')[0];
+
+    // Contratos a vencer (faltam ≤ 30 dias)
+    const aVencer = db
+      .prepare(
+        `SELECT COUNT(*) as count FROM contratos 
+         WHERE status NOT IN (?, ?, ?)
+           AND data_vencimento >= ? 
+           AND data_vencimento <= ?`,
+      )
+      .get(StatusContrato.FINALIZADO, StatusContrato.CANCELADO, StatusContrato.INADIMPLENTE, hojeStr, data30diasStr) as {
+      count: number;
+    };
+
+    // Contratos vencidos
+    const vencidos = db
+      .prepare(
+        `SELECT COUNT(*) as count FROM contratos 
+         WHERE status NOT IN (?, ?, ?)
+           AND data_vencimento < ?`,
+      )
+      .get(StatusContrato.FINALIZADO, StatusContrato.CANCELADO, StatusContrato.INADIMPLENTE, hojeStr) as {
+      count: number;
+    };
+
+    // Contratos com reajuste pendente
+    // Se nunca foi reajustado: data_do_ultimo_reajuste é NULL
+    // Se foi reajustado: verificar se 1 ano passou desde último reajuste
+    const comReajustePendente = db
+      .prepare(
+        `SELECT COUNT(*) as count FROM contratos 
+         WHERE status NOT IN (?, ?, ?)
+           AND (
+             data_do_ultimo_reajuste IS NULL
+             OR DATE(data_do_ultimo_reajuste, '+1 year') <= ?
+           )`,
+      )
+      .get(StatusContrato.FINALIZADO, StatusContrato.CANCELADO, StatusContrato.INADIMPLENTE, hojeStr) as {
+      count: number;
+    };
+
+    return {
+      aVencer: aVencer.count,
+      vencidos: vencidos.count,
+      comReajustePendente: comReajustePendente.count,
+    };
+  }
+
+  /**
+   * Obtém lista de contratos com reajuste pendente para dashboard
+   */
+  async listarComReajustePendente(): Promise<Contrato[]> {
+    const db = this.databaseService.getDb();
+    const hoje = new Date();
+    const hojeStr = hoje.toISOString().split('T')[0];
+
+    const contratos = db
+      .prepare(
+        `SELECT 
+          c.id, c.cliente_id, c.terreno_id, c.numero_contrato, c.data_assinatura,
+          c.valor_total, c.valor_entrada, c.saldo_financiado, c.valor_parcela,
+          c.corretor, c.taxa, c.prazo, c.prazo_nominal, c.data_vencimento,
+          c.primeira_parcela, c.saldo_devedor, c.quantidade_parcelas, c.status,
+          c.indice_de_reajuste, c.data_do_ultimo_reajuste, c.contrato_especial,
+          c.dia_do_vencimento,
+          c.created_at, c.updated_at,
+          cc.nome_completo as cliente_nome,
+          cc.cpf_cnpj
+        FROM contratos c
+        INNER JOIN cadastro_contratual cc ON c.cliente_id = cc.id
+        WHERE c.status NOT IN (?, ?, ?)
+          AND (
+            c.data_do_ultimo_reajuste IS NULL
+            OR DATE(c.data_do_ultimo_reajuste, '+1 year') <= ?
+          )
+        ORDER BY c.data_vencimento ASC`,
+      )
+      .all(
+        StatusContrato.FINALIZADO,
+        StatusContrato.CANCELADO,
+        StatusContrato.INADIMPLENTE,
+        hojeStr,
+      ) as Contrato[];
+
+    return contratos;
   }
 
 }

@@ -30,6 +30,8 @@ export const boletosService = {
   gerarBoletosManualmente: async (filtros: {
     contrato_id?: number;
     contrato_ids?: number[];
+    parcelas?: number[];
+    boletos_agrupados?: { [key: number]: number[] };
     mes?: number;
     ano?: number;
     data_vencimento_inicio?: string;

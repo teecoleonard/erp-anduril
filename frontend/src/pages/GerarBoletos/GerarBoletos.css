@@ -1,0 +1,1025 @@
+/* WRAPPER COM HEADER GLOBAL */
+.gerar-boletos-page-wrapper {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: white;
+  font-family: 'Roboto', sans-serif;
+}
+
+/* HEADER GLOBAL */
+.gerar-boletos-header-global {
+  padding: 16px 20px;
+  background: white;
+  border-bottom: 1px solid #e9ecef;
+  display: flex;
+  flex-direction: row;
+  gap: 20px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.gerar-boletos-header-global h1 {
+  margin: 0;
+  font-size: 20px;
+  font-family: 'Bebas Neue', cursive;
+  color: #2c3e50;
+  font-weight: 600;
+  letter-spacing: 1px;
+}
+
+.gerar-boletos-header-global p {
+  margin: 0;
+  font-size: 11px;
+  color: #7f8c8d;
+  font-family: 'Roboto', sans-serif;
+}
+
+.header-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.gerar-boletos-page {
+  display: grid;
+  grid-template-columns: 350px 1fr;
+  gap: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.gerar-boletos-page.multiplos-mode {
+  grid-template-columns: 320px 300px 1fr;
+}
+
+.gerar-boletos-container {
+  display: contents;
+}
+
+/* Main Content Area isso aqui lul */
+.gerar-boletos-main {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background: white;
+  padding: 16px;
+} 
+
+/* Seção Central - Períodos (múltiplos contratos) */
+.gerar-boletos-center {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background: white;
+  padding: 16px;
+  border-right: 1px solid #e9ecef;
+}
+
+/* Seção Direita - Preview (múltiplos contratos) */
+.gerar-boletos-preview {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background: white;
+  padding: 16px;
+  border-left: 1px solid #e9ecef;
+}
+
+/* Sidebar com filtros */
+.gerar-boletos-sidebar {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background: white;
+  border-right: 1px solid #e9ecef;
+  padding: 16px;
+  gap: 20px;
+}
+
+/* ETAPA */
+.filtros-etapa {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.filtros-etapa h4 {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.5px; 
+  font-family: 'Bebas Neue', cursive;
+  border-bottom: 1px solid #e9ecef;
+  padding: 5px 0;
+}
+
+/* SELECTION MODE - RADIO BUTTONS */
+.selection-mode {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.radio-item {
+  display: flex;
+  gap: 8px;
+  cursor: pointer;
+  align-items: center;
+  padding: 0;
+  margin: 0;
+  font-size: 11px;
+  color: #495057;
+  font-family: 'Roboto', sans-serif;
+}
+
+.radio-item input[type="radio"] {
+  width: 13px;
+  height: 13px;
+  cursor: pointer;
+  accent-color: #3498db;
+  flex-shrink: 0;
+}
+
+.radio-item span {
+  font-weight: 400;
+  cursor: pointer;
+}
+
+/* CHECKBOX ITEM - QUADRADO */
+.checkbox-item {
+  display: flex;
+  gap: 8px;
+  cursor: pointer;
+  align-items: center;
+  padding: 8px 4px;
+  margin-left: 0;
+  font-size: 11px;
+  color: #495057;
+  border-bottom: 1px solid #f0f0f0;
+  font-family: 'Roboto', sans-serif;
+}
+
+.checkbox-item:last-child {
+  border-bottom: none;
+}
+
+.checkbox-item input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+  accent-color: #3498db;
+  flex-shrink: 0;
+  border-radius: 3px;
+  appearance: none;
+  border: 1.5px solid #dee2e6;
+  background: white;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.checkbox-item input[type="checkbox"]:checked {
+  background: #3498db;
+  border-color: #3498db;
+}
+
+.checkbox-item input[type="checkbox"]:checked::after {
+  content: '✓';
+  color: white;
+  font-size: 10px;
+  position: relative;
+  font-weight: bold;
+}
+
+.checkbox-item span {
+  font-weight: 400;
+  cursor: pointer;
+  word-break: break-word;
+}
+
+/* CONTRATOS LIST */
+.contratos-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid #dae0e2;
+}
+
+/* SELECT E INPUT */
+.form-select,
+.form-input {
+  padding: 6px 12px;
+  border: 1px solid #dee2e6;
+  border-radius: 3px;
+  font-size: 11px;
+  line-height: 1;
+  height: auto;
+  background: white;
+  color: #2c3e50;
+  font-family: 'Roboto', sans-serif;
+  transition: border-color 0.2s;
+  display: inline-flex;
+  align-items: center;
+}
+
+.form-select {
+  cursor: pointer;
+  width: 100%;
+}
+
+.form-input {
+  width: 100%;
+}
+
+.form-select:focus,
+.form-input:focus {
+  outline: none;
+  border-color: #3498db;
+  box-shadow: 0 0 0 2px rgba(52, 152, 219, 0.1);
+}
+
+/* FORM GROUP */
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.form-group label {
+  font-size: 10px;
+  font-weight: 500;
+  color: #7f8c8d;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  font-family: 'Roboto', sans-serif;
+}
+
+.form-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: #2c3e50;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #e9ecef;
+  display: block;
+  margin-bottom: 4px;
+}
+
+/* FILTROS RELACIONADOS */
+.filtros-relacionados {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: #f8f9fa;
+  border: 1px solid #e9ecef;
+  border-radius: 4px;
+  margin-top: 4px;
+}
+
+.filtros-relacionados .form-group {
+  margin: 0;
+}
+
+/* MESES GRID */
+.meses-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.mes-button {
+  padding: 6px 8px;
+  background: #e9ecef;
+  border: 1px solid #dee2e6;
+  border-radius: 3px;
+  color: #495057;
+  cursor: pointer;
+  font-weight: 500;
+  font-size: 10px;
+  transition: all 0.2s;
+}
+
+.mes-button:hover {
+  background: #dee2e6;
+  border-color: #adb5bd;
+}
+
+.mes-button.selected {
+  background: #3498db;
+  border-color: #3498db;
+  color: white;
+  font-weight: 600;
+}
+
+/* FILTROS ADICIONAIS */
+.filtros-adicionais {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding-top: 12px;
+  border-top: 1px solid #e9ecef;
+}
+
+.filtros-adicionais-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: none;
+  border: none;
+  padding: 12px 0;
+  cursor: pointer;
+  font-size: 13px;
+  font-family: 'Bebas Neue', cursive;
+  color: #2c3e50;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  transition: all 0.2s;
+  text-align: left;
+}
+
+.filtros-adicionais-header:hover {
+  color: #3498db;
+}
+
+.expandir-icon {
+  display: inline-block;
+  font-size: 10px;
+  transition: transform 0.2s;
+  color: #7f8c8d;
+}
+
+.expandir-icon.expandido {
+  transform: rotate(180deg);
+}
+
+.filtros-adicionais-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+  animation: slideDown 0.2s ease-out;
+}
+
+/* FILTRO BLOCO */
+.filtro-bloco {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.filtro-bloco span {
+  margin: 0;
+  font-size: 13px;
+  color: #495057;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  font-family: 'Bebas Neue', cursive;
+}
+
+/* FORM ACTIONS - moved to global.css */
+
+/* Button styles moved to global.css/buttons.css */
+
+/* PREVIEW SECTION - styles moved to global.css */
+
+.preview-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.preview-list h4 {
+  margin: 0;
+  font-size: 12px;
+  font-family: 'Bebas Neue', cursive;
+  color: #2c3e50;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.preview-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: white;
+  border: 1px solid #dee2e6;
+  border-radius: 4px;
+  border-left: 3px solid #3498db;
+}
+
+.preview-item-header {
+  display: grid;
+  grid-template-columns: 1.2fr 1.8fr;
+  gap: 12px;
+}
+
+.preview-item-numero {
+  font-size: 11px;
+  font-weight: 600;
+  color: #2c3e50;
+}
+
+.preview-item-cliente {
+  font-size: 11px;
+  color: #7f8c8d;
+}
+
+.preview-item-details {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid #ecf0f1;
+}
+
+.preview-item-detail {
+  font-size: 10px;
+  color: #495057;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+  background: white;
+  border: 1px solid #dee2e6;
+  border-radius: 4px;
+  text-align: center;
+}
+
+.preview-empty p {
+  margin: 0;
+  font-size: 12px;
+  color: #7f8c8d;
+  font-weight: 500;
+  font-family: 'Roboto', sans-serif;
+}
+
+/* Empty message styles moved to global.css */
+
+/* PREVIEW ACTIONS */
+.preview-actions {
+  display: none;
+}
+
+.btn-gerar-header {
+  background: #3498db;
+  color: white;
+  border: none;
+  padding: 8px 12px;
+  border-radius: 3px;
+  cursor: pointer;
+  font-weight: 500;
+  font-size: 11px;
+  line-height: 1;
+  height: auto;
+  transition: all 0.2s;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Roboto', sans-serif !important;
+}
+
+.btn-gerar-header:hover:not(:disabled) {
+  background: #2980b9;
+}
+
+.btn-gerar-header:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* SCROLLBAR */
+.gerar-boletos-sidebar::-webkit-scrollbar,
+.gerar-boletos-main::-webkit-scrollbar,
+.contratos-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.gerar-boletos-sidebar::-webkit-scrollbar-track,
+.gerar-boletos-main::-webkit-scrollbar-track,
+.contratos-list::-webkit-scrollbar-track {
+  background: #f1f1f1;
+  border-radius: 3px;
+}
+
+.gerar-boletos-sidebar::-webkit-scrollbar-thumb,
+.gerar-boletos-main::-webkit-scrollbar-thumb,
+.contratos-list::-webkit-scrollbar-thumb {
+  background: #bdc3c7;
+  border-radius: 3px;
+}
+
+.gerar-boletos-sidebar::-webkit-scrollbar-thumb:hover,
+.gerar-boletos-main::-webkit-scrollbar-thumb:hover,
+.contratos-list::-webkit-scrollbar-thumb:hover {
+  background: #95a5a6;
+}
+.parcelas-container {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 500px;
+  overflow-y: auto;
+}
+
+.parcela-item {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  background: white;
+  border: 1px solid #dee2e6;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s;
+  align-items: flex-start;
+}
+
+.parcela-item:hover {
+  background: #f8f9fa;
+  border-color: #3498db;
+}
+
+.parcela-item input[type="checkbox"] {
+  margin-top: 3px;
+  cursor: pointer;
+  accent-color: #3498db;
+}
+
+.parcela-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+
+.parcela-numero {
+  font-size: 11px;
+  font-weight: 600;
+  color: #2c3e50;
+  font-family: 'Roboto', sans-serif;
+}
+
+.parcela-details {
+  font-size: 10px;
+  color: #7f8c8d;
+  font-family: 'Roboto', sans-serif;
+}
+
+/* ANIMAÇÃO SLIDE DOWN */
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    max-height: 0;
+    overflow: hidden;
+  }
+  to {
+    opacity: 1;
+    max-height: 1000px;
+    overflow: visible;
+  }
+}
+
+/* ETAPA HEADER */
+.etapa-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 0;
+  margin-bottom: 16px;
+  border-bottom: 1px solid #dee2e6;
+}
+
+.etapa-numero {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  background: #3498db;
+  border-radius: 50%;
+  color: white;
+  font-weight: 600;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.etapa-numero.inactive {
+  background: #bdc3c7;
+}
+
+.etapa-titulo {
+  font-size: 13px;
+  font-family: 'Bebas Neue', cursive;
+  color: #2c3e50;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.etapa-info {
+  margin-left: auto;
+  font-size: 10px;
+  color: #7f8c8d;
+  white-space: nowrap;
+}
+
+/* TABELA DE PERÍODOS */
+.periodos-container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Seletor de Ano */
+.periodos-ano-selector {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: white;
+  border-radius: 4px;
+}
+
+.periodos-ano-selector label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #2c3e50;
+  margin: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-family: 'Roboto', sans-serif;
+}
+
+.periodos-ano-input {
+  width: 80px;
+  padding: 6px 8px;
+  border: 1px solid #dee2e6;
+  border-radius: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #2c3e50;
+  text-align: center;
+  font-family: 'Roboto', sans-serif;
+}
+
+.periodos-ano-input:focus {
+  outline: none;
+  border-color: #3498db;
+  box-shadow: 0 0 0 2px rgba(52, 152, 219, 0.1);
+}
+
+/* Grid de 12 Meses */
+
+.periodos-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.periodo-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 8px;
+  background: white;
+  border: 2px solid #dee2e6;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s;
+  text-align: center;
+  min-height: 50px;
+  aspect-ratio: 1;
+}
+
+.periodo-cell-mes {
+  font-size: 10px;
+  font-weight: 600;
+  color: #2c3e50;
+  line-height: 1.2;
+}
+
+.periodo-cell:hover:not(.unavailable) {
+  border-color: #3498db;
+  background: #f0f7ff;
+  box-shadow: 0 2px 4px rgba(52, 152, 219, 0.1);
+}
+
+.periodo-cell.selected {
+  background: #3498db;
+  border-color: #3498db;
+  color: white;
+  font-weight: 600;
+}
+
+.periodo-cell.unavailable {
+  background: #ecf0f1;
+  border-color: #bdc3c7;
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.periodo-cell.unavailable .periodo-cell-mes {
+  color: #bdc3c7;
+}
+
+/* STATS CONTAINER */
+/* Stats now use .preview-cards, .preview-card, .preview-card-label, .preview-card-value from global.css */
+
+/* LISTA DE PARCELAS PARA SELEÇÃO */
+.parcelas-preview-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+.parcela-preview-item {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  background: white;
+  border: 1px solid #dee2e6;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s;
+  align-items: flex-start;
+}
+
+.parcela-preview-item:hover {
+  background: #f8f9fa;
+  border-color: #3498db;
+  box-shadow: 0 2px 4px rgba(52, 152, 219, 0.1);
+}
+
+.parcela-preview-item.selected {
+  background: #e3f2fd;
+  border-color: #3498db;
+}
+
+.parcela-preview-item input[type="checkbox"] {
+  margin-top: 3px;
+  cursor: pointer;
+  accent-color: #3498db;
+  flex-shrink: 0;
+}
+
+.parcela-preview-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+}
+
+.parcela-preview-numero {
+  font-size: 11px;
+  font-weight: 600;
+  color: #2c3e50;
+  font-family: 'Roboto', sans-serif;
+}
+
+.parcela-preview-contrato {
+  font-size: 9px;
+  color: #7f8c8d;
+}
+
+.parcela-preview-periodo {
+  font-size: 9px;
+  color: #495057;
+}
+
+.parcela-preview-vencimento {
+  font-size: 9px;
+  color: #7f8c8d;
+}
+
+.parcela-preview-valor {
+  font-size: 10px;
+  font-weight: 600;
+  color: #28a745;
+  margin-top: 2px;
+}
+
+/* BOTÕES NA SEÇÃO DE PREVIEW */
+.preview-actions-buttons {
+  display: flex;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid #dee2e6;
+  margin-top: auto;
+}
+
+/* AVISO SEM PERÍODOS SELECIONADOS */
+.periodos-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+  text-align: center;
+}
+
+.periodos-empty-state p {
+  margin: 0;
+  font-size: 12px;
+  color: #7f8c8d;
+  font-style: italic;
+}
+
+/* PARCELA PREVIEW ITEM */
+.parcela-preview-item {
+  font-family: 'Roboto', sans-serif;
+  padding: 14px;
+  border: 1px solid #dee2e6;
+  border-radius: 6px;
+  margin-bottom: 10px;
+  background-color: white;
+  cursor: pointer;
+  transition: all 0.2s;
+  border-left: 4px solid transparent;
+}
+
+.parcela-preview-item.selected {
+  background-color: #e7f3ff;
+  border-left-color: #3498db;
+}
+
+/* PARCELA ITEM */
+.parcela-item {
+  font-family: 'Roboto', sans-serif;
+  padding: 14px;
+  border: 1px solid #dee2e6;
+  border-radius: 6px;
+  margin-bottom: 10px;
+  background-color: white;
+  cursor: pointer;
+  transition: all 0.2s;
+  border-left: 4px solid transparent;
+}
+
+.parcela-item.selected {
+  background-color: #e7f3ff;
+  border-left-color: #3498db;
+}
+
+/* WRAPPER FLEXBOX PARA PARCELAS */
+.parcela-wrapper {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.parcela-checkbox {
+  margin-top: 3px;
+  cursor: pointer;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.parcela-content {
+  flex: 1;
+}
+
+/* LINHA 1: BOLETO INFO */
+.parcela-info-line {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 10px;
+  align-items: center;
+}
+
+.parcela-boleto-id {
+  font-size: 11px;
+  font-weight: 700;
+  color: #2c3e50;
+  min-width: 80px;
+}
+
+.parcela-separator {
+  width: 1px;
+  height: 16px;
+  background-color: #dee2e6;
+}
+
+.parcela-contrato {
+  font-size: 11px;
+  color: #495057;
+  font-family: monospace;
+}
+
+.parcela-periodo {
+  font-size: 11px;
+  color: #7f8c8d;
+  padding: 3px 8px;
+  background-color: #f8f9fa;
+  border-radius: 3px;
+}
+
+/* LINHA 2: VENCIMENTO */
+.parcela-vencimento-line {
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #e9ecef;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.parcela-vencimento-label {
+  font-size: 11px;
+  color: #7f8c8d;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-weight: 600;
+  font-family: 'Bebas Neue', cursive;
+}
+
+.parcela-vencimento-value {
+  font-size: 11px;
+  font-weight: 600;
+  color: #2c3e50;
+  font-family: 'Roboto', sans-serif;
+}
+
+/* LINHA 3: VALOR */
+.parcela-valor {
+  font-size: 11px;
+  font-weight: 700;
+  color: #27ae60;
+}
+
+/* SELEÇÃO GERAL */
+.selecao-geral-header {
+  margin-bottom: 15px;
+  padding-bottom: 15px;
+  border-bottom: 1px solid #dee2e6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.selecao-geral-checkbox {
+  cursor: pointer;
+  width: 16px;
+  height: 16px;
+}
+
+.selecao-geral-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #495057;
+  cursor: pointer;
+  font-family: 'Roboto', sans-serif;
+}
+
+/* CHECKBOX ITEMS - ESTILOS PARA SELEÇÃO */
+.checkbox-item-selecao-todos {
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid #dee2e6;
+}
+
+.checkbox-item-selecao-todos input {
+  cursor: pointer;
+}
+
+.checkbox-item-selecao-todos span {
+  font-weight: 600;
+  color: #2c3e50;
+}
+
+/* botão small adicional limpar filtro */
+
+.btn-cancel-small {
+  background: #e0e0e0;
+  color: #2c3e50;
+  border: none;
+  padding: 6px 10px;
+  border-radius: 3px;
+  cursor: pointer;
+  font-weight: 500;
+  font-size: 8px;
+  line-height: 1;
+  height: auto;
+  transition: all 0.2s;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Roboto', sans-serif !important;
+}
+
+.etapa-header .btn-cancel-small {
+  margin-left: auto;
+}

@@ -95,27 +95,31 @@
 }
 
 .admin-link {
-  display: block;
-  padding: 6px 10px;
-  background-color: #e74c3c;
-  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 12px;
+  background-color: transparent;
+  color: #e74c3c;
   text-decoration: none;
   border-radius: 3px;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 400;
   transition: all 0.2s;
   white-space: nowrap;
   font-family: 'Roboto', sans-serif;
+  min-width: 44px;
+  min-height: 44px;
 }
 
 .admin-link:hover {
-  background-color: #c0392b;
-  color: white;
+  background-color: transparent;
+  color: #c0392b;
 }
 
 .admin-link.active {
-  background-color: #c0392b;
-  color: white;
+  background-color: transparent;
+  color: #c0392b;
   font-weight: 600;
 }
 

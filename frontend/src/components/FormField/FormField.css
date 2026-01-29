@@ -3,7 +3,6 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    margin-bottom: 10px;
   }
 
   .form-label {
@@ -35,23 +34,12 @@
     font-size: 10px;
   }
 
-  .form-field input,
-  .form-field select,
-  .form-field textarea {
-    padding: 4px 6px;
-    border: 1px solid #dee2e6;
-    border-radius: 3px;
-    font-size: 0.875rem;
-    transition: border-color 0.2s;
-    font-family: 'Roboto', sans-serif;
-  }
-
   .form-field input:focus,
   .form-field select:focus,
   .form-field textarea:focus {
     outline: none;
-    border-color: #4A9A2A;
-    box-shadow: 0 0 0 2px rgba(74, 154, 42, 0.1);
+    border-color: #2c3e50;
+    box-shadow: 0 0 0 2px rgba(44, 62, 80, 0.1);
   }
 
   .form-field input.error,

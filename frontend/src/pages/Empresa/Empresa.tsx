@@ -67,7 +67,7 @@ export const Empresa = () => {
 
   if (isLoading) {
     return (
-      <div className="empresa-page">
+      <div className="empresa-page empresa-loading">
         <LoadingSpinner message="Carregando dados da empresa..." />
       </div>
     );
@@ -106,13 +106,16 @@ export const Empresa = () => {
   return (
     <div className="empresa-page">
       <div className="page-header">
-        <h1>Dados da Empresa</h1>
-        <p>Configure os dados da empresa para geração de remessas CNAB 240</p>
+        <div className="page-header-content">
+          <h1>Dados da Empresa</h1>
+          <p>Configure os dados da empresa para geração de remessas CNAB 240</p>
+        </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="empresa-form">
+      <div className="empresa-container">
+        <form onSubmit={handleSubmit} className="empresa-form">
         <div className="form-section">
-          <h3>📋 Identificação</h3>
+          <h3>Identificação</h3>
           
           <div className="form-row">
             <div className="form-field">
@@ -181,7 +184,7 @@ export const Empresa = () => {
         </div>
 
         <div className="form-section">
-          <h3>🏦 Dados Bancários (Sicoob)</h3>
+          <h3>Dados Bancários (Sicoob)</h3>
           
           <div className="form-row">
             <div className="form-field">
@@ -244,7 +247,7 @@ export const Empresa = () => {
         </div>
 
         <div className="form-section">
-          <h3>🔢 Configurações Sicoob</h3>
+          <h3>Configurações Sicoob</h3>
           <p className="form-help-text">Campos necessários para geração de nosso número e código de barras. Se não preenchidos, serão usados os valores do arquivo .env como padrão.</p>
           
           <div className="form-row">
@@ -263,7 +266,7 @@ export const Empresa = () => {
                 placeholder="3042"
                 maxLength={4}
               />
-              <small>Padrão do .env: 3042</small>
+              <small>Padrão Sicoob: 3042</small>
             </div>
 
             <div className="form-field">
@@ -278,10 +281,10 @@ export const Empresa = () => {
                   const value = e.target.value.replace(/\D/g, '').substring(0, 10);
                   handleChange('codigo_cliente', value);
                 }}
-                placeholder="0002317354"
+                placeholder="2317354"
                 maxLength={10}
               />
-              <small>Padrão do .env: 0002317354</small>
+              <small>Padrão Sicoob: 2317354</small>
             </div>
 
             <div className="form-field">
@@ -299,7 +302,7 @@ export const Empresa = () => {
                 placeholder="01"
                 maxLength={2}
               />
-              <small>Padrão do .env: 01 (deixe vazio para usar o padrão)</small>
+              <small>Padrão Sicoob: 01</small>
             </div>
           </div>
         </div>
@@ -322,6 +325,7 @@ export const Empresa = () => {
           </button>
         </div>
       </form>
+      </div>
     </div>
   );
 };

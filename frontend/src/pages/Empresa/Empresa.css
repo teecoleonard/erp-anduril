@@ -1,75 +1,21 @@
 /* Empresa fixo para aplicativo desktop - tamanhos em pixels */
 .empresa-page {
-  max-width: 900px;
-  margin: 0 auto;
-  padding: 16px;
-}
-
-.page-header {
-  margin-bottom: 12px;
-}
-
-.empresa-page .page-header h1 {
-  margin: 0 0 4px 0;
-  color: #2c3e50;
-  font-size: 30px !important;
-  font-family: 'Bebas Neue', cursive;
-  font-weight: 600;
-}
-
-.page-header p {
+  max-width: 100%;
   margin: 0;
-  color: #7f8c8d;
-  font-size: 11px;
+}
+
+.empresa-container {
+  background: white;
+  border-radius: 6px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  padding: 16px;
 }
 
 .empresa-form {
-  background: white;
-  border-radius: 6px;
-  padding: 16px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  width: 100%;
 }
 
-.form-section {
-  margin-bottom: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid #e9ecef;
-}
-
-.form-section:last-of-type {
-  border-bottom: none;
-  margin-bottom: 0;
-  padding-bottom: 0;
-}
-
-.form-section h3 {
-  margin: 0 0 10px 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: #2c3e50;
-}
-
-.form-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.form-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.form-field label {
-  font-size: 11px;
-  font-weight: 500;
-  color: #495057;
-  line-height: 1.4;
-  display: inline-block;
-  text-align: left;
-}
+/* Form field styles from global.css */
 
 .form-field label .required {
   color: #dc3545;
@@ -81,39 +27,22 @@
   font-weight: normal;
   color: #6c757d;
   font-size: 10px;
-}
-
-.form-field input,
-.form-field select {
-  padding: 6px 8px;
-  border: 1px solid #dee2e6;
-  border-radius: 3px;
-  font-size: 12px;
-  color: #495057;
-  transition: border-color 0.2s;
-  height: 28px;
-  box-sizing: border-box;
-  width: 100%;
-}
-
-.form-field input:focus,
-.form-field select:focus {
-  outline: none;
-  border-color: #3498db;
-  box-shadow: 0 0 0 2px rgba(52, 152, 219, 0.1);
+  font-family: 'Roboto', sans-serif;
 }
 
 .form-field .char-count {
   font-size: 10px;
   color: #6c757d;
   text-align: right;
+  font-family: 'Roboto', sans-serif;
 }
 
 .form-help-text {
   font-size: 10px;
   color: #6c757d;
-  margin: 0 0 10px 0;
+  margin: 0;
   font-style: italic;
+  font-family: 'Roboto', sans-serif;
 }
 
 .form-actions {
@@ -125,44 +54,19 @@
   border-top: 1px solid #e9ecef;
 }
 
-.form-actions button {
-  padding: 8px 16px;
-  font-size: 11px;
-  border-radius: 3px;
-  cursor: pointer;
-  transition: all 0.2s;
-  font-weight: 500;
-  border: none;
-  min-height: 28px;
-}
+/* Button styles moved to global.css/buttons.css */
 
 .form-actions button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
 
-.btn-primary {
-  background-color: #3498db;
-  color: white;
-}
-
-.btn-primary:hover:not(:disabled) {
-  background-color: #2980b9;
-}
-
-.btn-secondary {
-  background-color: #95a5a6;
-  color: white;
-}
-
-.btn-secondary:hover:not(:disabled) {
-  background-color: #7f8c8d;
-}
+/* Button styles moved to global.css/buttons.css */
 
 /* Loading state */
-.empresa-page > div:first-child {
+.empresa-page.empresa-loading {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 400px;
+  min-height: 300px;
 }

@@ -41,7 +41,8 @@ export const CNAB = () => {
     queryFn: () => cnabService.listarRetornos(10),
   });
 
-  const boletos = listQuery.data || [];
+  // Filtrar apenas boletos SEM remessa (numero_remessa vazio)
+  const boletos = (listQuery.data || []).filter(b => !b.numero_remessa);
   const isLoading = listQuery.isLoading;
 
   // Verificar se dados da empresa estão configurados
@@ -242,11 +243,14 @@ export const CNAB = () => {
   return (
     <div className="cnab-page">
       <div className="page-header">
-        <h1>CNAB</h1>
-        <p>Gerenciamento de Remessas e Retornos CNAB 240 - Sicoob</p>
+        <div className="page-header-content">
+          <h1>CNAB</h1>
+          <p>Gerenciamento de Remessas e Retornos CNAB 240 - Sicoob</p>
+        </div>
       </div>
 
-      <div className="cnab-sections">
+      <div className="cnab-container">
+        <div className="cnab-sections">
         <div className="cnab-card">
           <h2>Remessas</h2>
           <p>Gere arquivos de remessa CNAB 240 no formato Sicoob para envio ao banco</p>
@@ -270,10 +274,10 @@ export const CNAB = () => {
             Processar Retorno
           </button>
         </div>
-      </div>
+        </div>
 
-      {/* Histórico */}
-      <div className="historico-section">
+        {/* Histórico */}
+        <div className="historico-section">
         <div className="historico-remessas">
           <h2>Histórico de Remessas</h2>
           {remessasHistorico.length === 0 ? (
@@ -344,6 +348,7 @@ export const CNAB = () => {
             </div>
           )}
         </div>
+        </div>
       </div>
 
       {/* Modal Gerar Remessa */}
@@ -376,14 +381,14 @@ export const CNAB = () => {
           {/* Aviso sobre dados da empresa */}
           {!dadosEmpresaConfigurados && (
             <div className="alert-warning">
-              <strong>⚠️ Atenção:</strong> Os dados da empresa não estão configurados. 
+              <strong>Atenção:</strong> Os dados da empresa não estão configurados. 
               Configure os dados em <strong>"Dados da Empresa"</strong> antes de gerar a remessa.
             </div>
           )}
 
           {/* Nota sobre configuração do Sicoob */}
           <div className="alert-info">
-            <strong>ℹ️ Informação:</strong> Configurações do Sicoob para geração da remessa:
+            <strong>Informação:</strong> Configurações do Sicoob para geração da remessa:
             <ul>
               <li>Carteira: {empresa?.carteira || '1'}</li>
               <li>Cooperativa: {empresa?.codigo_cooperativa || '3042'}</li>
@@ -394,7 +399,7 @@ export const CNAB = () => {
           </div>
 
           <div className="form-section">
-            <h3>📋 Configurações da Remessa</h3>
+            <h3>Configurações da Remessa</h3>
             
             <div className="form-row">
               <div className="form-field">
@@ -563,7 +568,7 @@ export const CNAB = () => {
             </div>
           </div>
 
-          <div className="form-section">
+          <div className="form-section-cnab">
             <div className="boletos-header">
               <h3>Selecionar Boletos</h3>
               <button
@@ -620,7 +625,7 @@ export const CNAB = () => {
             )}
           </div>
 
-          <div className="form-actions">
+          <div className="form-actions-footer">
             <button
               type="button"
               className="btn-secondary"

@@ -15,12 +15,13 @@ export const contratoSchema = z.object({
   ),
   corretor: z.string().optional(),
   data_assinatura: z.string().optional(),
-  data_vencimento: z.string().optional(),
+  // ✅ REMOVIDO: data_vencimento - agora calculada automaticamente pelo backend
   indice_de_reajuste: z.number().min(0, 'Índice de reajuste deve ser maior ou igual a zero').optional(),
   data_do_ultimo_reajuste: z.string().optional(),
   primeira_parcela: z.number().min(0, 'Primeira parcela deve ser maior ou igual a zero').optional(),
   contrato_especial: z.boolean().optional(),
-  dia_do_vencimento: z.number().int().min(1, 'Dia deve estar entre 1 e 31').max(31, 'Dia deve estar entre 1 e 31').optional(),
+  // ✅ NOVO: dia_do_vencimento agora é obrigatório
+  dia_do_vencimento: z.number().int().min(1, 'Dia deve estar entre 1 e 31').max(31, 'Dia deve estar entre 1 e 31'),
   status: z.enum(['ativo', 'inativo', 'cancelado', 'finalizado', 'inadimplente', 'a_vencer', 'vencido']).optional(),
 }).refine((data) => {
   if (data.valor_entrada !== undefined && data.valor_entrada >= data.valor_total) {

@@ -1,5 +1,6 @@
 import { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { FaCog } from 'react-icons/fa';
 import logoPlaceholder from '../../assets/logo.svg';
 import './Layout.css';
 
@@ -84,7 +85,7 @@ export const Layout = ({ children }: LayoutProps) => {
               className={`admin-link ${isActive('/admin') ? 'active' : ''}`}
               title="Painel de Administração"
             >
-              🔧 Serviços
+              <FaCog size={24} />
             </Link>
           </div>
         </div>

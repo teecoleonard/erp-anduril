@@ -39,16 +39,17 @@ export const ContratoForm = ({
         taxa: contrato.taxa ?? undefined,
         corretor: contrato.corretor || '',
         data_assinatura: contrato.data_assinatura || '',
-        data_vencimento: contrato.data_vencimento || '',
         indice_de_reajuste: contrato.indice_de_reajuste ?? undefined,
         data_do_ultimo_reajuste: contrato.data_do_ultimo_reajuste || '',
         primeira_parcela: contrato.primeira_parcela ?? undefined,
         contrato_especial: contrato.contrato_especial || false,
         status: contrato.status || 'ativo',
+        dia_do_vencimento: contrato.dia_do_vencimento ?? 15, // Padrão: dia 15
       };
     }
     return {
       status: 'ativo',
+      dia_do_vencimento: 15, // Padrão: dia 15
     } as ContratoFormData;
   }, [contrato]);
 
@@ -179,6 +180,7 @@ export const ContratoForm = ({
             min="0.01"
             {...register('valor_total', { valueAsNumber: true })}
             className={errors.valor_total ? 'error' : ''}
+            disabled={!!contrato}
           />
         </FormField>
 
@@ -192,6 +194,7 @@ export const ContratoForm = ({
             step="0.01"
             min="0"
             {...register('valor_entrada', { valueAsNumber: true })}
+            disabled={!!contrato}
           />
         </FormField>
       </div>
@@ -207,6 +210,7 @@ export const ContratoForm = ({
             min="1"
             {...register('quantidade_parcelas', { valueAsNumber: true })}
             className={errors.quantidade_parcelas ? 'error' : ''}
+            disabled={!!contrato}
           />
         </FormField>
 
@@ -215,6 +219,7 @@ export const ContratoForm = ({
             type="number"
             min="1"
             {...register('prazo', { valueAsNumber: true })}
+            disabled={!!contrato}
           />
         </FormField>
       </div>
@@ -233,17 +238,22 @@ export const ContratoForm = ({
         </FormField>
 
         <FormField label="Data de Assinatura" error={errors.data_assinatura?.message}>
-          <input type="date" {...register('data_assinatura')} />
-        </FormField>
-      </div>
-
-      <div className="form-row">
-        <FormField label="Data de Vencimento" error={errors.data_vencimento?.message}>
-          <input type="date" {...register('data_vencimento')} />
+          <input type="date" {...register('data_assinatura')} disabled={!!contrato} />
         </FormField>
 
-        <FormField label="Nome Corretor" error={errors.corretor?.message}>
-          <input type="text" {...register('corretor')} />
+        <FormField 
+          label="Dia do Vencimento" 
+          error={errors.dia_do_vencimento?.message}
+          hint="Dia do mês (1-31) para vencimento anual do contrato"
+          required
+        >
+          <input
+            type="number"
+            min="1"
+            max="31"
+            {...register('dia_do_vencimento', { valueAsNumber: true })}
+            placeholder="Ex: 15"
+          />
         </FormField>
       </div>
 
@@ -261,6 +271,7 @@ export const ContratoForm = ({
             step="0.01"
             min="0"
             {...register('primeira_parcela', { valueAsNumber: true })}
+            disabled={!!contrato}
           />
         </FormField>
       </div>
@@ -375,7 +386,7 @@ export const ContratoForm = ({
       </div>
 
       <div className="form-actions">
-        <button type="button" className="btn-secondary" onClick={onCancel} disabled={isLoading}>
+        <button type="button" className="btn-cancel" onClick={onCancel} disabled={isLoading}>
           Cancelar
         </button>
         <button type="submit" className="btn-primary" disabled={isLoading}>
