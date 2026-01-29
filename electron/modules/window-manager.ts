@@ -1,5 +1,6 @@
 import { BrowserWindow, app } from 'electron';
 import * as path from 'path';
+import * as fs from 'fs';
 import { logger } from './logger';
 import { getWindowStateManager, WindowState } from './window-state';
 
@@ -20,6 +21,33 @@ export class WindowManager {
     this.windowState = this.windowStateManager.loadState();
   }
 
+  private getIconPath(): string {
+    // Em desenvolvimento: buscar de electron/assets/
+    if (this.options.isDev) {
+      const devIconPath = path.join(__dirname, '..', '..', 'assets', 'icon.ico');
+      logger.debug(`[Window] Procurando ícone em DEV: ${devIconPath}`);
+      
+      if (fs.existsSync(devIconPath)) {
+        logger.info(`[Window] Ícone encontrado (DEV): ${devIconPath}`);
+        return devIconPath;
+      }
+      logger.warn(`[Window] Ícone não encontrado em DEV: ${devIconPath}`);
+    }
+
+    // Em produção: buscar de process.resourcesPath/assets/
+    const prodIconPath = path.join(process.resourcesPath || '', 'assets', 'icon.ico');
+    logger.debug(`[Window] Procurando ícone em PROD: ${prodIconPath}`);
+    
+    if (fs.existsSync(prodIconPath)) {
+      logger.info(`[Window] Ícone encontrado (PROD): ${prodIconPath}`);
+      return prodIconPath;
+    }
+    logger.warn(`[Window] Ícone não encontrado em PROD: ${prodIconPath}`);
+
+    // Fallback: retornar caminho mesmo que não exista (Electron usará padrão)
+    return prodIconPath;
+  }
+
   /**
    * Cria a janela principal com estado restaurado
    */
@@ -29,6 +57,8 @@ export class WindowManager {
     const preloadPath = this.options.preloadPath || path.join(__dirname, 'preload.js');
 
     // Usar estado restaurado ou valores padrão
+    const iconPath = this.getIconPath();
+    
     const windowConfig = {
       x: this.windowState.x,
       y: this.windowState.y,
@@ -36,6 +66,7 @@ export class WindowManager {
       height: this.windowState.height,
       minWidth: 1000,
       minHeight: 600,
+      icon: iconPath,
       webPreferences: {
         preload: preloadPath,
         nodeIntegration: false,

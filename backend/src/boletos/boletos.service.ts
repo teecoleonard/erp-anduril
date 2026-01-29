@@ -20,10 +20,13 @@ export interface Boleto {
   valor_parcela: number;
   data_vencimento: string;
   data_pagamento?: string;
+  valor_pago?: number;
   status: StatusBoleto;
   codigo_barras?: string;
   linha_digitavel?: string;
   observacoes?: string;
+  numero_remessa?: string;
+  remessa_id?: number;
   created_at: string;
   updated_at: string;
 }
@@ -48,10 +51,12 @@ export class BoletosService {
         b.numero_boleto, b.nosso_numero, b.parcela, b.valor_parcela,
         b.data_vencimento, b.data_pagamento, b.status,
         b.codigo_barras, b.linha_digitavel, b.observacoes,
-        b.created_at, b.updated_at
+        b.created_at, b.updated_at,
+        rb.remessa_id, rc.numero_remessa
       FROM boletos b
-      LEFT JOIN contratos c ON b.contrato_id = c.id
       LEFT JOIN cadastro_contratual cc ON b.cliente_id = cc.id
+      LEFT JOIN remessa_boletos rb ON b.id = rb.boleto_id
+      LEFT JOIN remessas_cnab rc ON rb.remessa_id = rc.id
       WHERE 1=1
     `;
     const params: any[] = [];
@@ -320,6 +325,8 @@ export class BoletosService {
   async gerarBoletosManualmente(filtros: {
     contrato_id?: number;
     contrato_ids?: number[];
+    parcelas?: number[];
+    boletos_agrupados?: { [contrato_id: number]: number[] };
     mes?: number;
     ano?: number;
     data_vencimento_inicio?: string;
@@ -327,6 +334,9 @@ export class BoletosService {
   }): Promise<{ quantidadeGerados: number; boletosIds: number[] }> {
     const db = this.databaseService.getDb();
     const boletosIds: number[] = [];
+
+    // DEBUG: Log dos filtros recebidos
+    console.log('🔍 FILTROS RECEBIDOS:', JSON.stringify(filtros, null, 2));
 
     // Se contrato_id ou contrato_ids foram fornecidos, gerar boletos para esses contratos
     if (filtros.contrato_id || (filtros.contrato_ids && filtros.contrato_ids.length > 0)) {
@@ -341,12 +351,41 @@ export class BoletosService {
           throw new NotFoundException(`Contrato com ID ${contratoId} não encontrado`);
         }
 
+        console.log(`\n📋 CONTRATO ENCONTRADO: ID ${contratoId}, Quantidade Parcelas: ${contrato.quantidade_parcelas}`);
+
+        // Determinar quais parcelas devem ser geradas para este contrato
+        let parcelasParaGerar: number[] = [];
+        
+        if (filtros.parcelas && filtros.parcelas.length > 0 && filtros.contrato_id) {
+          // Modo contrato único com parcelas específicas
+          parcelasParaGerar = filtros.parcelas;
+          console.log(`✅ Modo CONTRATO ÚNICO - Parcelas selecionadas: ${parcelasParaGerar.join(', ')}`);
+        } else if (filtros.boletos_agrupados && filtros.boletos_agrupados[contratoId] && filtros.boletos_agrupados[contratoId].length > 0) {
+          // Modo múltiplos contratos com parcelas agrupadas
+          parcelasParaGerar = filtros.boletos_agrupados[contratoId];
+          console.log(`✅ Modo MÚLTIPLOS CONTRATOS - Parcelas para contrato ${contratoId}: ${parcelasParaGerar.join(', ')}`);
+        } else {
+          // Gerar todas as parcelas do contrato (apenas se não houve filtro de seleção)
+          parcelasParaGerar = Array.from({ length: contrato.quantidade_parcelas }, (_, i) => i + 1);
+          console.log(`⚠️ Nenhum filtro especificado - Gerando TODAS as ${parcelasParaGerar.length} parcelas`);
+        }
+
+        console.log(`\n🔄 INICIANDO LOOP - Total de parcelas a processar: ${parcelasParaGerar.length}`);
+
         // Gerar boletos para o contrato
         // Usar a mesma lógica do ContratosService.gerarBoletosSync
         const dataBase = new Date(contrato.data_assinatura);
         const diaBase = dataBase.getDate();
 
-        for (let parcela = 1; parcela <= contrato.quantidade_parcelas; parcela++) {
+        for (const parcela of parcelasParaGerar) {
+          console.log(`\n  ➡️ Processando PARCELA ${parcela}...`);
+          
+          // Validar parcela
+          if (parcela < 1 || parcela > contrato.quantidade_parcelas) {
+            console.log(`  ❌ PARCELA INVÁLIDA: ${parcela} está fora do intervalo [1-${contrato.quantidade_parcelas}]`);
+            continue;
+          }
+
           // Verificar se o boleto para esta parcela específica já existe
           const boletoExistente = db
             .prepare('SELECT id FROM boletos WHERE contrato_id = ? AND parcela = ?')
@@ -354,8 +393,11 @@ export class BoletosService {
 
           if (boletoExistente) {
             // Se o boleto para esta parcela já existe, pular para a próxima
+            console.log(`  ⏭️ BOLETO JÁ EXISTE: ID ${boletoExistente.id} - PULANDO`);
             continue;
           }
+          
+          console.log(`  ✨ BOLETO NÃO EXISTE - Prosseguindo com geração...`);
           const dataVencimento = new Date(dataBase);
           const mesBase = dataVencimento.getMonth(); // 0-11 (Janeiro = 0, Dezembro = 11)
           const anoBase = dataVencimento.getFullYear();
@@ -375,6 +417,7 @@ export class BoletosService {
           dataVencimento.setDate(diaFinal);
 
           const dataVencimentoStr = dataVencimento.toISOString().split('T')[0];
+          console.log(`  📅 Data vencimento calculada: ${dataVencimentoStr}`);
           
           // Se há filtros de período, verificar se a data está dentro do intervalo
           if (filtros.data_vencimento_inicio || filtros.data_vencimento_fim) {
@@ -384,6 +427,7 @@ export class BoletosService {
             
             if (!dentroIntervalo) {
               // Data fora do intervalo, pular esta parcela
+              console.log(`  ⏭️ Data fora do intervalo [${filtros.data_vencimento_inicio} a ${filtros.data_vencimento_fim}] - PULANDO`);
               continue;
             }
           }
@@ -399,6 +443,8 @@ export class BoletosService {
             .prepare('SELECT id FROM cadastro_simplificado WHERE cadastro_contratual_id = ? LIMIT 1')
             .get(contrato.cliente_id) as { id: number } | undefined;
           const cadastroSimplificadoId = cadastroSimplificado?.id || null;
+
+          console.log(`  💾 INSERINDO BOLETO: ${numeroBoleto} | Parcela: ${parcela} | Valor: R$ ${valorParcelaAtual} | Vencimento: ${dataVencimentoStr}`);
 
           const result = db
             .prepare(
@@ -419,7 +465,9 @@ export class BoletosService {
             );
 
           boletosIds.push(result.lastInsertRowid as number);
+          console.log(`  ✅ BOLETO INSERIDO COM SUCESSO! ID: ${result.lastInsertRowid}`);
         }
+        console.log(`\n✨ CONTRATO ${contratoId} FINALIZADO - ${boletosIds.length} boleto(s) inserido(s)\n`);
       }
     } else if (filtros.mes && filtros.ano) {
       // Gerar boletos para todos os contratos com vencimento no mês/ano especificado
@@ -588,6 +636,11 @@ export class BoletosService {
         'É necessário fornecer pelo menos um filtro: contrato_id, contrato_ids, mes/ano ou intervalo de datas',
       );
     }
+
+    console.log(`\n${'='.repeat(60)}`);
+    console.log(`🎉 PROCESSO FINALIZADO`);
+    console.log(`📊 RESULTADO FINAL: ${boletosIds.length} boleto(s) criado(s)`);
+    console.log(`${'='.repeat(60)}\n`);
 
     return {
       quantidadeGerados: boletosIds.length,

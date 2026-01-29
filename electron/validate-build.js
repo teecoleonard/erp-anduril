@@ -245,6 +245,39 @@ function main() {
   } else {
     log(`Electron main.js não compilado - Execute: npm run build:prod`, 'error');
   }
+  
+  section('8. ÍCONES E ASSETS');
+
+  const assetsDir = path.join(electronDir, 'assets');
+  const iconFile = path.join(assetsDir, 'icon.ico');
+
+  if (fs.existsSync(assetsDir)) {
+    log(`Diretório assets existe`, 'success');
+  } else {
+    log(`Diretório assets NÃO EXISTE: ${assetsDir}`, 'error');
+    errorCount++;
+  }
+
+  if (fs.existsSync(iconFile)) {
+    const stat = fs.statSync(iconFile);
+    log(`Ícone encontrado (${(stat.size / 1024).toFixed(1)}KB)`, 'success');
+  } else {
+    log(`Ícone NÃO ENCONTRADO: ${iconFile}`, 'error');
+    errorCount++;
+  }
+
+  // Validar que assets está em extraResources
+  const pkg = JSON.parse(fs.readFileSync(path.join(electronDir, 'package.json'), 'utf8'));
+  const hasAssetsInExtra = pkg.build?.extraResources?.some(r => 
+    (r.from && r.from.includes('assets')) || r.to === 'assets'
+  );
+
+  if (hasAssetsInExtra) {
+    log(`Assets incluído em extraResources`, 'success');
+  } else {
+    log(`Assets NÃO está em extraResources - ADICIONÁ-LO!`, 'error');
+    errorCount++;
+  }
 
   // ========== Sumário ==========
   section('SUMÁRIO');

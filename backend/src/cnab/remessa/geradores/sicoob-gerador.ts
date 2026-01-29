@@ -131,23 +131,18 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
 
   /**
    * Formata código da cooperativa para 5 dígitos conforme especificação Sicoob
-   * Regra: Se tiver 4 dígitos, adiciona zero à direita (0001 -> 00010)
-   *        Se tiver menos de 4, preenche à esquerda até 4, depois adiciona zero à direita (1 -> 00010)
-   *        Se tiver 5 ou mais, corta para 5 dígitos
+   * IMPORTANTE: Preenche SEMPRE com zeros à esquerda, NUNCA à direita
+   * Exemplos:
+   *   - 3042 -> 03042 (preenche à esquerda)
+   *   - 1 -> 00001 (preenche à esquerda)
+   *   - 03042 -> 03042 (já tem 5 dígitos)
+   *   - 003042 -> 03042 (corta para 5)
    */
   private formatarCooperativa(codigoCooperativa: string | undefined): string {
     const cooperativaRaw = (codigoCooperativa || '0001').replace(/\D/g, '');
     
-    if (cooperativaRaw.length === 4) {
-      // Se tiver exatamente 4 dígitos, adiciona zero à direita
-      return (cooperativaRaw + '0').slice(0, 5);
-    } else if (cooperativaRaw.length < 4) {
-      // Se tiver menos de 4, preenche à esquerda até 4, depois adiciona zero à direita
-      return (cooperativaRaw.padStart(4, '0') + '0').slice(0, 5);
-    } else {
-      // Se tiver 5 ou mais, corta para 5
-      return cooperativaRaw.slice(0, 5);
-    }
+    // Preenche à esquerda com zeros até ter 5 dígitos, depois corta para 5
+    return cooperativaRaw.padStart(5, '0').slice(0, 5);
   }
 
   gerarHeaderArquivo(dadosEmpresa: DadosEmpresa, numeroSequencial: number): HeaderArquivo {

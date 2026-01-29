@@ -350,13 +350,31 @@ export class RemessaService {
   }
 
   /**
-   * Gera número de remessa único
-   */
+   * Gera número de remessa único no formato: REM + YYYYMM + DDSSSS
+   * Exemplo: REM202608818659
+   * - REM = prefixo
+   * - 2026 = ano
+   * - 08 = mês (zero-padded)
+   * - 81 = dia (zero-padded) + 1º dígito sequência
+   * - 8659 = sequência (contador incremental de remessas)
+   */ 
   private gerarNumeroRemessa(): string {
+    const db = this.databaseService.getDb();
     const data = new Date();
     const ano = data.getFullYear();
-    const timestamp = Date.now().toString().slice(-8);
-    return `REM${ano}${timestamp}`;
+    const mes = String(data.getMonth() + 1).padStart(2, '0');
+    const dia = String(data.getDate()).padStart(2, '0');
+    
+    // Obter próximo número sequencial (último ID + 1)
+    const ultimaRemessa = db
+      .prepare('SELECT id FROM remessas_cnab ORDER BY id DESC LIMIT 1')
+      .get() as { id: number } | undefined;
+    
+    const proximoSequencial = ((ultimaRemessa?.id || 0) + 1).toString().padStart(4, '0');
+    
+    // Formato: REM + YYYY + MM + DD + SSSS
+    // Exemplo: REM202608818659
+    return `REM${ano}${mes}${dia}${proximoSequencial}`;
   }
 
   /**

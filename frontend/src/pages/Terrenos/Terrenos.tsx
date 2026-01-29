@@ -119,7 +119,7 @@ export const Terrenos = () => {
 
   if (isLoading) {
     return (
-      <div className="terrenos-page">
+      <div className="terrenos-page terrenos-loading">
         <LoadingSpinner message="Carregando terrenos..." />
       </div>
     );

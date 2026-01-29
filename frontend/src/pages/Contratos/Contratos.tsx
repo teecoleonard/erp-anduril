@@ -8,7 +8,6 @@ import { notificationService } from '../../services/notification.service';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { prepareFormData } from '../../utils/data-cleaner';
 import { Modal } from '../../components/Modal/Modal';
-import { ConfirmModal } from '../../components/ConfirmModal/ConfirmModal';
 import { ContratoForm } from '../../components/ContratoForm/ContratoForm';
 import { SearchBar } from '../../components/SearchBar/SearchBar';
 import { Pagination } from '../../components/Pagination/Pagination';
@@ -113,12 +112,26 @@ export const Contratos = () => {
           notificationService.success('Contrato removido com sucesso', 'O contrato foi excluído do sistema');
           setDeleteId(null);
         },
+        onError: (error: any) => {
+          const statusCode = error?.response?.status;
+          const message = error?.response?.data?.message;
+          
+          if (statusCode === 409) {
+            notificationService.error('Não é possível excluir este contrato', message || 'Este contrato possui boletos que não podem ser removidos');
+          } else {
+            notificationService.error('Erro ao excluir contrato', message || 'Ocorreu um erro ao tentar excluir o contrato');
+          }
+        },
       });
     }
   };
 
   const handleReajuste = () => {
     if (reajusteId) {
+      console.log(`\n🔄 [CONTRATOS PAGE] Iniciando aplicação de reajuste`);
+      console.log(`[CONTRATOS PAGE] ID do contrato: ${reajusteId}`);
+      console.log(`[CONTRATOS PAGE] Índice de reajuste: ${reajusteIndice}%`);
+      
       reajusteMutation.mutate({ 
         id: reajusteId, 
         data: { 
@@ -126,10 +139,23 @@ export const Contratos = () => {
           data_do_reajuste: new Date().toISOString().split('T')[0]
         } 
       }, {
-        onSuccess: () => {
+        onSuccess: (data) => {
+          console.log(`✅ [CONTRATOS PAGE] Reajuste aplicado com sucesso!`);
+          console.log(`[CONTRATOS PAGE] Contrato atualizado:`, {
+            id: data.id,
+            numero_contrato: data.numero_contrato,
+            saldo_devedor: data.saldo_devedor,
+            indice_de_reajuste: data.indice_de_reajuste,
+            data_do_ultimo_reajuste: data.data_do_ultimo_reajuste,
+          });
           setReajusteId(null);
           setReajusteIndice(0);
           notificationService.success('Reajuste aplicado com sucesso!');
+        },
+        onError: (error: any) => {
+          console.error(`❌ [CONTRATOS PAGE] Erro ao aplicar reajuste:`, error);
+          const errorMsg = error?.response?.data?.message || error?.message || 'Erro desconhecido';
+          notificationService.error('Erro ao aplicar reajuste', errorMsg);
         },
       });
     }
@@ -149,7 +175,7 @@ export const Contratos = () => {
 
   if (isLoading) {
     return (
-      <div className="contratos-page">
+      <div className="contratos-page contratos-loading">
         <LoadingSpinner message="Carregando contratos..." />
       </div>
     );
@@ -362,16 +388,35 @@ export const Contratos = () => {
         )}
       </Modal>
 
-      <ConfirmModal
+      <Modal
         isOpen={deleteId !== null}
         onClose={() => setDeleteId(null)}
-        onConfirm={handleDelete}
         title="Excluir Contrato"
-        message={`Tem certeza que deseja excluir o contrato "${contratos.find((c) => c.id === deleteId)?.numero_contrato}"? Esta ação não pode ser desfeita.`}
-        confirmText="Excluir"
-        variant="danger"
-        isLoading={removeMutation.isPending}
-      />
+        size="small"
+        onRequestClose={() => setDeleteId(null)}
+      >
+        <div style={{ padding: '0.5rem' }}>
+          <p style={{ marginBottom: '1.5rem', fontFamily: 'Roboto, sans-serif' }}>
+            Tem certeza que deseja excluir o contrato "{contratos.find((c) => c.id === deleteId)?.numero_contrato}"? Esta ação não pode ser desfeita.
+          </p>
+          <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end' }}>
+            <button
+              className="btn-cancel"
+              onClick={() => setDeleteId(null)}
+              disabled={removeMutation.isPending}
+            >
+              Cancelar
+            </button>
+            <button
+              className="btn-delete"
+              onClick={handleDelete}
+              disabled={removeMutation.isPending}
+            >
+              {removeMutation.isPending ? 'Excluindo...' : 'Excluir'}
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       <Modal
         isOpen={reajusteId !== null}
@@ -379,6 +424,7 @@ export const Contratos = () => {
         title="Reajustar Contrato"
         size="small"
         onRequestClose={() => setReajusteId(null)}
+        hasChanges={false}
       >
         <div style={{ padding: '1.5rem' }}>
           <div style={{ marginBottom: '1.5rem' }}>
@@ -387,7 +433,6 @@ export const Contratos = () => {
             </label>
             <input
               type="number"
-              step="0.01"
               min="0"
               value={reajusteIndice}
               onChange={(e) => setReajusteIndice(Number(e.target.value))}

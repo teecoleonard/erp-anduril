@@ -8,6 +8,7 @@ import { Clientes } from './pages/Clientes/Clientes';
 import { Terrenos } from './pages/Terrenos/Terrenos';
 import { Contratos } from './pages/Contratos/Contratos';
 import { Boletos } from './pages/Boletos/Boletos';
+import { GerarBoletos } from './pages/GerarBoletos/GerarBoletos';
 import { CNAB } from './pages/CNAB/CNAB';
 import { Empresa } from './pages/Empresa/Empresa';
 import { Admin } from './pages/Admin/Admin';
@@ -103,6 +104,7 @@ useEffect(() => {
           <Route path="/terrenos" element={<Terrenos />} />
           <Route path="/contratos" element={<Contratos />} />
           <Route path="/boletos" element={<Boletos />} />
+          <Route path="/boletos/gerar" element={<GerarBoletos />} />
           <Route path="/cnab" element={<CNAB />} />
           <Route path="/empresa" element={<Empresa />} />
           <Route path="/admin" element={<Admin />} />

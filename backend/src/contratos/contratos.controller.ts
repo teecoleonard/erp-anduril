@@ -49,6 +49,8 @@ export class ContratosController {
     @Param('id', ParseIntPipe) id: number,
     @Body() updateReajusteDto: UpdateReajusteDto,
   ) {
+    console.log(`\n📋 [CONTROLLER] POST /contratos/${id}/reajustar`);
+    console.log(`[CONTROLLER] Body recebido:`, updateReajusteDto);
     return this.contratosService.aplicarReajuste(id, updateReajusteDto);
   }
 
@@ -56,5 +58,15 @@ export class ContratosController {
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.contratosService.remove(id);
+  }
+
+  @Get('/dashboard/estatisticas')
+  obterEstatisticas() {
+    return this.contratosService.obterEstatisticasContratos();
+  }
+
+  @Get('/dashboard/reajuste-pendente')
+  listarComReajustePendente() {
+    return this.contratosService.listarComReajustePendente();
   }
 }

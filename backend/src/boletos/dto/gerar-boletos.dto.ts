@@ -3,6 +3,7 @@ import {
   IsInt,
   IsArray,
   IsDateString,
+  IsObject,
   Min,
   Max,
 } from 'class-validator';
@@ -16,6 +17,15 @@ export class GerarBoletosDto {
   @IsArray({ message: 'IDs de contratos deve ser um array' })
   @IsInt({ each: true, message: 'Cada ID de contrato deve ser um número inteiro' })
   contrato_ids?: number[];
+
+  @IsOptional()
+  @IsArray({ message: 'Parcelas deve ser um array de números' })
+  @IsInt({ each: true, message: 'Cada parcela deve ser um número inteiro' })
+  parcelas?: number[];
+
+  @IsOptional()
+  @IsObject({ message: 'Boletos agrupados deve ser um objeto' })
+  boletos_agrupados?: { [contrato_id: number]: number[] };
 
   @IsOptional()
   @IsInt({ message: 'Mês deve ser um número inteiro entre 1 e 12' })

@@ -1,8 +1,9 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useBoletos } from '../../hooks/useBoletos';
 import { useContratos } from '../../hooks/useContratos';
 import { usePagination } from '../../hooks/usePagination';
-import { FilterBoletoDto, Boleto, Contrato } from '../../types';
+import { FilterBoletoDto, Boleto } from '../../types';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { SearchBar } from '../../components/SearchBar/SearchBar';
 import { Pagination } from '../../components/Pagination/Pagination';
@@ -14,64 +15,18 @@ import { useQueryClient } from '@tanstack/react-query';
 import './Boletos.css';
 
 export const Boletos = () => {
+  const navigate = useNavigate();
   const [filters, setFilters] = useState<FilterBoletoDto>({});
   const [searchQuery, setSearchQuery] = useState('');
-  const [isGerarModalOpen, setIsGerarModalOpen] = useState(false);
-  const [modoGeracao, setModoGeracao] = useState<'contrato' | 'mes-ano' | 'data'>('contrato');
-  const [modoSelecaoContrato, setModoSelecaoContrato] = useState<'unico' | 'multiplos'>('unico');
-  const [contratoSelecionado, setContratoSelecionado] = useState<number | null>(null);
-  const [contratosSelecionados, setContratosSelecionados] = useState<number[]>([]);
-  const [mes, setMes] = useState<number>(new Date().getMonth() + 1);
-  const [ano, setAno] = useState<number>(new Date().getFullYear());
-  // Meses selecionados para geração antecipada (multi-mês)
-  const [mesesSelecionados, setMesesSelecionados] = useState<number[]>([new Date().getMonth() + 1]);
-  const [dataInicio, setDataInicio] = useState<string>('');
-  const [dataFim, setDataFim] = useState<string>('');
-  const [isGerando, setIsGerando] = useState(false);
-  const [previewData, setPreviewData] = useState<{
-    contratos: Contrato[];
-
-    totalBoletos: number;
-    valorTotal: number;
-  }>({ contratos: [], totalBoletos: 0, valorTotal: 0 });
   const [isLiquidarModalOpen, setIsLiquidarModalOpen] = useState(false);
   const [boletoParaLiquidar, setBoletoParaLiquidar] = useState<Boleto | null>(null);
   const [dataPagamento, setDataPagamento] = useState<string>('');
   const [observacoes, setObservacoes] = useState<string>('');
-  // Estados para filtro de período no contrato específico
-  const [periodoInicio, setPeriodoInicio] = useState<string>('');
-  const [periodoFim, setPeriodoFim] = useState<string>('');
-  const [boletosContrato, setBoletosContrato] = useState<Boleto[]>([]);
-  const [isLoadingBoletosContrato, setIsLoadingBoletosContrato] = useState(false);
-  // Estados para filtro de período em múltiplos contratos
-  const [periodoInicioMultiplos, setPeriodoInicioMultiplos] = useState<string>('');
-  const [periodoFimMultiplos, setPeriodoFimMultiplos] = useState<string>('');
-  const [boletosMultiplosContratos, setBoletosMultiplosContratos] = useState<Boleto[]>([]);
-  const [isLoadingBoletosMultiplos, setIsLoadingBoletosMultiplos] = useState(false);
   const [isLiquidando, setIsLiquidando] = useState(false);
   const [isCancelarModalOpen, setIsCancelarModalOpen] = useState(false);
   const [filtersCancelar, setFiltersCancelar] = useState<FilterBoletoDto>({});
   const [searchQueryCancelar, setSearchQueryCancelar] = useState('');
   const [boletosSelecionadosCancelar, setBoletosSelecionadosCancelar] = useState<Set<number>>(new Set());
-  const mesesDisponiveis = Array.from({ length: 12 }, (_, i) => i + 1);
-
-  const toggleMesSelecionado = (mesValor: number) => {
-    setMesesSelecionados((prev) => {
-      const jaSelecionado = prev.includes(mesValor);
-      const proximo = jaSelecionado
-        ? prev.filter((m) => m !== mesValor)
-        : [...prev, mesValor].sort((a, b) => a - b);
-
-      if (proximo.length === 1) {
-        setMes(proximo[0]);
-      }
-
-      return proximo;
-    });
-  };
-
-  const limparMesesSelecionados = () => setMesesSelecionados([]);
-  const selecionarTodosMeses = () => setMesesSelecionados(mesesDisponiveis);
   
   const { listQuery } = useBoletos(filters);
   const { listQuery: contratosQuery } = useContratos();
@@ -171,7 +126,6 @@ export const Boletos = () => {
     }
 
     try {
-      setIsGerando(true);
       let cancelados = 0;
       let erros = 0;
 
@@ -198,503 +152,8 @@ export const Boletos = () => {
       );
     } catch (errorObj: any) {
       notificationService.error('Erro ao cancelar boletos', errorObj?.message || 'Erro desconhecido');
-    } finally {
-      setIsGerando(false);
     }
   };
-
-  const handleGerarBoletos = async () => {
-    try {
-      setIsGerando(true);
-      let filtros: any = {};
-      let totalGeradosAcumulado = 0;
-
-      if (modoGeracao === 'contrato') {
-        if (modoSelecaoContrato === 'unico') {
-          if (contratoSelecionado) {
-            filtros.contrato_id = contratoSelecionado;
-            // Adicionar filtros de período se estiverem preenchidos
-            if (periodoInicio) filtros.data_vencimento_inicio = periodoInicio;
-            if (periodoFim) filtros.data_vencimento_fim = periodoFim;
-          } else {
-            notificationService.error('Validação', 'Selecione um contrato');
-            setIsGerando(false);
-            return;
-          }
-        } else {
-          if (contratosSelecionados.length > 0) {
-            filtros.contrato_ids = contratosSelecionados;
-            // Adicionar filtros de período se estiverem preenchidos
-            if (periodoInicioMultiplos) filtros.data_vencimento_inicio = periodoInicioMultiplos;
-            if (periodoFimMultiplos) filtros.data_vencimento_fim = periodoFimMultiplos;
-          } else {
-            notificationService.error('Validação', 'Selecione pelo menos um contrato');
-            setIsGerando(false);
-            return;
-          }
-        }
-      } else if (modoGeracao === 'mes-ano') {
-        const mesesParaGerar = (mesesSelecionados.length > 0 ? mesesSelecionados : [mes]).sort((a, b) => a - b);
-        filtros.ano = ano;
-
-        for (const mesSelecionado of mesesParaGerar) {
-          const resultado = await boletosService.gerarBoletosManualmente({ ...filtros, mes: mesSelecionado });
-          totalGeradosAcumulado += resultado.quantidadeGerados;
-        }
-        notificationService.success(
-          'Boletos gerados com sucesso',
-          `Total de ${totalGeradosAcumulado} boleto(s) foram criados para ${mesesParaGerar.length} mês(es)`
-        );
-        // Atualizar lista de boletos
-        queryClient.invalidateQueries({ queryKey: ['boletos'] });
-        // Fechar modal e limpar campos
-        setIsGerarModalOpen(false);
-        setModoSelecaoContrato('unico');
-        setContratoSelecionado(null);
-        setContratosSelecionados([]);
-        setMesesSelecionados([mes]);
-        return;
-      } else if (modoGeracao === 'data') {
-        if (!dataInicio && !dataFim) {
-          notificationService.error('Validação', 'Informe pelo menos uma data');
-          setIsGerando(false);
-          return;
-        }
-        if (dataInicio) filtros.data_vencimento_inicio = dataInicio;
-        if (dataFim) filtros.data_vencimento_fim = dataFim;
-      }
-
-      const resultado = await boletosService.gerarBoletosManualmente(filtros);
-      notificationService.success('Boletos gerados com sucesso', `Total de ${resultado.quantidadeGerados} boleto(s) foram criados`);
-      
-      // Atualizar lista de boletos
-      queryClient.invalidateQueries({ queryKey: ['boletos'] });
-      
-      // Fechar modal e limpar campos
-      setIsGerarModalOpen(false);
-      setModoSelecaoContrato('unico');
-      setContratoSelecionado(null);
-      setContratosSelecionados([]);
-      
-    } catch (errorObj: any) {
-      const errorMessage = errorObj?.response?.data?.message || 'Erro ao gerar boletos';
-      notificationService.error('Erro ao gerar boletos', errorMessage);
-    } finally {
-      setIsGerando(false);
-    }
-  };
-
-  const handleToggleContrato = (contratoId: number) => {
-    setContratosSelecionados((prev) => {
-      const newSelection = prev.includes(contratoId)
-        ? prev.filter((id) => id !== contratoId)
-        : [...prev, contratoId];
-      return newSelection;
-    });
-  };
-
-  // Função auxiliar para calcular o valor total de um contrato
-  // Considera primeira_parcela para a primeira parcela e valor_parcela para as demais
-  const calcularValorTotalContrato = (contrato: any): number => {
-    const quantidadeParcelas = contrato.quantidade_parcelas || 0;
-    if (quantidadeParcelas === 0) return 0;
-    
-    const primeiraParcela = contrato.primeira_parcela ?? contrato.valor_parcela ?? 0;
-    const valorParcela = contrato.valor_parcela || 0;
-    
-    // Primeira parcela + (demais parcelas * valor_parcela)
-    return primeiraParcela + (valorParcela * (quantidadeParcelas - 1));
-  };
-
-  // Função auxiliar para calcular a data de vencimento de uma parcela
-  // Replica a lógica do backend
-  // Usa timezone local consistentemente para evitar problemas de timezone
-  const calcularDataVencimento = (dataAssinatura: string, parcela: number): Date => {
-    // Parsear data como local (não UTC) para evitar problemas de timezone
-    // dataAssinatura vem no formato "YYYY-MM-DD" que representa uma data local
-    const [anoStr, mesStr, diaStr] = dataAssinatura.split('-');
-    const anoBase = parseInt(anoStr, 10);
-    const mesBase = parseInt(mesStr, 10) - 1; // getMonth() retorna 0-11
-    const diaBase = parseInt(diaStr, 10);
-    
-    // Calcular mês e ano alvo
-    const mesAlvo = mesBase + parcela;
-    const mesFinal = (mesAlvo - 1) % 12; // 0-11
-    const anoFinal = anoBase + Math.floor((mesAlvo - 1) / 12);
-    
-    // Criar data de vencimento no primeiro dia do mês alvo (timezone local)
-    const dataVencimento = new Date(anoFinal, mesFinal, 1);
-    
-    // Obter último dia do mês alvo
-    const ultimoDiaDoMes = new Date(anoFinal, mesFinal + 1, 0).getDate();
-    const diaFinal = Math.min(diaBase, ultimoDiaDoMes);
-    
-    // Definir dia final (timezone local)
-    dataVencimento.setDate(diaFinal);
-    
-    return dataVencimento;
-  };
-
-  // Função auxiliar para calcular quantos boletos serão gerados para um contrato
-  // baseado nos filtros (mes/ano ou intervalo de datas)
-  const calcularBoletosParaContrato = (contrato: any, filtros: {
-    mes?: number;
-    ano?: number;
-    data_vencimento_inicio?: string;
-    data_vencimento_fim?: string;
-  }): { quantidade: number; valorTotal: number } => {
-    const quantidadeParcelas = contrato.quantidade_parcelas || 0;
-    if (quantidadeParcelas === 0) return { quantidade: 0, valorTotal: 0 };
-    
-    let quantidade = 0;
-    let valorTotal = 0;
-    
-    for (let parcela = 1; parcela <= quantidadeParcelas; parcela++) {
-      const dataVencimento = calcularDataVencimento(contrato.data_assinatura, parcela);
-      
-      // Converter para string no formato YYYY-MM-DD usando timezone local
-      // Evita problemas de timezone ao usar toISOString() que converte para UTC
-      const ano = dataVencimento.getFullYear();
-      const mes = String(dataVencimento.getMonth() + 1).padStart(2, '0');
-      const dia = String(dataVencimento.getDate()).padStart(2, '0');
-      const dataVencimentoStr = `${ano}-${mes}-${dia}`;
-      
-      let deveIncluir = false;
-      
-      if (filtros.mes && filtros.ano) {
-        // Modo mes-ano: verifica se a data de vencimento corresponde ao mês/ano
-        // Usa getMonth() e getFullYear() que já estão no timezone local
-        deveIncluir = (dataVencimento.getMonth() + 1 === filtros.mes) && 
-                      (dataVencimento.getFullYear() === filtros.ano);
-      } else if (filtros.data_vencimento_inicio || filtros.data_vencimento_fim) {
-        // Modo intervalo de datas: verifica se está dentro do intervalo
-        // Compara strings YYYY-MM-DD diretamente (ambas em timezone local)
-        deveIncluir = 
-          (!filtros.data_vencimento_inicio || dataVencimentoStr >= filtros.data_vencimento_inicio) &&
-          (!filtros.data_vencimento_fim || dataVencimentoStr <= filtros.data_vencimento_fim);
-      }
-      
-      if (deveIncluir) {
-        quantidade++;
-        const valorParcelaAtual = parcela === 1 
-          ? (contrato.primeira_parcela ?? contrato.valor_parcela ?? 0)
-          : (contrato.valor_parcela || 0);
-        valorTotal += valorParcelaAtual;
-      }
-    }
-    
-    return { quantidade, valorTotal };
-  };
-
-  // Calcular preview dos dados que serão gerados
-  useEffect(() => {
-    const calcularPreview = () => {
-      if (modoGeracao === 'contrato') {
-        let contratosPreview: any[] = [];
-        
-        if (modoSelecaoContrato === 'unico' && contratoSelecionado) {
-          const contrato = contratos.find(c => c.id === contratoSelecionado);
-          if (contrato) {
-            contratosPreview = [contrato];
-          }
-        } else if (modoSelecaoContrato === 'multiplos' && contratosSelecionados.length > 0) {
-          contratosPreview = contratos.filter(c => contratosSelecionados.includes(c.id));
-        }
-        
-        // Se há período selecionado, calcular apenas os boletos dentro do período
-        // Usar o período correto dependendo do modo de seleção
-        const periodoInicioAtual = modoSelecaoContrato === 'unico' ? periodoInicio : periodoInicioMultiplos;
-        const periodoFimAtual = modoSelecaoContrato === 'unico' ? periodoFim : periodoFimMultiplos;
-        
-        if (periodoInicioAtual || periodoFimAtual) {
-          const contratosComBoletos = contratosPreview
-            .map(contrato => {
-              const { quantidade, valorTotal: valor } = calcularBoletosParaContrato(contrato, {
-                data_vencimento_inicio: periodoInicioAtual || undefined,
-                data_vencimento_fim: periodoFimAtual || undefined,
-              });
-              return {
-                ...contrato,
-                quantidade_boletos_preview: quantidade,
-                valor_total_preview: valor,
-              };
-            })
-            .filter(c => c.quantidade_boletos_preview > 0); // Apenas contratos que terão boletos gerados no período
-          
-          const totalBoletos = contratosComBoletos.reduce((acc, c) => acc + (c.quantidade_boletos_preview || 0), 0);
-          const valorTotal = contratosComBoletos.reduce((acc, c) => acc + (c.valor_total_preview || 0), 0);
-          
-          setPreviewData({
-            contratos: contratosComBoletos,
-            totalBoletos,
-            valorTotal,
-          });
-        } else {
-          // Sem período, mostrar todas as parcelas
-          const totalBoletos = contratosPreview.reduce((acc, c) => acc + (c.quantidade_parcelas || 0), 0);
-          const valorTotal = contratosPreview.reduce((acc, c) => acc + calcularValorTotalContrato(c), 0);
-          
-          setPreviewData({
-            contratos: contratosPreview,
-            totalBoletos,
-            valorTotal,
-          });
-        }
-      } else if (modoGeracao === 'mes-ano' && ano) {
-        const mesesParaGerar = (mesesSelecionados.length > 0 ? mesesSelecionados : (mes ? [mes] : [])).sort((a, b) => a - b);
-        if (mesesParaGerar.length === 0) {
-          setPreviewData({ contratos: [], totalBoletos: 0, valorTotal: 0 });
-          return;
-        }
-
-        // Filtrar contratos ativos
-        const contratosAtivos = contratos.filter(c => c.status === 'ativo');
-        
-        // Calcular boletos que serão gerados para cada contrato somando todos os meses selecionados
-        const contratosComBoletos = contratosAtivos
-          .map(contrato => {
-            let quantidadeTotal = 0;
-            let valorTotalContrato = 0;
-            mesesParaGerar.forEach(mesSelecionado => {
-              const { quantidade, valorTotal: valor } = calcularBoletosParaContrato(contrato, { mes: mesSelecionado, ano });
-              quantidadeTotal += quantidade;
-              valorTotalContrato += valor;
-            });
-            return {
-              ...contrato,
-              quantidade_boletos_preview: quantidadeTotal,
-              valor_total_preview: valorTotalContrato,
-            };
-          })
-          .filter(c => c.quantidade_boletos_preview > 0); // Apenas contratos que terão boletos gerados
-        
-        const totalBoletos = contratosComBoletos.reduce((acc, c) => acc + (c.quantidade_boletos_preview || 0), 0);
-        const valorTotal = contratosComBoletos.reduce((acc, c) => acc + (c.valor_total_preview || 0), 0);
-        
-        setPreviewData({
-          contratos: contratosComBoletos,
-          totalBoletos,
-          valorTotal,
-        });
-      } else if (modoGeracao === 'data' && (dataInicio || dataFim)) {
-        // Filtrar contratos ativos
-        const contratosAtivos = contratos.filter(c => c.status === 'ativo');
-        
-        // Calcular boletos que serão gerados para cada contrato
-        const contratosComBoletos = contratosAtivos
-          .map(contrato => {
-            const { quantidade, valorTotal: valor } = calcularBoletosParaContrato(contrato, {
-              data_vencimento_inicio: dataInicio || undefined,
-              data_vencimento_fim: dataFim || undefined,
-            });
-            return {
-              ...contrato,
-              quantidade_boletos_preview: quantidade,
-              valor_total_preview: valor,
-            };
-          })
-          .filter(c => c.quantidade_boletos_preview > 0); // Apenas contratos que terão boletos gerados
-        
-        const totalBoletos = contratosComBoletos.reduce((acc, c) => acc + (c.quantidade_boletos_preview || 0), 0);
-        const valorTotal = contratosComBoletos.reduce((acc, c) => acc + (c.valor_total_preview || 0), 0);
-        
-        setPreviewData({
-          contratos: contratosComBoletos,
-          totalBoletos,
-          valorTotal,
-        });
-      } else {
-        setPreviewData({ contratos: [], totalBoletos: 0, valorTotal: 0 });
-      }
-    };
-    
-    calcularPreview();
-  }, [modoGeracao, modoSelecaoContrato, contratoSelecionado, contratosSelecionados, contratos, mes, ano, dataInicio, dataFim, periodoInicio, periodoFim, periodoInicioMultiplos, periodoFimMultiplos, mesesSelecionados]);
-
-  // Função para fechar o modal de gerar boletos (chama handleClose do Modal)
-  const handleCloseGerarModal = () => {
-    setIsGerarModalOpen(false);
-    setModoSelecaoContrato('unico');
-    setContratoSelecionado(null);
-    setContratosSelecionados([]);
-    
-    setPeriodoInicio('');
-    setPeriodoFim('');
-    setBoletosContrato([]);
-    setPeriodoInicioMultiplos('');
-    setPeriodoFimMultiplos('');
-    setBoletosMultiplosContratos([]);
-  };
-
-  const carregarBoletosContrato = useCallback(async (contratoId: number, dataInicio?: string, dataFim?: string) => {
-    try {
-      setIsLoadingBoletosContrato(true);
-      
-      // Buscar o contrato
-      const contrato = contratos.find(c => c.id === contratoId);
-      if (!contrato) {
-        setBoletosContrato([]);
-        return;
-      }
-      
-      // Buscar boletos já existentes
-      const boletosExistentes = await boletosService.findByContrato(contratoId);
-      
-      // Calcular quais boletos serão gerados dentro do período
-      const boletosParaGerar: Boleto[] = [];
-      const quantidadeParcelas = contrato.quantidade_parcelas || 0;
-      
-      for (let parcela = 1; parcela <= quantidadeParcelas; parcela++) {
-        const dataVencimento = calcularDataVencimento(contrato.data_assinatura, parcela);
-        const ano = dataVencimento.getFullYear();
-        const mes = String(dataVencimento.getMonth() + 1).padStart(2, '0');
-        const dia = String(dataVencimento.getDate()).padStart(2, '0');
-        const dataVencimentoStr = `${ano}-${mes}-${dia}`;
-        
-        // Verificar se está dentro do período
-        const dentroPeriodo = 
-          (!dataInicio || dataVencimentoStr >= dataInicio) &&
-          (!dataFim || dataVencimentoStr <= dataFim);
-        
-        if (dentroPeriodo) {
-          // Verificar se o boleto já existe
-          const boletoExistente = boletosExistentes.find(b => b.parcela === parcela);
-          
-          if (boletoExistente) {
-            // Se existe e está pendente, incluir
-            if (boletoExistente.status === 'aberto' || boletoExistente.status === 'vencido') {
-              boletosParaGerar.push(boletoExistente);
-            }
-          } else {
-            // Se não existe, criar um boleto virtual para exibição
-            const valorParcelaAtual = parcela === 1 
-              ? (contrato.primeira_parcela ?? contrato.valor_parcela ?? 0)
-              : (contrato.valor_parcela || 0);
-            
-            boletosParaGerar.push({
-              id: 0, // ID temporário (boleto ainda não foi gerado)
-              contrato_id: contratoId,
-              cliente_id: contrato.cliente_id,
-              numero_boleto: `PENDENTE-${contrato.numero_contrato}-${parcela}`,
-              parcela,
-              valor_parcela: valorParcelaAtual,
-              data_vencimento: dataVencimentoStr,
-              status: 'aberto' as const,
-              created_at: '',
-              updated_at: '',
-            } as Boleto);
-          }
-        }
-      }
-      
-      // Ordenar por parcela
-      boletosParaGerar.sort((a, b) => a.parcela - b.parcela);
-      
-      setBoletosContrato(boletosParaGerar);
-    } catch (errorObj) {
-      console.error('Erro ao carregar boletos do contrato:', errorObj);
-      setBoletosContrato([]);
-    } finally {
-      setIsLoadingBoletosContrato(false);
-    }
-  }, [contratos]);
-
-  // Função para carregar boletos de múltiplos contratos dentro de um período
-  const carregarBoletosMultiplosContratos = useCallback(async (contratoIds: number[], dataInicio?: string, dataFim?: string) => {
-    try {
-      setIsLoadingBoletosMultiplos(true);
-      
-      const boletosParaGerar: Boleto[] = [];
-      
-      // Processar cada contrato selecionado
-      for (const contratoId of contratoIds) {
-        const contrato = contratos.find(c => c.id === contratoId);
-        if (!contrato) continue;
-        
-        // Buscar boletos já existentes para este contrato
-        const boletosExistentes = await boletosService.findByContrato(contratoId);
-        const quantidadeParcelas = contrato.quantidade_parcelas || 0;
-        
-        for (let parcela = 1; parcela <= quantidadeParcelas; parcela++) {
-          const dataVencimento = calcularDataVencimento(contrato.data_assinatura, parcela);
-          const ano = dataVencimento.getFullYear();
-          const mes = String(dataVencimento.getMonth() + 1).padStart(2, '0');
-          const dia = String(dataVencimento.getDate()).padStart(2, '0');
-          const dataVencimentoStr = `${ano}-${mes}-${dia}`;
-          
-          // Verificar se está dentro do período
-          const dentroPeriodo = 
-            (!dataInicio || dataVencimentoStr >= dataInicio) &&
-            (!dataFim || dataVencimentoStr <= dataFim);
-          
-          if (dentroPeriodo) {
-            // Verificar se o boleto já existe
-            const boletoExistente = boletosExistentes.find(b => b.parcela === parcela);
-            
-            if (boletoExistente) {
-              // Se existe e está pendente, incluir
-              if (boletoExistente.status === 'aberto' || boletoExistente.status === 'vencido') {
-                boletosParaGerar.push(boletoExistente);
-              }
-            } else {
-              // Se não existe, criar um boleto virtual para exibição
-              const valorParcelaAtual = parcela === 1 
-                ? (contrato.primeira_parcela ?? contrato.valor_parcela ?? 0)
-                : (contrato.valor_parcela || 0);
-              
-              boletosParaGerar.push({
-                id: 0, // ID temporário (boleto ainda não foi gerado)
-                contrato_id: contratoId,
-                cliente_id: contrato.cliente_id,
-                numero_boleto: `PENDENTE-${contrato.numero_contrato}-${parcela}`,
-                parcela,
-                valor_parcela: valorParcelaAtual,
-                data_vencimento: dataVencimentoStr,
-                status: 'aberto' as const,
-                created_at: '',
-                updated_at: '',
-              } as Boleto);
-            }
-          }
-        }
-      }
-      
-      // Ordenar por contrato e depois por parcela
-      boletosParaGerar.sort((a, b) => {
-        if (a.contrato_id !== b.contrato_id) {
-          return a.contrato_id - b.contrato_id;
-        }
-        return a.parcela - b.parcela;
-      });
-      
-      setBoletosMultiplosContratos(boletosParaGerar);
-    } catch (errorObj) {
-      console.error('Erro ao carregar boletos dos contratos:', errorObj);
-      setBoletosMultiplosContratos([]);
-    } finally {
-      setIsLoadingBoletosMultiplos(false);
-    }
-  }, [contratos]);
-
-  // useEffect para recarregar boletos quando período ou contrato mudar (contrato único)
-  useEffect(() => {
-    if (contratoSelecionado) {
-      carregarBoletosContrato(contratoSelecionado, periodoInicio || undefined, periodoFim || undefined);
-    }
-  }, [contratoSelecionado, periodoInicio, periodoFim, carregarBoletosContrato]);
-
-  // useEffect para recarregar boletos quando período ou contratos múltiplos mudarem
-  useEffect(() => {
-    if (contratosSelecionados.length > 0) {
-      carregarBoletosMultiplosContratos(
-        contratosSelecionados,
-        periodoInicioMultiplos || undefined,
-        periodoFimMultiplos || undefined
-      );
-    } else {
-      setBoletosMultiplosContratos([]);
-    }
-  }, [contratosSelecionados, periodoInicioMultiplos, periodoFimMultiplos, carregarBoletosMultiplosContratos]);
 
   const handleOpenLiquidarModal = (boleto: Boleto) => {
     if (boleto.status === 'liquidado' || boleto.status === 'baixado') {
@@ -754,7 +213,7 @@ export const Boletos = () => {
       <div className="page-header">
         <h1>Boletos</h1>
         <div className="page-header-actions">
-          <button className="btn-primary" onClick={() => setIsGerarModalOpen(true)}>
+          <button className="btn-primary" onClick={() => navigate('/boletos/gerar')}>
             Gerar Boletos
           </button>
           <button className="btn-danger" onClick={() => setIsCancelarModalOpen(true)}>
@@ -896,7 +355,7 @@ export const Boletos = () => {
                     <div className="table-actions">
                       {boleto.status !== 'liquidado' && boleto.status !== 'baixado' && boleto.status !== 'cancelado' && (
                         <button
-                          className="btn-action btn-liquidar"
+                          className="btn-action btn-primary"
                           onClick={() => handleOpenLiquidarModal(boleto)}
                           title="Liquidar boleto"
                         >
@@ -930,533 +389,6 @@ export const Boletos = () => {
         />
       )}
 
-      {/* Modal Gerar Boletos */}
-      <Modal
-        isOpen={isGerarModalOpen}
-        onClose={handleCloseGerarModal}
-        title="Gerar Boletos Manualmente"
-        size="large"
-        onRequestClose={handleCloseGerarModal}
-      >
-        <div className="gerar-boletos-form">
-          {/* Abas de Seleção de Modo */}
-          <div className="modo-tabs">
-            <button
-              className={`tab-button ${modoGeracao === 'contrato' ? 'active' : ''}`}
-              onClick={() => {
-                setModoGeracao('contrato');
-                setPreviewData({ contratos: [], totalBoletos: 0, valorTotal: 0 });
-              }}
-            >
-              📝 Por Contrato(s)
-            </button>
-            <button
-              className={`tab-button ${modoGeracao === 'mes-ano' ? 'active' : ''}`}
-              onClick={() => {
-                setModoGeracao('mes-ano');
-                setPreviewData({ contratos: [], totalBoletos: 0, valorTotal: 0 });
-              }}
-            >
-              📅 Por Mês/Ano
-            </button>
-            <button
-              className={`tab-button ${modoGeracao === 'data' ? 'active' : ''}`}
-              onClick={() => {
-                setModoGeracao('data');
-                setPreviewData({ contratos: [], totalBoletos: 0, valorTotal: 0 });
-              }}
-            >
-              📆 Por Intervalo
-            </button>
-          </div>
-
-          <div className="form-layout">
-            {/* Coluna Esquerda - Filtros */}
-            <div className="form-left">
-              {/* Modo Por Contrato(s) */}
-              {modoGeracao === 'contrato' && (
-                <div className="form-section">
-                  <h3>📝 Seleção de Contrato(s)</h3>
-                  <div className="contratos-selection-container">
-                    <div className="selection-option">
-                      <label>
-                        <input
-                          type="radio"
-                          name="tipoSelecao"
-                          checked={modoSelecaoContrato === 'unico'}
-                          onChange={() => {
-                            setModoSelecaoContrato('unico');
-                            setContratoSelecionado(null);
-                            setContratosSelecionados([]);
-                          }}
-                        />
-                        <span>Selecionar um contrato específico</span>
-                      </label>
-                    </div>
-                    {modoSelecaoContrato === 'unico' && (
-                      <div className="contrato-unico-container">
-                        <select
-                          value={contratoSelecionado || ''}
-                          onChange={(e) => {
-                            const contratoId = e.target.value ? parseInt(e.target.value) : null;
-                            setContratoSelecionado(contratoId);
-                            if (contratoId) {
-                              // Passar os parâmetros de período se existirem
-                              carregarBoletosContrato(
-                                contratoId, 
-                                periodoInicio || undefined, 
-                                periodoFim || undefined
-                              );
-                            } else {
-                              setBoletosContrato([]);
-                            }
-                          }}
-                          className="contrato-select"
-                        >
-                          <option value="">Selecione um contrato</option>
-                          {contratos
-                            .filter((c) => c.status === 'ativo')
-                            .map((contrato) => (
-                              <option key={contrato.id} value={contrato.id}>
-                                {contrato.numero_contrato} - {contrato.cliente_nome}
-                              </option>
-                            ))}
-                        </select>
-                        
-                        {contratoSelecionado && (
-                          <div className="periodo-filtro-container">
-                            <h4>📅 Filtrar por Período</h4>
-                            <div className="periodo-filtro-fields">
-                              <div className="form-field">
-                                <label>Data Inicial:</label>
-                                <input
-                                  type="date"
-                                  value={periodoInicio}
-                                  onChange={(e) => {
-                                    setPeriodoInicio(e.target.value);
-                                  }}
-                                />
-                              </div>
-                              <div className="form-field">
-                                <label>Data Final:</label>
-                                <input
-                                  type="date"
-                                  value={periodoFim}
-                                  onChange={(e) => {
-                                    setPeriodoFim(e.target.value);
-                                  }}
-                                />
-                              </div>
-                              <button
-                                type="button"
-                                className="btn-secondary btn-sm"
-                                onClick={() => {
-                                  setPeriodoInicio('');
-                                  setPeriodoFim('');
-                                  if (contratoSelecionado) {
-                                    carregarBoletosContrato(contratoSelecionado);
-                                  }
-                                }}
-                              >
-                                Limpar Período
-                              </button>
-                            </div>
-                            
-                            {isLoadingBoletosContrato ? (
-                              <LoadingSpinner message="Carregando boletos..." size="small" />
-                            ) : boletosContrato.length > 0 ? (
-                              <div className="boletos-pendentes-container">
-                                <h4>📋 Boletos Pendentes ({boletosContrato.length})</h4>
-                                <div className="boletos-pendentes-list">
-                                  <table className="boletos-pendentes-table">
-                                    <thead>
-                                      <tr>
-                                        <th>Parcela</th>
-                                        <th>Valor</th>
-                                        <th>Vencimento</th>
-                                        <th>Status</th>
-                                      </tr>
-                                    </thead>
-                                    <tbody>
-                                      {boletosContrato.map((boleto) => (
-                                        <tr key={boleto.id}>
-                                          <td>{boleto.parcela}</td>
-                                          <td>{formatCurrency(boleto.valor_parcela)}</td>
-                                          <td>{formatDate(boleto.data_vencimento)}</td>
-                                          <td>
-                                            <span className={`status-badge status-${boleto.status}`}>
-                                              {boleto.status}
-                                            </span>
-                                          </td>
-                                        </tr>
-                                      ))}
-                                    </tbody>
-                                  </table>
-                                </div>
-                              </div>
-                            ) : (
-                              <div className="empty-state">
-                                Nenhum boleto pendente encontrado para este contrato no período selecionado.
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    <div className="selection-option">
-                      <label>
-                        <input
-                          type="radio"
-                          name="tipoSelecao"
-                          checked={modoSelecaoContrato === 'multiplos'}
-                          onChange={() => {
-                            setModoSelecaoContrato('multiplos');
-                            setContratoSelecionado(null);
-                            setContratosSelecionados([]);
-                          }}
-                        />
-                        <span>Selecionar múltiplos contratos</span>
-                      </label>
-                    </div>
-                    {modoSelecaoContrato === 'multiplos' && (
-                      <div className="contratos-multiplos-container">
-                        <div className="contratos-checklist">
-                          {contratos
-                            .filter((c) => c.status === 'ativo')
-                            .map((contrato) => (
-                              <label key={contrato.id} className="checkbox-label">
-                                <input
-                                  type="checkbox"
-                                  checked={contratosSelecionados.includes(contrato.id)}
-                                  onChange={() => handleToggleContrato(contrato.id)}
-                                />
-                                <span>{contrato.numero_contrato} - {contrato.cliente_nome}</span>
-                              </label>
-                            ))}
-                        </div>
-                        
-                        {contratosSelecionados.length > 0 && (
-                          <div className="periodo-filtro-container">
-                            <h4>📅 Filtrar por Período</h4>
-                            <div className="periodo-filtro-fields">
-                              <div className="form-field">
-                                <label>Data Inicial:</label>
-                                <input
-                                  type="date"
-                                  value={periodoInicioMultiplos}
-                                  onChange={(e) => {
-                                    setPeriodoInicioMultiplos(e.target.value);
-                                  }}
-                                />
-                              </div>
-                              <div className="form-field">
-                                <label>Data Final:</label>
-                                <input
-                                  type="date"
-                                  value={periodoFimMultiplos}
-                                  onChange={(e) => {
-                                    setPeriodoFimMultiplos(e.target.value);
-                                  }}
-                                />
-                              </div>
-                              <button
-                                type="button"
-                                className="btn-secondary btn-sm"
-                                onClick={() => {
-                                  setPeriodoInicioMultiplos('');
-                                  setPeriodoFimMultiplos('');
-                                  if (contratosSelecionados.length > 0) {
-                                    carregarBoletosMultiplosContratos(contratosSelecionados);
-                                  }
-                                }}
-                              >
-                                Limpar Período
-                              </button>
-                            </div>
-                            
-                            {isLoadingBoletosMultiplos ? (
-                              <LoadingSpinner message="Carregando boletos..." size="small" />
-                            ) : boletosMultiplosContratos.length > 0 ? (
-                              <div className="boletos-pendentes-container">
-                                <h4>📋 Boletos a Gerar ({boletosMultiplosContratos.length})</h4>
-                                <div className="boletos-pendentes-list">
-                                  <table className="boletos-pendentes-table">
-                                    <thead>
-                                      <tr>
-                                        <th>Contrato</th>
-                                        <th>Cliente</th>
-                                        <th>Parcela</th>
-                                        <th>Vencimento</th>
-                                        <th>Valor</th>
-                                        <th>Status</th>
-                                      </tr>
-                                    </thead>
-                                    <tbody>
-                                      {boletosMultiplosContratos.map((boleto) => {
-                                        const contrato = contratos.find(c => c.id === boleto.contrato_id);
-                                        return (
-                                          <tr key={`${boleto.contrato_id}-${boleto.parcela}`}>
-                                            <td>{contrato?.numero_contrato || boleto.contrato_id}</td>
-                                            <td>{contrato?.cliente_nome || 'N/A'}</td>
-                                            <td>{boleto.parcela}</td>
-                                            <td>{formatDate(boleto.data_vencimento)}</td>
-                                            <td>{formatCurrency(boleto.valor_parcela)}</td>
-                                            <td>
-                                              <span className={`status-badge status-${boleto.status}`}>
-                                                {boleto.status}
-                                              </span>
-                                            </td>
-                                          </tr>
-                                        );
-                                      })}
-                                    </tbody>
-                                  </table>
-                                </div>
-                              </div>
-                            ) : (
-                              <div className="empty-state">
-                                {periodoInicioMultiplos || periodoFimMultiplos
-                                  ? 'Nenhum boleto encontrado para os contratos selecionados no período.'
-                                  : 'Selecione um período para visualizar os boletos que serão gerados.'}
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {modoGeracao === 'mes-ano' && (
-                <div className="form-section">
-                  <h3>📅 Período (Mês/Ano)</h3>
-                  <div className="form-row">
-                    <div className="form-field">
-                      <label>Mês base:</label>
-                      <select
-                        value={mes}
-                        onChange={(e) => {
-                          const novoMes = parseInt(e.target.value);
-                          setMes(novoMes);
-                          setMesesSelecionados((prev) => (prev.length === 0 ? [novoMes] : prev));
-                        }}
-                      >
-                        {mesesDisponiveis.map((m) => (
-                          <option key={m} value={m}>
-                            {m.toString().padStart(2, '0')}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="form-field">
-                      <label>Ano:</label>
-                      <input
-                        type="number"
-                        value={ano}
-                        onChange={(e) => {
-                          setAno(parseInt(e.target.value));
-                        }}
-                        min="2000"
-                        max="2100"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="form-field">
-                    <label>Meses (selecione um ou mais):</label>
-                    <div className="month-grid">
-                      {mesesDisponiveis.map((m) => {
-                        const selecionado = mesesSelecionados.includes(m);
-                        return (
-                          <button
-                            type="button"
-                            key={m}
-                            className={`month-pill ${selecionado ? 'selected' : ''}`}
-                            onClick={() => toggleMesSelecionado(m)}
-                          >
-                            {m.toString().padStart(2, '0')}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <div className="month-actions">
-                      <span className="month-hint">
-                        {mesesSelecionados.length > 0
-                          ? `${mesesSelecionados.length} mês(es): ${mesesSelecionados
-                              .map((m) => m.toString().padStart(2, '0'))
-                              .join(', ')}`
-                          : 'Nenhum mês selecionado — usaremos o mês base.'}
-                      </span>
-                      <div className="month-action-buttons">
-                        <button
-                          type="button"
-                          className="month-action-button"
-                          onClick={() => setMesesSelecionados([mes])}
-                        >
-                          Usar mês base
-                        </button>
-                        <button
-                          type="button"
-                          className="month-action-button"
-                          onClick={selecionarTodosMeses}
-                        >
-                          Todos
-                        </button>
-                        <button
-                          type="button"
-                          className="month-action-button"
-                          onClick={limparMesesSelecionados}
-                        >
-                          Limpar
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {modoGeracao === 'data' && (
-                <div className="form-section">
-                  <h3>📅 Intervalo de Datas</h3>
-                  <div className="form-row">
-                    <div className="form-field">
-                      <label>Data Início:</label>
-                      <input
-                        type="date"
-                        value={dataInicio}
-                        onChange={(e) => {
-                          setDataInicio(e.target.value);
-                        }}
-                      />
-                    </div>
-                    <div className="form-field">
-                      <label>Data Fim:</label>
-                      <input
-                        type="date"
-                        value={dataFim}
-                        onChange={(e) => {
-                          setDataFim(e.target.value);
-                        }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Preview/Resumo */}
-            <div className="form-right">
-              <div className="preview-section">
-                <h3>📊 Resumo da Geração</h3>
-                
-                {previewData.contratos.length > 0 && (
-                  <>
-                    <div className="preview-cards">
-                      <div className="preview-card">
-                        <div className="preview-card-icon">📄</div>
-                        <div className="preview-card-content">
-                          <div className="preview-card-label">
-                            {modoGeracao === 'contrato' ? 'Contratos Selecionados' : 'Contratos Afetados'}
-                          </div>
-                          <div className="preview-card-value">{previewData.contratos.length}</div>
-                        </div>
-                      </div>
-                      <div className="preview-card">
-                        <div className="preview-card-icon">🧾</div>
-                        <div className="preview-card-content">
-                          <div className="preview-card-label">Boletos a Gerar</div>
-                          <div className="preview-card-value">{previewData.totalBoletos}</div>
-                        </div>
-                      </div>
-                      <div className="preview-card">
-                        <div className="preview-card-icon">💰</div>
-                        <div className="preview-card-content">
-                          <div className="preview-card-label">Valor Total</div>
-                          <div className="preview-card-value">{formatCurrency(previewData.valorTotal)}</div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="preview-details">
-                      <h4>Detalhes dos Contratos</h4>
-                      <div className="preview-table-container">
-                        <table className="preview-table">
-                          <thead>
-                            <tr>
-                              <th>Contrato</th>
-                              <th>Cliente</th>
-                              <th>Dia Vencimento</th>
-                              <th>Boletos</th>
-                              <th>Valor Total</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {previewData.contratos.map((contrato) => {
-                              const quantidadeBoletos = contrato.quantidade_boletos_preview !== undefined
-                                ? contrato.quantidade_boletos_preview
-                                : (contrato.quantidade_parcelas || 0);
-                              
-                              const valorTotalContrato = contrato.valor_total_preview !== undefined
-                                ? contrato.valor_total_preview
-                                : calcularValorTotalContrato(contrato);
-                              
-                              return (
-                                <tr key={contrato.id}>
-                                  <td>{contrato.numero_contrato}</td>
-                                  <td>{contrato.cliente_nome || 'N/A'}</td>
-                                  <td>
-                                    <span className="dia-vencimento-badge">
-                                      Dia {contrato.dia_do_vencimento || '-'}
-                                    </span>
-                                  </td>
-                                  <td>{quantidadeBoletos}</td>
-                                  <td>{formatCurrency(valorTotalContrato)}</td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  </>
-                )}
-
-                {previewData.contratos.length === 0 && (
-                  <div className="preview-empty">
-                    <p>
-                      {modoGeracao === 'contrato' && 'Selecione os filtros para visualizar o resumo da geração'}
-                      {modoGeracao === 'mes-ano' && (!mes || !ano) && 'Selecione o mês e ano para visualizar o resumo'}
-                      {modoGeracao === 'mes-ano' && mes && ano && 'Nenhum boleto será gerado para o período selecionado'}
-                      {modoGeracao === 'data' && !dataInicio && !dataFim && 'Selecione pelo menos uma data para visualizar o resumo'}
-                      {modoGeracao === 'data' && (dataInicio || dataFim) && 'Nenhum boleto será gerado para o intervalo selecionado'}
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="form-actions">
-            <button
-              className="btn-secondary"
-              onClick={handleCloseGerarModal}
-              disabled={isGerando}
-            >
-              Cancelar
-            </button>
-            <button
-              className="btn-primary"
-              onClick={handleGerarBoletos}
-              disabled={isGerando}
-            >
-              {isGerando ? 'Gerando...' : 'Gerar Boletos'}
-            </button>
-          </div>
-        </div>
-      </Modal>
-
       {/* Modal Liquidar Boleto */}
       <Modal
         isOpen={isLiquidarModalOpen}
@@ -1468,7 +400,7 @@ export const Boletos = () => {
         {boletoParaLiquidar && (
           <div className="liquidar-boleto-form">
             <div className="boleto-info-card">
-              <h4>Informações do Boleto</h4>
+              <h2>Informações do Boleto</h2>
               <div className="info-grid">
                 <div className="info-item">
                   <label>Número do Boleto:</label>
@@ -1515,7 +447,7 @@ export const Boletos = () => {
                 <textarea
                   value={observacoes}
                   onChange={(e) => setObservacoes(e.target.value)}
-                  placeholder="Observações sobre o pagamento (opcional)"
+                  placeholder=""
                   rows={4}
                 />
                 <small>Informações adicionais sobre a liquidação (ex: forma de pagamento, referência, etc.)</small>
@@ -1525,7 +457,7 @@ export const Boletos = () => {
             <div className="form-actions">
               <button
                 type="button"
-                className="btn-secondary"
+                className="btn-cancel"
                 onClick={handleCloseLiquidarModal}
                 disabled={isLiquidando}
               >
@@ -1533,7 +465,7 @@ export const Boletos = () => {
               </button>
               <button
                 type="button"
-                className="btn-primary"
+                className="btn-secondary"
                 onClick={handleLiquidarBoleto}
                 disabled={isLiquidando || !dataPagamento}
               >
@@ -1553,9 +485,9 @@ export const Boletos = () => {
         onRequestClose={() => setIsCancelarModalOpen(false)}
       >
         <div className="cancelar-boletos-container">
+          <h3>Filtros</h3>
           {/* Seção de Filtros */}
           <div className="filters-section">
-            <h3>Filtros</h3>
             <div className="filter-group">
               <label>Status:</label>
               <select
@@ -1701,7 +633,6 @@ export const Boletos = () => {
                 setIsCancelarModalOpen(false);
                 limparSelecaoBoletos();
               }}
-              disabled={isGerando}
             >
               Fechar
             </button>
@@ -1712,9 +643,9 @@ export const Boletos = () => {
                 const boletosSelecionados = filteredBoletosCancelar.filter(b => boletosSelecionadosCancelar.has(b.id));
                 handleCancelarMultiplos(boletosSelecionados);
               }}
-              disabled={isGerando || boletosSelecionadosCancelar.size === 0}
+              disabled={boletosSelecionadosCancelar.size === 0}
             >
-              {isGerando ? 'Cancelando...' : `Cancelar ${boletosSelecionadosCancelar.size} Boleto(s)`}
+              {`Cancelar ${boletosSelecionadosCancelar.size} Boleto(s)`}
             </button>
           </div>
         </div>

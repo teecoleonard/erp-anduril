@@ -149,6 +149,7 @@ export const ClienteForm = ({ cliente, onSubmit, onCancel, isLoading, onHasChang
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="form-section">
+      <h3>Dados Pessoais</h3>
         <FormField label="Nome Completo" error={errors.nome_completo?.message} required>
           <input
             type="text"
@@ -208,8 +209,7 @@ export const ClienteForm = ({ cliente, onSubmit, onCancel, isLoading, onHasChang
           <input type="text" {...register('profissao')} />
         </FormField>
       </div>
-
-      <div className="form-section">
+      <div className="form-section-address">
         <h3>Endereço</h3>
         <FormField label="Endereço Completo" error={errors.endereco_completo?.message}>
           <input type="text" {...register('endereco_completo')} />
@@ -249,6 +249,7 @@ export const ClienteForm = ({ cliente, onSubmit, onCancel, isLoading, onHasChang
                 )}
               />
               <button
+                className='btn-primary'
                 type="button"
                 onClick={handleBuscarCEP}
                 disabled={isBuscandoCEP || !cepValue || cepValue.replace(/\D/g, '').length !== 8}
@@ -257,6 +258,7 @@ export const ClienteForm = ({ cliente, onSubmit, onCancel, isLoading, onHasChang
                   backgroundColor: '#007bff',
                   color: 'white',
                   border: 'none',
+                  position: 'relative',
                   borderRadius: '4px',
                   cursor: isBuscandoCEP || !cepValue || cepValue.replace(/\D/g, '').length !== 8 ? 'not-allowed' : 'pointer',
                   opacity: isBuscandoCEP || !cepValue || cepValue.replace(/\D/g, '').length !== 8 ? 0.6 : 1,
@@ -269,7 +271,7 @@ export const ClienteForm = ({ cliente, onSubmit, onCancel, isLoading, onHasChang
         </div>
       </div>
 
-      <div className="form-section">
+      <div className="form-section-address">
         <h3>Contato</h3>
         <div className="form-row">
           <FormField label="Email" error={errors.email?.message}>
@@ -293,7 +295,7 @@ export const ClienteForm = ({ cliente, onSubmit, onCancel, isLoading, onHasChang
       </div>
 
       {mostrarCamposConjuge && (
-        <div className="form-section">
+        <div className="form-section-address">
           <h3>Dados do Cônjuge/Companheiro</h3>
           <FormField 
             label="Nome do Cônjuge/Companheiro" 

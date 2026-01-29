@@ -16,26 +16,6 @@
   justify-content: flex-end;
 }
 
-.btn-cancel {
-  background-color: #95a5a6;
-  color: white;
-  border: none;
-  padding: 0.75rem 1.5rem;
-  border-radius: 4px;
-  cursor: pointer;
-  font-weight: 500;
-  transition: background-color 0.2s;
-}
-
-.btn-cancel:hover:not(:disabled) {
-  background-color: #7f8c8d;
-}
-
-.btn-cancel:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
 .btn-confirm {
   color: white;
   border: none;
@@ -43,7 +23,11 @@
   border-radius: 4px;
   cursor: pointer;
   font-weight: 500;
-  transition: background-color 0.2s;
+  transition: all 0.2s;
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .btn-confirm-danger {
@@ -52,6 +36,8 @@
 
 .btn-confirm-danger:hover:not(:disabled) {
   background-color: #c0392b;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 4px rgba(231, 76, 60, 0.3);
 }
 
 .btn-confirm-warning {
@@ -60,6 +46,8 @@
 
 .btn-confirm-warning:hover:not(:disabled) {
   background-color: #e67e22;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 4px rgba(243, 156, 18, 0.3);
 }
 
 .btn-confirm-info {
@@ -68,10 +56,13 @@
 
 .btn-confirm-info:hover:not(:disabled) {
   background-color: #3C7D22;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 4px rgba(74, 154, 42, 0.3);
 }
 
 .btn-confirm:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+  transform: none;
 }
 

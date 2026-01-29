@@ -4,13 +4,14 @@
   background-color: #4A9A2A;
   color: white;
   border: none;
-  padding: 8px 16px;
+  padding: 8px 12px;
   border-radius: 3px;
   cursor: pointer;
   font-weight: 500;
   font-size: 11px;
+  line-height: 1;
+  height: auto;
   transition: all 0.2s;
-  min-height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -33,13 +34,14 @@
   background-color: #27ae60;
   color: white;
   border: none;
-  padding: 8px 16px;
+  padding: 8px 12px;
   border-radius: 3px;
   cursor: pointer;
   font-weight: 500;
   font-size: 11px;
+  line-height: 1;
+  height: auto;
   transition: all 0.2s;
-  min-height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -67,11 +69,13 @@
   cursor: pointer;
   font-size: 11px;
   font-weight: 500;
+  line-height: 1;
+  height: auto;
   transition: all 0.2s;
-  min-height: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  font-family: 'Roboto', sans-serif !important;
 }
 
 .btn-edit:hover:not(:disabled) {
@@ -95,11 +99,13 @@
   cursor: pointer;
   font-size: 11px;
   font-weight: 500;
+  line-height: 1;
+  height: auto;
   transition: all 0.2s;
-  min-height: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  font-family: 'Roboto', sans-serif !important;
 }
 
 .btn-delete:hover:not(:disabled) {
@@ -123,11 +129,13 @@
   cursor: pointer;
   font-size: 11px;
   font-weight: 500;
+  line-height: 1;
+  height: auto;
   transition: all 0.2s;
-  min-height: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  font-family: 'Roboto', sans-serif !important;
 }
 
 .btn-reajustar:hover:not(:disabled) {
@@ -146,16 +154,22 @@
   background-color: #95a5a6;
   color: white;
   border: none;
-  padding: 8px 16px;
+  padding: 8px 12px;
   border-radius: 3px;
   cursor: pointer;
   font-weight: 500;
   font-size: 11px;
+  line-height: 1;
+  height: auto;
   transition: all 0.2s;
-  min-height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  font-family: 'Roboto', sans-serif !important;
+}
+
+.etapa-header .btn-cancel {
+  margin-left: auto;
 }
 
 .btn-cancel:hover:not(:disabled) {
@@ -174,13 +188,14 @@
   background-color: #e74c3c;
   color: white;
   border: none;
-  padding: 6px 12px;
+  padding: 8px 12px;
   border-radius: 3px;
   cursor: pointer;
   font-weight: 500;
   font-size: 11px;
+  line-height: 1;
+  height: auto;
   transition: all 0.2s;
-  min-height: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;

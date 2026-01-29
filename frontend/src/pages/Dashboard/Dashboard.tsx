@@ -1,4 +1,3 @@
-import { useNavigate } from 'react-router-dom';
 import { useCadastroContratual } from '../../hooks/useCadastroContratual';
 import { useTerrenos } from '../../hooks/useTerrenos';
 import { useContratos } from '../../hooks/useContratos';
@@ -7,7 +6,6 @@ import { LoadingSpinner } from '../../components/LoadingSpinner/LoadingSpinner';
 import './Dashboard.css';
 
 export const Dashboard = () => {
-  const navigate = useNavigate();
   const { listQuery: clientesQuery } = useCadastroContratual();
   const { listQuery: terrenosQuery } = useTerrenos();
   const { listQuery: contratosQuery } = useContratos();
@@ -39,19 +37,55 @@ export const Dashboard = () => {
   const contratosAVencer = contratos.filter((c) => c.status === 'a_vencer').length;
   const contratosVencidos = contratos.filter((c) => c.status === 'vencido').length;
 
+  // Formatar data em português brasileiro
+
+  const formatarDataPortugues = () => {
+    const meses = [
+      'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+      'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+    const hoje = new Date();
+    const mes = meses[hoje.getMonth()];
+    const ano = hoje.getFullYear();
+    return `${mes.charAt(0).toUpperCase() + mes.slice(1)}/${ano}`;
+  }
+
+  const mesAnoAtual = formatarDataPortugues();
+
+  // Calcular reajustes pendentes
+  const calcularReajustesPendentes = () => {
+    const hoje = new Date();
+    const mesAtual = hoje.getMonth();
+    const anoAtual = hoje.getFullYear();
+
+    const reajustesPendentes = contratos
+      .filter((contrato) => {
+        if (!contrato.data_vencimento) return false;
+        const dataVencimento = new Date(contrato.data_vencimento);
+        const mesVencimento = dataVencimento.getMonth();
+        const anoVencimento = dataVencimento.getFullYear();
+
+        // Verificar se o contrato vence nesse mês/ano
+        return mesVencimento === mesAtual && anoVencimento === anoAtual;
+      })
+      .length
+
+    return reajustesPendentes;
+  }
+
+  const reajustesPendentes = calcularReajustesPendentes();
+
   return (
     <div className="dashboard">
-      <div className="dashboard-header">
-        <h1>Dashboard</h1>
-        <div className="dashboard-header-actions">
-          <button className="btn-danger" onClick={() => navigate('/empresa')}>
-            Dados da Empresa
-          </button>
+      <div className="page-header">
+        <div className="page-header-content">
+          <h1>Dashboard</h1>
+          <p>Visão geral do sistema e estatísticas gerais</p>
         </div>
       </div>
 
-      {/* Stats Section */}
-      <div className="dashboard-stats">
+      <div className="dashboard-container">
+        {/* Stats Section */}
+        <div className="dashboard-stats">
         <div className="dashboard-card">
           <h3>Clientes</h3>
           <p className="dashboard-number">{clientes.length}</p>
@@ -63,8 +97,19 @@ export const Dashboard = () => {
         </div>
         <div className="dashboard-card">
           <h3>Contratos</h3>
-          <p className="dashboard-number">{contratos.length}</p>
-          <p className="dashboard-subtitle">{contratosAVencer} a vencer | {contratosVencidos} vencidos</p>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px'}}>
+            {/* Lado esquerdo */}
+            <div>
+              <p className="dashboard-number">{contratos.length}</p>
+              <p className="dashboard-subtitle">{contratosAVencer} a vencer | {contratosVencidos} vencidos</p>
+            </div>
+            {/* Lado direito */}
+            <div className='reajuste-tag'>
+              <p className='reajuste-tag-2'>REAJUSTE PENDENTE: <strong>{reajustesPendentes}</strong></p>
+              <p className='reajuste-tag-3'>MÊS ATUAL:</p>
+              <p className='reajuste-tag-4'>{mesAnoAtual}</p>
+            </div>
+          </div>
         </div>
         <div className="dashboard-card">
           <h3>Boletos</h3>
@@ -100,9 +145,9 @@ export const Dashboard = () => {
       {/* Footer Section */}
       <div className="dashboard-footer">
         <p>Versão 1.0.0 - 2026 - Anduril Tecnologia</p>
-        <p>Desenvolvido por <a href="https://www.anduril.com.br" target="_blank" rel="noopener noreferrer">Anduril Tecnologia</a> - Todos os direitos reservados.</p>
-        <p>Contato: <a href="mailto:contato@anduril.com.br">contato@anduril.com.br</a></p> 
+        <p>Desenvolvido por <a href="" target="_blank" rel="noopener noreferrer">Anduril Tecnologia</a> - Todos os direitos reservados.</p>
       </div>      
+      </div>
     </div>
   );
 };

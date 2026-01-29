@@ -1,26 +1,4 @@
-.form-section {
-  border-bottom: 1px solid #dee2e6;
-  padding-bottom: 1.5rem;
-  font-family: 'Roboto', sans-serif;
-}
-
-.form-section:last-of-type {
-  border-bottom: none;
-}
-
-.form-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1rem;
-}
-
-.form-actions {
-  display: flex;
-  gap: 1rem;
-  justify-content: flex-end;
-  padding-top: 1rem;
-  border-top: 1px solid #dee2e6;
-}
+/* Form section, row, and actions styles are defined in global.css */
 
 @media (max-width: 768px) {
   .form-row {

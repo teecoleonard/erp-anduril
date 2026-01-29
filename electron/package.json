@@ -80,8 +80,8 @@
         "to": "backend/node_modules"
       },
       {
-        "from": "build/icon.ico",
-        "to": "build/icon.ico"
+        "from": "assets",
+        "to": "assets"
       },
       {
         "from": "build/node",
@@ -101,7 +101,7 @@
           ]
         }
       ],
-      "icon": "build/icon.ico",
+      "icon": "assets/icon.ico",
       "artifactName": "${productName}-${version}-${arch}.${ext}",
       "signAndEditExecutable": false,
       "signDlls": false,
@@ -113,9 +113,9 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "allowElevation": true,
-      "installerIcon": "build/icon.ico",
-      "uninstallerIcon": "build/icon.ico",
-      "installerHeaderIcon": "build/icon.ico",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "installerHeaderIcon": "assets/icon.ico",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "ERP Anduril",

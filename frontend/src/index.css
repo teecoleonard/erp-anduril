@@ -1,3 +1,6 @@
+/* Importar estilos globais */
+@import './styles/global.css';
+
 /* Importar estilos padronizados de botões */
 @import './styles/buttons.css';
 

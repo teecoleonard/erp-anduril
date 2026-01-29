@@ -213,28 +213,7 @@
   cursor: not-allowed;
 }
 
-.btn-primary {
-  background-color: #3498db;
-  color: white;
-}
-
-.btn-primary:hover:not(:disabled) {
-  background-color: #2980b9;
-  transform: translateY(-2px);
-  box-shadow: 0 4px 8px rgba(52, 152, 219, 0.3);
-}
-
-.btn-success {
-  background-color: #27ae60;
-  color: white;
-  width: 100%;
-}
-
-.btn-success:hover:not(:disabled) {
-  background-color: #229954;
-  transform: translateY(-2px);
-  box-shadow: 0 4px 8px rgba(39, 174, 96, 0.3);
-}
+/* Button styles moved to global.css/buttons.css */
 
 /* Notifications */
 .notification {

@@ -148,8 +148,7 @@ export const BancoDados = () => {
 
   if (isLoading) {
     return (
-      <div className="banco-dados-page">
-        <h1>Gerenciamento de Banco de Dados</h1>
+      <div className="banco-dados-page banco-dados-loading">
         <LoadingSpinner message="Carregando dados do banco..." />
       </div>
     );
