@@ -108,9 +108,18 @@ export class BoletoAtualizador {
              WHERE id = ?`,
           ).run(observacoes, boleto.id);
           atualizados++;
-        } else if (detalhe.status === 'em_ser') {
+        } else if (detalhe.status === 'em_carteira') {
           // Título em carteira (em ser)
           const observacoes = `Título em carteira - Em ser (Código: ${detalhe.codigoOcorrencia})`;
+          db.prepare(
+            `UPDATE boletos 
+             SET observacoes = ?, updated_at = CURRENT_TIMESTAMP 
+             WHERE id = ?`,
+          ).run(observacoes, boleto.id);
+          atualizados++;
+        } else if (detalhe.status === 'apos_baixa') {
+          // Liquidação após baixa
+          const observacoes = `Liquidado após baixa (Código: ${detalhe.codigoOcorrencia})`;
           db.prepare(
             `UPDATE boletos 
              SET observacoes = ?, updated_at = CURRENT_TIMESTAMP 

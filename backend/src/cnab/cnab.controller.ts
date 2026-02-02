@@ -85,6 +85,20 @@ export class CnabController {
   @Post('retorno/importar')
   @HttpCode(HttpStatus.OK)
   async importarRetorno(@Body() importarRetornoDto: ImportarRetornoDto) {
+    // Se houver conteúdo Base64, decodificar primeiro
+    if (importarRetornoDto.arquivo_conteudo_base64) {
+      try {
+        const conteudoDecodificado = Buffer.from(importarRetornoDto.arquivo_conteudo_base64, 'base64').toString('binary');
+        console.log('[CNAB CONTROLLER] Base64 decodificado - tamanho:', conteudoDecodificado.length);
+        return await this.cnabService.processarRetornoConteudo(
+          conteudoDecodificado,
+          importarRetornoDto.arquivo_nome || 'retorno.txt'
+        );
+      } catch (error) {
+        throw new BadRequestException('Erro ao decodificar Base64: ' + String(error));
+      }
+    }
+
     // Se houver conteúdo do arquivo, processar diretamente
     if (importarRetornoDto.arquivo_conteudo) {
       return await this.cnabService.processarRetornoConteudo(
@@ -101,6 +115,34 @@ export class CnabController {
     return await this.cnabService.processarRetorno(
       importarRetornoDto.arquivo_path,
     );
+  }
+
+  /**
+   * TESTE: Lê arquivo direto do disco para verificar se o problema é na transmissão JSON
+   */
+  @Post('retorno/teste-disco')
+  @HttpCode(HttpStatus.OK)
+  async testeDiscoDireto() {
+    try {
+      const caminhoArquivo = 'E:\\coisas\\SI\\projets\\erp\\backend\\json\\retorno_perfeito.txt';
+      
+      // Ler como UTF-8
+      const conteudo = fs.readFileSync(caminhoArquivo, 'utf-8');
+      
+      console.log('[TESTE DISCO] Arquivo lido do disco');
+      console.log('[TESTE DISCO] Total chars:', conteudo.length);
+      console.log('[TESTE DISCO] CharCode[0]:', conteudo.charCodeAt(0), "=", conteudo.charAt(0));
+      console.log('[TESTE DISCO] CharCode[140]:', conteudo.charCodeAt(140), "=", conteudo.charAt(140));
+      console.log('[TESTE DISCO] CharCode[141]:', conteudo.charCodeAt(141), "=", conteudo.charAt(141));
+      console.log('[TESTE DISCO] CharCode[142]:', conteudo.charCodeAt(142), "=", conteudo.charAt(142));
+      console.log('[TESTE DISCO] CharCode[143]:', conteudo.charCodeAt(143), "=", conteudo.charAt(143));
+      
+      // Processar como retorno
+      return await this.cnabService.processarRetornoConteudo(conteudo, 'retorno_perfeito.txt');
+    } catch (error: any) {
+      console.error('[TESTE DISCO] Erro:', error.message);
+      throw new BadRequestException(`Erro ao ler arquivo: ${error.message}`);
+    }
   }
 
   /**

@@ -324,6 +324,7 @@ export const Boletos = () => {
               <th>Valor</th>
               <th>Vencimento</th>
               <th>Pagamento</th>
+              <th>Valor Pago</th>
               <th>Status</th>
               <th>Ações</th>
             </tr>
@@ -331,7 +332,7 @@ export const Boletos = () => {
           <tbody>
             {paginatedItems.length === 0 ? (
               <tr>
-                <td colSpan={10} className="empty-state">
+                <td colSpan={11} className="empty-state">
                   Nenhum boleto encontrado
                 </td>
               </tr>
@@ -346,6 +347,7 @@ export const Boletos = () => {
                   <td>{formatCurrency(boleto.valor_parcela)}</td>
                   <td>{formatDate(boleto.data_vencimento)}</td>
                   <td>{formatDate(boleto.data_pagamento)}</td>
+                  <td>{boleto.valor_pago !== null && boleto.valor_pago !== undefined ? formatCurrency(boleto.valor_pago) : '-'}</td>
                   <td>
                     <span className={`status-badge status-${boleto.status}`}>
                       {boleto.status}

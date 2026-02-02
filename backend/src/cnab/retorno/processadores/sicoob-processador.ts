@@ -26,7 +26,13 @@ export class SicoobProcessadorRetorno implements BaseProcessadorRetorno {
   detectarBanco(primeiraLinha: string): boolean {
     // Verificar se a primeira linha é um header de arquivo (tipo 0)
     // e se o código do banco é 756
+    console.log('[SICOOB DETECTAR] Linha recebida:', {
+      tamanho: primeiraLinha.length,
+      primeiros50: primeiraLinha.substring(0, 50),
+    });
+
     if (primeiraLinha.length < 8) {
+      console.log('[SICOOB DETECTAR] Erro: linha menor que 8 caracteres');
       return false;
     }
 
@@ -34,8 +40,24 @@ export class SicoobProcessadorRetorno implements BaseProcessadorRetorno {
     const codigoBanco = primeiraLinha.substring(0, 3);
     const codigoRemessaRetorno = primeiraLinha.charAt(142); // Posição 143
 
-    // Header de retorno: tipo 0, banco 756, código remessa/retorno = "2"
-    return tipoRegistro === '0' && codigoBanco === '756' && codigoRemessaRetorno === '2';
+    console.log('[SICOOB DETECTAR] Valores extraidos:', {
+      tipoRegistro: tipoRegistro,
+      codigoBanco: codigoBanco,
+      codigoRemessaRetorno: codigoRemessaRetorno,
+      linhaCompleta: primeiraLinha,
+      tamanhoLinha: primeiraLinha.length,
+      pos142: `'${codigoRemessaRetorno}'`,
+    });
+
+    const isValido = tipoRegistro === '0' && codigoBanco === '756' && codigoRemessaRetorno === '2';
+    console.log('[SICOOB DETECTAR] Validacoes:', {
+      tipo0: tipoRegistro === '0',
+      banco756: codigoBanco === '756',
+      retorno2: codigoRemessaRetorno === '2',
+      resultado: isValido,
+    });
+
+    return isValido;
   }
 
   processarArquivo(linhas: string[]): ProcessamentoRetorno {
@@ -77,7 +99,11 @@ export class SicoobProcessadorRetorno implements BaseProcessadorRetorno {
 
     const detalhes: DetalheProcessamento[] = [];
     let quantidadeBoletos = 0;
+    let boletosConfirmados = 0;
     let boletosLiquidados = 0;
+    let boletosAposBaixa = 0;
+    let boletosBaixados = 0;
+    let boletosEmCarteira = 0;
     let boletosRejeitados = 0;
 
     // Processar linhas de detalhe (ignorar header arquivo, header lote, trailers)
@@ -122,8 +148,16 @@ export class SicoobProcessadorRetorno implements BaseProcessadorRetorno {
         });
 
         // Contar por status
-        if (detalhe.status === 'liquidado') {
+        if (detalhe.status === 'confirmado') {
+          boletosConfirmados++;
+        } else if (detalhe.status === 'liquidado') {
           boletosLiquidados++;
+        } else if (detalhe.status === 'apos_baixa') {
+          boletosAposBaixa++;
+        } else if (detalhe.status === 'baixado') {
+          boletosBaixados++;
+        } else if (detalhe.status === 'em_carteira') {
+          boletosEmCarteira++;
         } else if (detalhe.status === 'rejeitado') {
           boletosRejeitados++;
         }
@@ -134,7 +168,11 @@ export class SicoobProcessadorRetorno implements BaseProcessadorRetorno {
 
     console.log('[SICOOB PROCESSADOR] Arquivo processado com sucesso', {
       quantidadeBoletos,
+      boletosConfirmados,
       boletosLiquidados,
+      boletosAposBaixa,
+      boletosBaixados,
+      boletosEmCarteira,
       boletosRejeitados,
     });
 
@@ -162,9 +200,18 @@ export class SicoobProcessadorRetorno implements BaseProcessadorRetorno {
       numeroRetorno: headerLote.numeroRemessaRetorno || headerArquivo.numeroSequencialArquivo || `RET${Date.now()}`,
       dataRetorno: this.formatarData(headerArquivo.dataGeracao),
       quantidadeBoletos,
+      boletosConfirmados,
       boletosLiquidados,
+      boletosAposBaixa,
+      boletosBaixados,
+      boletosEmCarteira,
       boletosRejeitados,
       detalhes,
+      headerRetorno: {
+        numeroInscricao: headerArquivo.numeroInscricao,
+        dataGeracao: headerArquivo.dataGeracao,
+        nomeEmpresa: headerArquivo.nomeEmpresa,
+      },
     };
   }
 
@@ -272,6 +319,38 @@ export class SicoobProcessadorRetorno implements BaseProcessadorRetorno {
    * Processa segmento U (valores do retorno)
    */
   private processarSegmentoU(linha: string): SegmentoU {
+    console.log('[SEGMENTO U DEBUG] Tamanho da linha:', linha.length);
+    console.log('[SEGMENTO U DEBUG] Conteúdo completo:', linha);
+    
+    // Debug detalhado de cada posição
+    const debug = {
+      'Pos 0-3 (banco)': linha.substring(0, 3),
+      'Pos 3-7 (lote)': linha.substring(3, 7),
+      'Pos 7 (tipo)': linha.charAt(7),
+      'Pos 8-13 (seq)': linha.substring(8, 13),
+      'Pos 13 (segmento)': linha.charAt(13),
+      'Pos 14 (filler)': linha.charAt(14),
+      'Pos 15-17 (codigo movimento)': linha.substring(15, 17),
+      'Pos 17-32 (juros)': linha.substring(17, 32),
+      'Pos 32-47 (desconto)': linha.substring(32, 47),
+      'Pos 47-62 (abatimento)': linha.substring(47, 62),
+      'Pos 62-77 (IOF)': linha.substring(62, 77),
+      'Pos 77-92 (VALOR PAGO)': linha.substring(77, 92),
+      'Pos 92-107 (valor liquido)': linha.substring(92, 107),
+      'Pos 107-122 (outras despesas)': linha.substring(107, 122),
+      'Pos 122-137 (OUTROS CREDITOS)': linha.substring(122, 137),
+      'Pos 137-145 (data ocorrencia)': linha.substring(137, 145),
+      'Pos 145-153 (DATA CREDITO)': linha.substring(145, 153),
+      'Pos 153-157 (cod ocor pag)': linha.substring(153, 157),
+      'Pos 157-165 (data ocor pag)': linha.substring(157, 165),
+      'Pos 165-180 (valor ocor pag)': linha.substring(165, 180),
+      'Pos 180-210 (compl)': linha.substring(180, 210),
+      'Pos 210-213 (banco corresp)': linha.substring(210, 213),
+      'Pos 213-233 (nosso banco corresp)': linha.substring(213, 233),
+      'Pos 233-240 (filler2)': linha.substring(233, 240),
+    };
+    console.log('[SEGMENTO U DEBUG] Extracoes:', debug);
+
     return {
       codigoBanco: linha.substring(0, 3), // Pos 1-3
       loteServico: linha.substring(3, 7), // Pos 4-7
@@ -304,13 +383,13 @@ export class SicoobProcessadorRetorno implements BaseProcessadorRetorno {
    * Combina informações dos segmentos T e U em um único detalhe
    */
   private combinarDetalhes(segmentoT: SegmentoT, segmentoU: SegmentoU | null): DetalheProcessamento {
-    // Determinar status baseado no código de movimento retorno PRIMEIRO
+    // Determinar status baseado no código de movimento retorno
     // O status é determinado pelo Segmento T, não pelo Segmento U (que é opcional)
     const codigoMovimento = segmentoT.codigoMovimentoRetorno;
-    let status: 'liquidado' | 'rejeitado' | 'baixado' | 'confirmado' | 'em_ser' = 'rejeitado';
+    let status: 'liquidado' | 'rejeitado' | 'baixado' | 'confirmado' | 'em_ser' | 'em_carteira' | 'apos_baixa' = 'rejeitado';
     
-    // Determinar status baseado no código de movimento retorno
     // Códigos conforme layout oficial do Sicoob
+    // Referência: ESPECIFICACOES_RETORNO_CNAB_SICOOB.md
     switch (codigoMovimento) {
       case '02': // Entrada Confirmada
         status = 'confirmado';
@@ -325,10 +404,10 @@ export class SicoobProcessadorRetorno implements BaseProcessadorRetorno {
         status = 'baixado';
         break;
       case '11': // Títulos em Carteira (Em Ser)
-        status = 'em_ser';
+        status = 'em_carteira';
         break;
       case '17': // Liquidação Após Baixa ou Liquidação Título Não Registrado
-        status = 'liquidado';
+        status = 'apos_baixa';
         break;
       case '25': // Protestado e Baixado
         status = 'baixado';
@@ -372,23 +451,26 @@ export class SicoobProcessadorRetorno implements BaseProcessadorRetorno {
       }
     }
 
-    // Normalizar nosso número: extrair apenas os dígitos numéricos
-    // O nosso número pode vir com zeros à esquerda no retorno (20 caracteres)
-    // Mas no banco salvamos apenas os 8 dígitos (7 do número + 1 DV)
-    // Exemplo: "00000000000000012345678" -> "12345678"
-    // O nosso número gerado é no formato: NNNNNNN-D (8 dígitos: 7 do número + 1 DV)
+    // Normalizar nosso número conforme layout CNAB 240 Sicoob Retorno
+    // Formato no retorno: NumTitulo(10) + Parcela(2) + Modalidade(2) + TipoForm(1) + Branco(5) = 20 chars
+    // Exemplo: "0000000061010140   " -> Extrair "0000000061" -> Normalizar para "00000061"
+    // 
+    // Passo 1: Extrair apenas dígitos do campo completo
     let nossoNumeroNormalizado = segmentoT.nossoNumero.replace(/\D/g, ''); // Remove tudo que não é dígito
     
-    // Se tiver mais de 8 dígitos, pegar apenas os últimos 8 (nosso número + DV)
-    // Isso garante que mesmo se vier com zeros à esquerda, pegamos os últimos 8
-    if (nossoNumeroNormalizado.length > 8) {
-      nossoNumeroNormalizado = nossoNumeroNormalizado.slice(-8);
-    } else if (nossoNumeroNormalizado.length < 8) {
-      // Se tiver menos de 8, preencher com zeros à esquerda
-      nossoNumeroNormalizado = nossoNumeroNormalizado.padStart(8, '0');
+    // Passo 2: Se tiver 10+ dígitos (estrutura completa), pegar apenas os primeiros 10 (NumTitulo)
+    // Isso garante que extraímos corretamente a parte do número do título da estrutura CNAB
+    if (nossoNumeroNormalizado.length > 10) {
+      nossoNumeroNormalizado = nossoNumeroNormalizado.substring(0, 10);
+    } else if (nossoNumeroNormalizado.length < 10) {
+      // Se tiver menos de 10, preencher com zeros à esquerda até 10
+      nossoNumeroNormalizado = nossoNumeroNormalizado.padStart(10, '0');
     }
     
-    const nossoNumeroFinal = nossoNumeroNormalizado;
+    // Passo 3: Normalizar para 8 dígitos (remover zeros à esquerda desnecessários, manter mínimo 8)
+    // "0000000061" -> remove zeros -> "61" -> padStart(8) -> "00000061" ✅
+    const numeroSemZeros = nossoNumeroNormalizado.replace(/^0+/, '') || '0'; // Remove zeros à esquerda
+    const nossoNumeroFinal = numeroSemZeros.padStart(8, '0'); // Garante 8 dígitos
 
     return {
       nossoNumero: nossoNumeroFinal,
@@ -419,7 +501,7 @@ export class SicoobProcessadorRetorno implements BaseProcessadorRetorno {
    */
   private parseValor(valorStr: string): number {
     const valor = parseInt(valorStr.trim() || '0', 10);
-    return valor / 100; // Converter centavos para reais
+    return valor / 100;
   }
 
   /**

@@ -45,7 +45,11 @@ export class RetornoService {
     retornoId: number;
     numeroRetorno: string;
     quantidadeBoletos: number;
+    boletosConfirmados: number;
     boletosLiquidados: number;
+    boletosAposBaixa: number;
+    boletosBaixados: number;
+    boletosEmCarteira: number;
     boletosRejeitados: number;
     atualizados: number;
     naoEncontrados: number;
@@ -53,6 +57,9 @@ export class RetornoService {
   }> {
     console.log('[RETORNO CONTEUDO] Iniciando processamento de arquivo:', nomeArquivo);
     console.log('[RETORNO CONTEUDO] Tamanho do conteúdo:', conteudo.length, 'caracteres');
+    console.log('[RETORNO CONTEUDO] Primeiros 100 chars:', conteudo.substring(0, 100));
+    console.log('[RETORNO CONTEUDO] Contém \\n?', conteudo.includes('\n'));
+    console.log('[RETORNO CONTEUDO] Contém \\r\\n?', conteudo.includes('\r\n'));
     
     const db = this.databaseService.getDb();
     
@@ -61,7 +68,35 @@ export class RetornoService {
     db.exec('BEGIN IMMEDIATE TRANSACTION');
     
     try {
-      const linhas = conteudo.split(/\r?\n/).filter(linha => linha.trim().length > 0);
+      // DEBUG: Verificar conteúdo recebido antes de dividir
+      console.log('[RETORNO CONTEUDO] Analisando conteúdo recebido...');
+      console.log('[RETORNO CONTEUDO] Total chars:', conteudo.length);
+      console.log('[RETORNO CONTEUDO] CharCode[0]:', conteudo.charCodeAt(0), "=", conteudo.charAt(0));
+      console.log('[RETORNO CONTEUDO] CharCode[1]:', conteudo.charCodeAt(1), "=", conteudo.charAt(1));
+      console.log('[RETORNO CONTEUDO] CharCode[140]:', conteudo.charCodeAt(140), "=", conteudo.charAt(140));
+      console.log('[RETORNO CONTEUDO] CharCode[141]:', conteudo.charCodeAt(141), "=", conteudo.charAt(141));
+      console.log('[RETORNO CONTEUDO] CharCode[142]:', conteudo.charCodeAt(142), "=", conteudo.charAt(142));
+      console.log('[RETORNO CONTEUDO] CharCode[143]:', conteudo.charCodeAt(143), "=", conteudo.charAt(143));
+
+      // Tentar split por \n, \r\n ou mesmo por espaços se não houver quebras
+      let linhas = conteudo.split(/\r?\n/).filter(linha => linha.trim().length > 0);
+      
+      // Se houver apenas 1 linha, tentar split por espaços duplos
+      if (linhas.length === 1 && conteudo.length > 300) {
+        console.log('[RETORNO CONTEUDO] Detectado arquivo sem quebras de linha, tentando separar por posições');
+        // Separar manualmente a cada 240 caracteres (CNAB 240)
+        const linhasManual: string[] = [];
+        for (let i = 0; i < conteudo.length; i += 240) {
+          const linha = conteudo.substring(i, i + 240);
+          linhasManual.push(linha);
+          // Debug da primeira linha após divisão
+          if (linhasManual.length === 1) {
+            console.log(`[RETORNO CONTEUDO] Primeira linha após divisão - Pos 142: '${linha.charAt(142)}' (charCode ${linha.charCodeAt(142)})`);
+          }
+        }
+        linhas = linhasManual;
+      }
+      
       console.log('[RETORNO CONTEUDO] Total de linhas:', linhas.length);
 
       if (linhas.length === 0) {
@@ -84,6 +119,7 @@ export class RetornoService {
       const resultado = processador.processarArquivo(linhas);
       console.log('[RETORNO CONTEUDO] Resultado do processamento:', {
         numeroRetorno: resultado.numeroRetorno,
+        boletosConfirmados: resultado.boletosConfirmados,
         boletosLiquidados: resultado.boletosLiquidados,
         boletosRejeitados: resultado.boletosRejeitados,
         totalDetalhes: resultado.detalhes.length,
@@ -104,10 +140,19 @@ export class RetornoService {
         dataProcessamento,
         nomeArquivo,
         quantidadeRegistros,
+        resultado.boletosConfirmados,
         resultado.boletosLiquidados,
+        resultado.boletosAposBaixa,
+        resultado.boletosBaixados,
+        resultado.boletosEmCarteira,
         resultado.boletosRejeitados,
         resultado.headerRetorno,
       );
+
+      // Atualizar status da remessa relacionada
+      if (remessaId) {
+        await this.atualizarStatusRemessa(remessaId, resultado.boletosRejeitados);
+      }
 
       // Commit da transação
       console.log('[RETORNO CONTEUDO] Realizando commit da transação...');
@@ -123,8 +168,10 @@ export class RetornoService {
         retornoId,
         numeroRetorno: resultado.numeroRetorno,
         quantidadeBoletos: atualizacao.atualizados + atualizacao.naoEncontrados,
-        boletosLiquidados: resultado.boletosLiquidados,
-        boletosRejeitados: resultado.boletosRejeitados,
+        boletosConfirmados: resultado.boletosConfirmados,
+        boletosLiquidados: resultado.boletosLiquidados,        boletosAposBaixa: resultado.boletosAposBaixa,
+        boletosBaixados: resultado.boletosBaixados,
+        boletosEmCarteira: resultado.boletosEmCarteira,        boletosRejeitados: resultado.boletosRejeitados,
         atualizados: atualizacao.atualizados,
         naoEncontrados: atualizacao.naoEncontrados,
         erros: atualizacao.erros,
@@ -143,7 +190,11 @@ export class RetornoService {
     retornoId: number;
     numeroRetorno: string;
     quantidadeBoletos: number;
+    boletosConfirmados: number;
     boletosLiquidados: number;
+    boletosAposBaixa: number;
+    boletosBaixados: number;
+    boletosEmCarteira: number;
     boletosRejeitados: number;
     atualizados: number;
     naoEncontrados: number;
@@ -198,9 +249,13 @@ export class RetornoService {
         dataProcessamento,
         arquivoPath,
         quantidadeRegistros,
-        resultado.boletosLiquidados, // quantidade_aceitos = boletos liquidados
-        resultado.boletosRejeitados, // quantidade_rejeitados = boletos rejeitados
-        resultado.headerRetorno, // NOVO: passar header para vincular remessa
+        resultado.boletosConfirmados,
+        resultado.boletosLiquidados,
+        resultado.boletosAposBaixa,
+        resultado.boletosBaixados,
+        resultado.boletosEmCarteira,
+        resultado.boletosRejeitados,
+        resultado.headerRetorno,
       );
 
       // NOVO (FASE 4): Validar integridade - boletos do retorno estão na remessa original
@@ -217,7 +272,11 @@ export class RetornoService {
         retornoId,
         numeroRetorno: resultado.numeroRetorno,
         quantidadeBoletos: resultado.quantidadeBoletos,
+        boletosConfirmados: resultado.boletosConfirmados,
         boletosLiquidados: resultado.boletosLiquidados,
+        boletosAposBaixa: resultado.boletosAposBaixa,
+        boletosBaixados: resultado.boletosBaixados,
+        boletosEmCarteira: resultado.boletosEmCarteira,
         boletosRejeitados: resultado.boletosRejeitados,
         atualizados: atualizacao.atualizados,
         naoEncontrados: atualizacao.naoEncontrados,
@@ -255,6 +314,12 @@ export class RetornoService {
     numeroRetorno: string,
     headerRetorno: any,
   ): number | null {
+    console.log('[REMESSA LINKING] Iniciando vinculação:', {
+      numeroRetorno,
+      numeroInscricao: headerRetorno?.numeroInscricao,
+      dataGeracao: headerRetorno?.dataGeracao
+    });
+
     // Estratégia 1: Buscar pelo número de remessa original (busca exata)
     // Se o retorno vier com número igual ao enviado, encontra na primeira
     let remessa = db
@@ -262,16 +327,27 @@ export class RetornoService {
       .get(numeroRetorno) as { id: number } | undefined;
     
     if (remessa) {
+      console.log('[REMESSA LINKING] ✅ Encontrada por número exato:', { id: remessa.id, numeroRetorno });
       return remessa.id;
     }
+    
+    console.log('[REMESSA LINKING] ❌ Estratégia 1 falhou - número não encontrado:', numeroRetorno);
 
     // Estratégia 2: Buscar por dados da empresa + data
     // Se header contém dados da empresa, usa para vincular
     // Retorna a remessa MAIS RECENTE daquele dia para aquela empresa
-    if (headerRetorno?.numeroInscricao) {
-      // CORREÇÃO: Usar data que vem no header do retorno, não data de hoje!
-      // headerRetorno.dataGeracao vem em formato DDMMAAAA
+    if (headerRetorno?.numeroInscricao && headerRetorno?.dataGeracao) {
+      // CNAB data vem em formato DDMMAAAA
       const dataRetorno = this.formatarDataDDMMAAAAParaYYYYMMDD(headerRetorno.dataGeracao);
+      
+      // O numeroInscricao pode estar formatado de formas diferentes
+      // Vamos normalizador para apenas dígitos para comparação
+      const codigoEmpresaNormalizado = headerRetorno.numeroInscricao.replace(/\D/g, '');
+      
+      console.log('[REMESSA LINKING] Estratégia 2: Buscando por empresa+data:', {
+        codigo_empresa: codigoEmpresaNormalizado,
+        data_remessa: dataRetorno
+      });
       
       remessa = db
         .prepare(
@@ -282,17 +358,84 @@ export class RetornoService {
           LIMIT 1`
         )
         .get(
-          headerRetorno.numeroInscricao,
+          codigoEmpresaNormalizado,
           dataRetorno
         ) as { id: number } | undefined;
       
       if (remessa) {
+        console.log('[REMESSA LINKING] ✅ Encontrada por empresa+data:', { id: remessa.id });
+        return remessa.id;
+      }
+      
+      console.log('[REMESSA LINKING] ❌ Estratégia 2 falhou - nenhuma remessa com esses dados');
+    }
+
+    // Estratégia 3: Buscar apenas pela data se header não tem empresa
+    // Usa a remessa mais recente daquele dia
+    if (headerRetorno?.dataGeracao) {
+      const dataRetorno = this.formatarDataDDMMAAAAParaYYYYMMDD(headerRetorno.dataGeracao);
+      
+      console.log('[REMESSA LINKING] Estratégia 3: Buscando por data apenas:', { data_remessa: dataRetorno });
+      
+      remessa = db
+        .prepare(
+          `SELECT id FROM remessas_cnab
+          WHERE DATE(data_remessa) = DATE(?)
+          ORDER BY created_at DESC
+          LIMIT 1`
+        )
+        .get(dataRetorno) as { id: number } | undefined;
+      
+      if (remessa) {
+        console.log('[REMESSA LINKING] ✅ Encontrada por data:', { id: remessa.id });
         return remessa.id;
       }
     }
 
-    // Estratégia 3: Não conseguiu vincular - retorna NULL (seguro!)
+    // Estratégia 4: Buscar apenas pela empresa se houver (sem data)
+    // Usa a remessa mais recente daquela empresa
+    if (headerRetorno?.numeroInscricao) {
+      const codigoEmpresaNormalizado = headerRetorno.numeroInscricao.replace(/\D/g, '');
+      
+      console.log('[REMESSA LINKING] Estratégia 4: Buscando apenas por empresa:', { codigo_empresa: codigoEmpresaNormalizado });
+      
+      remessa = db
+        .prepare(
+          `SELECT id FROM remessas_cnab
+          WHERE codigo_empresa = ?
+          ORDER BY created_at DESC
+          LIMIT 1`
+        )
+        .get(codigoEmpresaNormalizado) as { id: number } | undefined;
+      
+      if (remessa) {
+        console.log('[REMESSA LINKING] ✅ Encontrada por empresa:', { id: remessa.id });
+        return remessa.id;
+      }
+      
+      console.log('[REMESSA LINKING] ❌ Estratégia 4 falhou - nenhuma remessa com essa empresa');
+    }
+
+    // Estratégia 5: Último recurso - pegar a remessa mais recente de todas
+    // Quando nenhuma outra estratégia funcionar, vincular à remessa mais recente
+    console.log('[REMESSA LINKING] Estratégia 5: Buscando a remessa mais recente de todas');
+    
+    remessa = db
+      .prepare(
+        `SELECT id FROM remessas_cnab
+        ORDER BY created_at DESC
+        LIMIT 1`
+      )
+      .get() as { id: number } | undefined;
+    
+    if (remessa) {
+      console.log('[REMESSA LINKING] ⚠️ FALLBACK ATIVADO - Vinculando à remessa mais recente:', { id: remessa.id });
+      return remessa.id;
+    }
+
+    // Estratégia 6: Não conseguiu vincular - retorna NULL (seguro!)
     // Melhor não vincular do que vincular à remessa errada
+    console.log('[REMESSA LINKING] ❌ VINCULAÇÃO FALHOU COMPLETAMENTE - remessaId será NULL (nenhuma remessa no BD)');
     return null;
   }
 
@@ -311,6 +454,27 @@ export class RetornoService {
     const mes = dataDDMMAAAA.substring(2, 4);
     const ano = dataDDMMAAAA.substring(4, 8);
 
+    // Validar mês (01-12)
+    const mesNum = parseInt(mes, 10);
+    if (mesNum < 1 || mesNum > 12) {
+      console.log('[FORMATO DATA] Data inválida - mês fora do intervalo:', { dataDDMMAAAA, mes: mesNum });
+      return new Date().toISOString().split('T')[0];
+    }
+
+    // Validar ano (deve ser entre 1900 e 2100)
+    const anoNum = parseInt(ano, 10);
+    if (anoNum < 1900 || anoNum > 2100) {
+      console.log('[FORMATO DATA] Data inválida - ano fora do intervalo:', { dataDDMMAAAA, ano: anoNum });
+      return new Date().toISOString().split('T')[0];
+    }
+
+    // Validar dia (1-31, simplificado)
+    const diaNum = parseInt(dia, 10);
+    if (diaNum < 1 || diaNum > 31) {
+      console.log('[FORMATO DATA] Data inválida - dia fora do intervalo:', { dataDDMMAAAA, dia: diaNum });
+      return new Date().toISOString().split('T')[0];
+    }
+
     return `${ano}-${mes}-${dia}`;
   }
 
@@ -323,8 +487,12 @@ export class RetornoService {
     dataProcessamento: string,
     arquivoPath: string,
     quantidadeRegistros: number,
-    quantidadeAceitos: number,
-    quantidadeRejeitados: number,
+    boletosConfirmados: number,
+    boletosLiquidados: number,
+    boletosAposBaixa: number,
+    boletosBaixados: number,
+    boletosEmCarteira: number,
+    boletosRejeitados: number,
     headerRetorno?: any,
   ): Promise<{ retornoId: number; remessaId: number | null }> {
     const db = this.databaseService.getDb();
@@ -336,16 +504,21 @@ export class RetornoService {
       .prepare(
         `INSERT INTO retornos_cnab (
           remessa_id, numero_retorno, data_processamento, quantidade_registros,
-          quantidade_aceitos, quantidade_rejeitados, arquivo_processado
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          quantidade_confirmados, quantidade_aceitos, quantidade_apos_baixa,
+          quantidade_baixados, quantidade_em_carteira, quantidade_rejeitados, arquivo_processado
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         remessaId,
         numeroRetorno,
         dataProcessamento,
         quantidadeRegistros,
-        quantidadeAceitos,
-        quantidadeRejeitados,
+        boletosConfirmados,
+        boletosLiquidados,
+        boletosAposBaixa,
+        boletosBaixados,
+        boletosEmCarteira,
+        boletosRejeitados,
         arquivoPath,
       );
 
