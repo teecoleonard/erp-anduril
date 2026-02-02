@@ -63,7 +63,7 @@ export interface Boleto {
   updated_at: string;
 }
 
-export type BoletoStatus = 'aberto' | 'liquidado' | 'baixado' | 'cancelado' | 'vencido' | 'rejeitado';
+export type BoletoStatus = 'aberto' | 'confirmado' | 'liquidado' | 'apos_baixa' | 'baixado' | 'em_carteira' | 'cancelado' | 'vencido' | 'rejeitado';
 
 // ============================================
 // CLIENTE
@@ -150,8 +150,12 @@ export interface RetornoCNAB {
   numero_retorno: string;
   data_retorno: string; // YYYY-MM-DD
   quantidade_boletos: number;
-  boletos_liquidados: number;
-  boletos_rejeitados: number;
+  quantidade_confirmados: number;
+  quantidade_aceitos: number;
+  quantidade_apos_baixa: number;
+  quantidade_baixados: number;
+  quantidade_em_carteira: number;
+  quantidade_rejeitados: number;
   arquivo_processado: string;
   status: RetornoStatus;
   observacoes?: string;

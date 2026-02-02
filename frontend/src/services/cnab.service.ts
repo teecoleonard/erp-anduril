@@ -27,7 +27,11 @@ export interface ImportarRetornoResponse {
   retornoId: number;
   numeroRetorno: string;
   quantidadeBoletos: number;
+  boletosConfirmados: number;
   boletosLiquidados: number;
+  boletosAposBaixa: number;
+  boletosBaixados: number;
+  boletosEmCarteira: number;
   boletosRejeitados: number;
   atualizados: number;
   naoEncontrados: number;
@@ -52,7 +56,11 @@ export interface RetornoHistorico {
   numeroRetorno: string;
   dataProcessamento: string;
   quantidadeRegistros: number;
+  quantidadeConfirmados: number;
   quantidadeAceitos: number;
+  quantidadeAposBaixa: number;
+  quantidadeBaixados: number;
+  quantidadeEmCarteira: number;
   quantidadeRejeitados: number;
   arquivoProcessado: string | null;
   observacoes: string | null;

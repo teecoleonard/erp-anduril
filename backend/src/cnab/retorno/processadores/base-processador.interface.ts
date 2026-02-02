@@ -42,7 +42,11 @@ export interface ProcessamentoRetorno {
   numeroRetorno: string;
   dataRetorno: string;
   quantidadeBoletos: number;
+  boletosConfirmados: number;
   boletosLiquidados: number;
+  boletosAposBaixa: number;
+  boletosBaixados: number;
+  boletosEmCarteira: number;
   boletosRejeitados: number;
   detalhes: DetalheProcessamento[];
   headerRetorno?: any; // Header do retorno para vinculação com remessa
@@ -63,7 +67,7 @@ export interface DetalheProcessamento {
   valorIOF?: number;
   outrasDespesas?: number;
   outrosCreditos?: number;
-  status: 'liquidado' | 'rejeitado' | 'baixado' | 'confirmado' | 'em_ser';
+  status: 'liquidado' | 'rejeitado' | 'baixado' | 'confirmado' | 'em_carteira' | 'apos_baixa';
   motivoRejeicao?: string;
   codigoOcorrencia?: string;
   dataVencimento?: string;
