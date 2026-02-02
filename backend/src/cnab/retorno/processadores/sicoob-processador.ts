@@ -57,6 +57,11 @@ export class SicoobProcessadorRetorno implements BaseProcessadorRetorno {
       );
     }
 
+    console.log('[SICOOB PROCESSADOR] Iniciando processamento de arquivo retorno', {
+      totalLinhas: linhas.length,
+      linhaHeader: linhas[0].substring(0, 50),
+    });
+
     // Processar Header do Arquivo (linha 0) - TODOS OS CAMPOS
     const headerArquivo = this.processarHeaderArquivo(linhas[0]);
     
@@ -111,6 +116,11 @@ export class SicoobProcessadorRetorno implements BaseProcessadorRetorno {
         detalhes.push(detalhe);
         quantidadeBoletos++;
 
+        console.log('[SICOOB PROCESSADOR] Detalhe criado', {
+          nossoNumero: detalhe.nossoNumero,
+          status: detalhe.status,
+        });
+
         // Contar por status
         if (detalhe.status === 'liquidado') {
           boletosLiquidados++;
@@ -121,6 +131,12 @@ export class SicoobProcessadorRetorno implements BaseProcessadorRetorno {
 
       i++;
     }
+
+    console.log('[SICOOB PROCESSADOR] Arquivo processado com sucesso', {
+      quantidadeBoletos,
+      boletosLiquidados,
+      boletosRejeitados,
+    });
 
     // Processar Trailer de Lote (penúltima linha) - TODOS OS CAMPOS
     // Validar que a penúltima linha é realmente um trailer de lote (tipo 5)

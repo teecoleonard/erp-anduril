@@ -12,6 +12,7 @@ import { EmpresaService } from '../../empresa/empresa.service';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
+import { v4 as uuidv4 } from 'uuid';
 
 /**
  * Service para geração de remessas CNAB
@@ -76,32 +77,36 @@ export class RemessaService {
     quantidadeBoletos: number;
   }> {
     const db = this.databaseService.getDb();
-    const codigoBancoFinal = codigoBanco || this.configService.get<string>('BANCO_CODIGO', '756');
-    const gerador = this.geradores.get(codigoBancoFinal);
-
-    if (!gerador) {
-      const bancosDisponiveis = Array.from(this.geradores.keys()).join(', ');
-      throw new BadRequestException(
-        `Gerador de remessa não encontrado para o banco ${codigoBancoFinal}. Bancos disponíveis: ${bancosDisponiveis}`,
-      );
-    }
-
-    // Deduplicar IDs de boletos: remove duplicatas mantendo ordem
-    // Isso evita validações inconsistentes e melhora performance
-    const boletoIdsUnicos = Array.from(new Set(boletoIds));
-    if (boletoIdsUnicos.length !== boletoIds.length) {
-      // Log para observabilidade: detectar se há duplicatas
-      const duplicatas = boletoIds.length - boletoIdsUnicos.length;
-      console.warn(`Removidas ${duplicatas} IDs de boletos duplicados na remessa`);
-    }
-
-    // IMPORTANTE: Atualizar boletos vencidos ANTES da validação
-    // Isso garante que o status está correto no momento da validação
-    // Evita race condition onde boletos selecionados como 'aberto' são marcados como 'vencido'
-    // durante o processamento e então falham na validação
-    await this.boletosService.atualizarBoletosVencidos();
     
-    // Buscar todos os boletos em uma única query (evita N+1)
+    // Iniciar transação com lock exclusivo para evitar race conditions
+    // BEGIN IMMEDIATE garante que nenhuma outra transação consegue escrever
+    db.exec('BEGIN IMMEDIATE TRANSACTION');
+    
+    try {
+      const codigoBancoFinal = codigoBanco || this.configService.get<string>('BANCO_CODIGO', '756');
+      const gerador = this.geradores.get(codigoBancoFinal);
+
+      if (!gerador) {
+        const bancosDisponiveis = Array.from(this.geradores.keys()).join(', ');
+        throw new BadRequestException(
+          `Gerador de remessa não encontrado para o banco ${codigoBancoFinal}. Bancos disponíveis: ${bancosDisponiveis}`,
+        );
+      }
+
+      // Deduplicar IDs de boletos: remove duplicatas mantendo ordem
+      // Isso evita validações inconsistentes e melhora performance
+      const boletoIdsUnicos = Array.from(new Set(boletoIds));
+      if (boletoIdsUnicos.length !== boletoIds.length) {
+        // Log para observabilidade: detectar se há duplicatas
+        const duplicatas = boletoIds.length - boletoIdsUnicos.length;
+        console.warn(`Removidas ${duplicatas} IDs de boletos duplicados na remessa`);
+      }
+
+      // IMPORTANTE: Atualizar boletos vencidos ANTES da validação
+      // Isso garante que o status está correto no momento da validação
+      // Evita race condition onde boletos selecionados como 'aberto' são marcados como 'vencido'
+      // durante o processamento e então falham na validação
+      await this.boletosService.atualizarBoletosVencidos();
     // Muito mais eficiente que buscar um por um em um loop
     const boletos: (Boleto & { cliente?: CadastroContratual })[] = 
       await this.boletosService.findByIds(boletoIdsUnicos);
@@ -281,12 +286,19 @@ export class RemessaService {
       serieTitulos,
     );
 
-    return {
-      remessaId,
-      numeroRemessa,
-      arquivoPath,
-      quantidadeBoletos: boletos.length,
-    };
+      const resultado = {
+        remessaId,
+        numeroRemessa,
+        arquivoPath,
+        quantidadeBoletos: boletos.length,
+      };
+      
+      db.exec('COMMIT');
+      return resultado;
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   /**
@@ -350,31 +362,19 @@ export class RemessaService {
   }
 
   /**
-   * Gera número de remessa único no formato: REM + YYYYMM + DDSSSS
-   * Exemplo: REM202608818659
-   * - REM = prefixo
-   * - 2026 = ano
-   * - 08 = mês (zero-padded)
-   * - 81 = dia (zero-padded) + 1º dígito sequência
-   * - 8659 = sequência (contador incremental de remessas)
+   * Gera número de remessa único usando UUID v4
+   * Formato: REM-{UUID}
+   * Exemplo: REM-550e8400-e29b-41d4-a716-446655440000
+   * 
+   * VANTAGENS do UUID:
+   * - Garantidamente único em qualquer contexto (não depende de ID sequencial)
+   * - Não depende de timezone ou relógio do servidor
+   * - Não tem risco de duplicação mesmo com múltiplas instâncias
+   * - Pode ser gerado offline sem acesso ao banco
    */ 
   private gerarNumeroRemessa(): string {
-    const db = this.databaseService.getDb();
-    const data = new Date();
-    const ano = data.getFullYear();
-    const mes = String(data.getMonth() + 1).padStart(2, '0');
-    const dia = String(data.getDate()).padStart(2, '0');
-    
-    // Obter próximo número sequencial (último ID + 1)
-    const ultimaRemessa = db
-      .prepare('SELECT id FROM remessas_cnab ORDER BY id DESC LIMIT 1')
-      .get() as { id: number } | undefined;
-    
-    const proximoSequencial = ((ultimaRemessa?.id || 0) + 1).toString().padStart(4, '0');
-    
-    // Formato: REM + YYYY + MM + DD + SSSS
-    // Exemplo: REM202608818659
-    return `REM${ano}${mes}${dia}${proximoSequencial}`;
+    const uuid = uuidv4();
+    return `REM-${uuid}`;
   }
 
   /**
@@ -506,16 +506,28 @@ export class RemessaService {
     }
     const observacoesStr = observacoes.length > 0 ? observacoes.join(' | ') : null;
 
-    // Inserir remessa
+    // Buscar dados da empresa para rastreamento
+    const dadosEmpresa = await this.empresaService.findOne();
+    const codigoEmpresa = dadosEmpresa?.numero_inscricao || null;
+    const agencia = dadosEmpresa?.agencia || null;
+    const contaCorrente = dadosEmpresa?.conta_corrente || null;
+
+    // Inserir remessa com campos de rastreamento
     const result = db
       .prepare(
         `INSERT INTO remessas_cnab (
-          numero_remessa, data_geracao, quantidade_boletos, valor_total,
-          arquivo_gerado, status, observacoes
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          numero_remessa, numero_remessa_original, codigo_empresa, agencia,
+          conta_corrente, data_remessa, data_geracao, quantidade_boletos,
+          valor_total, arquivo_gerado, status, observacoes
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         numeroRemessa,
+        numeroRemessa, // numero_remessa_original = número único gerado
+        codigoEmpresa,
+        agencia,
+        contaCorrente,
+        dataGeracao, // data_remessa = data de geração
         dataGeracao,
         quantidadeBoletos,
         valorTotal,

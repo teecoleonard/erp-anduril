@@ -62,11 +62,17 @@ export const GerarBoletos = () => {
   const boletos = boletosQuery.data || [];
   const contratos = contratosQuery.data || [];
   const isLoading = contratosQuery.isLoading || boletosQuery.isLoading;
+
+  // Função para converter data ISO string (YYYY-MM-DD) para Date sem problemas de timezone
+  const parseDataISO = (dateString: string): Date => {
+    const [ano, mes, dia] = dateString.split('-').map(Number);
+    return new Date(ano, mes - 1, dia); // new Date(year, month (0-indexed), day)
+  };
   
   const mesesComBoletos = new Set<number>();
   const anoAtual = new Date().getFullYear();
   boletos.forEach((boleto) => {
-    const dataVenc = new Date(boleto.data_vencimento);
+    const dataVenc = parseDataISO(boleto.data_vencimento);
     if (dataVenc.getFullYear() === anoAtual) {
       mesesComBoletos.add(dataVenc.getMonth() + 1);
     }
@@ -143,27 +149,38 @@ export const GerarBoletos = () => {
     }
   };
 
-  // Função para calcular data de vencimento de uma parcela
-  const calcularDataVencimento = (dataAssinatura: string, parcela: number): string => {
+  // Função para calcular data de vencimento de uma parcela (retorna Date)
+  const calcularDataVencimentoDate = (dataAssinatura: string, parcela: number, diaVencimento?: number): Date => {
     const [anoStr, mesStr, diaStr] = dataAssinatura.split('-');
     const anoBase = parseInt(anoStr, 10);
-    const mesBase = parseInt(mesStr, 10) - 1;
-    const diaBase = parseInt(diaStr, 10);
+    const mesBase = parseInt(mesStr, 10) - 1; // 0-indexed
+    // Se não foi fornecido dia_do_vencimento, usar o dia da assinatura (backwards compatibility)
+    const dia = diaVencimento ?? parseInt(diaStr, 10);
     
+    // Primeira parcela: próximo mês (mesBase + 1)
+    // Segunda parcela: dois meses depois (mesBase + 2), etc
     const mesAlvo = mesBase + parcela;
-    const mesFinal = (mesAlvo - 1) % 12;
-    const anoFinal = anoBase + Math.floor((mesAlvo - 1) / 12);
+    const mesFinal = mesAlvo % 12;
+    const anoFinal = anoBase + Math.floor(mesAlvo / 12);
     
+    // Criar a data usando o construtor (year, month, day) para evitar timezone
     const dataVencimento = new Date(anoFinal, mesFinal, 1);
     const ultimoDiaDoMes = new Date(anoFinal, mesFinal + 1, 0).getDate();
-    const diaFinal = Math.min(diaBase, ultimoDiaDoMes);
+    const diaFinal = Math.min(dia, ultimoDiaDoMes);
     dataVencimento.setDate(diaFinal);
     
-    const ano = dataVencimento.getFullYear();
-    const mes = String(dataVencimento.getMonth() + 1).padStart(2, '0');
-    const dia = String(dataVencimento.getDate()).padStart(2, '0');
+    return dataVencimento;
+  };
+
+  // Função para calcular data de vencimento de uma parcela (retorna string YYYY-MM-DD)
+  const calcularDataVencimento = (dataAssinatura: string, parcela: number, diaVencimento?: number): string => {
+    const dataDate = calcularDataVencimentoDate(dataAssinatura, parcela, diaVencimento);
     
-    return `${ano}-${mes}-${dia}`;
+    const ano = dataDate.getFullYear();
+    const mes = String(dataDate.getMonth() + 1).padStart(2, '0');
+    const diaFormatted = String(dataDate.getDate()).padStart(2, '0');
+    
+    return `${ano}-${mes}-${diaFormatted}`;
   };
 
   // Carregar boletos do contrato específico
@@ -200,8 +217,9 @@ export const GerarBoletos = () => {
             ? (contrato.primeira_parcela ?? contrato.valor_parcela ?? 0)
             : (contrato.valor_parcela || 0);
           
-          const dataVencCalculada = calcularDataVencimento(contrato.data_assinatura, parcela);
-          const dataVencDate = new Date(dataVencCalculada);
+          // Calcular a data de vencimento usando a função que evita timezone
+          const dataVencDate = calcularDataVencimentoDate(contrato.data_assinatura, parcela, contrato.dia_do_vencimento);
+          const dataVencCalculada = calcularDataVencimento(contrato.data_assinatura, parcela, contrato.dia_do_vencimento);
           
           // Aplicar filtro de datas
           let incluir = true;
@@ -269,25 +287,6 @@ export const GerarBoletos = () => {
           return;
         }
         
-        // Função auxiliar para calcular data de vencimento de uma parcela
-        const calcularDataVencimento = (dataAssinatura: string, parcela: number): Date => {
-          const [anoStr, mesStr, diaStr] = dataAssinatura.split('-');
-          const anoBase = parseInt(anoStr, 10);
-          const mesBase = parseInt(mesStr, 10) - 1;
-          const diaBase = parseInt(diaStr, 10);
-          
-          const mesAlvo = mesBase + parcela;
-          const mesFinal = (mesAlvo - 1) % 12;
-          const anoFinal = anoBase + Math.floor((mesAlvo - 1) / 12);
-          
-          const dataVencimento = new Date(anoFinal, mesFinal, 1);
-          const ultimoDiaDoMes = new Date(anoFinal, mesFinal + 1, 0).getDate();
-          const diaFinal = Math.min(diaBase, ultimoDiaDoMes);
-          dataVencimento.setDate(diaFinal);
-          
-          return dataVencimento;
-        };
-
         // Agrupar apenas boletos NÃO gerados (virtuais) por mês/ano
         // IMPORTANTE: Boletos já gerados não devem aparecer no filtro de seleção!
         const periodosMap = new Map<string, Boleto[]>();
@@ -306,10 +305,10 @@ export const GerarBoletos = () => {
             // Se NÃO existe boleto, criar virtual para exibição
             // Se existe boleto (gerado ou não), NÃO mostrar na lista de seleção
             if (!boletoExistente) {
-              // Calcular data de vencimento para parcela não criada
-              const dataVenc = calcularDataVencimento(contrato.data_assinatura, parcela);
-              const mes = dataVenc.getMonth() + 1;
-              const ano = dataVenc.getFullYear();
+              // Calcular data de vencimento para parcela não criada (usando dia_do_vencimento do contrato)
+              const dataVenc = calcularDataVencimento(contrato.data_assinatura, parcela, contrato.dia_do_vencimento);
+              const mes = dataVenc.split('-')[1] ? parseInt(dataVenc.split('-')[1], 10) : 1;
+              const ano = dataVenc.split('-')[0] ? parseInt(dataVenc.split('-')[0], 10) : 2026;
               const chave = `${mes}-${ano}`;
               
               // Criar boleto virtual para exibição
@@ -321,7 +320,7 @@ export const GerarBoletos = () => {
                 numero_boleto: `VIRT-${contrato.id}-${parcela}`,
                 parcela: parcela,
                 status: 'aberto',
-                data_vencimento: dataVenc.toISOString().split('T')[0],
+                data_vencimento: dataVenc, // dataVenc já é string YYYY-MM-DD
                 valor_parcela: contrato.valor_parcela || 0,
                 created_at: '',
                 updated_at: ''
@@ -431,7 +430,7 @@ export const GerarBoletos = () => {
             const quantidadeParcelas = contrato.quantidade_parcelas || 0;
 
             for (let parcela = 1; parcela <= quantidadeParcelas; parcela++) {
-              const dataVenc = new Date(calcularDataVencimento(contrato.data_assinatura, parcela));
+              const dataVenc = calcularDataVencimentoDate(contrato.data_assinatura, parcela, contrato.dia_do_vencimento);
               const mes = dataVenc.getMonth() + 1;
               const ano = dataVenc.getFullYear();
               const chave = `${mes}-${ano}`;
@@ -864,7 +863,7 @@ export const GerarBoletos = () => {
                     .map(({ boleto, periodo }) => {
                     const isSelected = boletosParcelasSelecionadas.has(`${boleto.id}`);
                     const contrato = contratos.find(c => c.id === boleto.contrato_id);
-                    const dataBrasileiraVenc = new Date(boleto.data_vencimento).toLocaleDateString('pt-BR', {
+                    const dataBrasileiraVenc = parseDataISO(boleto.data_vencimento).toLocaleDateString('pt-BR', {
                       day: '2-digit',
                       month: '2-digit',
                       year: 'numeric'
@@ -1030,7 +1029,7 @@ export const GerarBoletos = () => {
                             {boletosContrato.map((boleto) => {
                               const boletoKey = `${contratoSelecionado}-${boleto.parcela}`;
                               const isSelected = boletosContratoSelecionados.has(boletoKey);
-                              const dataVenc = boleto.data_vencimento ? new Date(boleto.data_vencimento) : null;
+                              const dataVenc = boleto.data_vencimento ? parseDataISO(boleto.data_vencimento) : null;
                               const dia = dataVenc ? String(dataVenc.getDate()).padStart(2, '0') : '--';
                               const mes = dataVenc ? String(dataVenc.getMonth() + 1).padStart(2, '0') : '--';
                               const ano = dataVenc ? dataVenc.getFullYear() : '--';
@@ -1063,7 +1062,7 @@ export const GerarBoletos = () => {
                                         <div className="parcela-periodo">
                                           {(() => {
                                             const meses = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
-                                            const dataVencObj = new Date(boleto.data_vencimento);
+                                            const dataVencObj = parseDataISO(boleto.data_vencimento);
                                             const mesNome = meses[dataVencObj.getMonth()];
                                             const anoVenc = dataVencObj.getFullYear();
                                             return `${mesNome}/${anoVenc}`;
@@ -1107,13 +1106,13 @@ export const GerarBoletos = () => {
                           
                           let boletosDoMesAtual = (boletosMultiplosContratos || [])
                             .filter(b => {
-                              const dataVenc = new Date(b.data_vencimento);
+                              const dataVenc = parseDataISO(b.data_vencimento);
                               return dataVenc.getMonth() === mesAtual && dataVenc.getFullYear() === anoAtual;
                             });
                             
                             // Encontrar o dia de vencimento mais próximo
                             if (boletosDoMesAtual.length > 0) {
-                              const diasVencimento = [...new Set(boletosDoMesAtual.map(b => new Date(b.data_vencimento).getDate()))];
+                              const diasVencimento = [...new Set(boletosDoMesAtual.map(b => parseDataISO(b.data_vencimento).getDate()))];
                               diasVencimento.sort((a, b) => a - b);
                               
                               // Pegar o primeiro dia que é >= hoje
@@ -1128,7 +1127,7 @@ export const GerarBoletos = () => {
                               }
                               
                               // Filtrar apenas boletos do dia mais próximo
-                              boletosDoMesAtual = boletosDoMesAtual.filter(b => new Date(b.data_vencimento).getDate() === diaMaisProximo);
+                              boletosDoMesAtual = boletosDoMesAtual.filter(b => parseDataISO(b.data_vencimento).getDate() === diaMaisProximo);
                             }
                             
                             if (boletosDoMesAtual.length === 0) {
@@ -1144,9 +1143,10 @@ export const GerarBoletos = () => {
                               <>
                                 {boletosDoMesAtual.map((boleto, idx) => {
                                   const contrato = contratos.find(c => c.id === boleto.contrato_id);
-                                  const dia = String(new Date(boleto.data_vencimento).getDate()).padStart(2, '0');
-                                  const mes = String(new Date(boleto.data_vencimento).getMonth() + 1).padStart(2, '0');
-                                  const ano = new Date(boleto.data_vencimento).getFullYear();
+                                  const dataVencParsed = parseDataISO(boleto.data_vencimento);
+                                  const dia = String(dataVencParsed.getDate()).padStart(2, '0');
+                                  const mes = String(dataVencParsed.getMonth() + 1).padStart(2, '0');
+                                  const ano = dataVencParsed.getFullYear();
                                   const dataBrasileira = `${dia}/${mes}/${ano}`;
                                   
                                   return (
