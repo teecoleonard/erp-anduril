@@ -269,7 +269,9 @@ export class RetornoService {
     // Se header contém dados da empresa, usa para vincular
     // Retorna a remessa MAIS RECENTE daquele dia para aquela empresa
     if (headerRetorno?.numeroInscricao) {
-      const dataRetorno = new Date().toISOString().split('T')[0];
+      // CORREÇÃO: Usar data que vem no header do retorno, não data de hoje!
+      // headerRetorno.dataGeracao vem em formato DDMMAAAA
+      const dataRetorno = this.formatarDataDDMMAAAAParaYYYYMMDD(headerRetorno.dataGeracao);
       
       remessa = db
         .prepare(
@@ -292,6 +294,24 @@ export class RetornoService {
     // Estratégia 3: Não conseguiu vincular - retorna NULL (seguro!)
     // Melhor não vincular do que vincular à remessa errada
     return null;
+  }
+
+  /**
+   * Converte data de formato DDMMAAAA (conforme CNAB) para YYYY-MM-DD (SQL)
+   * @param dataDDMMAAAA String com formato DDMMAAAA (ex: "02022026")
+   * @returns String com formato YYYY-MM-DD (ex: "2026-02-02") ou data atual se inválida
+   */
+  private formatarDataDDMMAAAAParaYYYYMMDD(dataDDMMAAAA: string): string {
+    if (!dataDDMMAAAA || dataDDMMAAAA.length !== 8 || dataDDMMAAAA === '00000000') {
+      // Fallback para data atual se data inválida
+      return new Date().toISOString().split('T')[0];
+    }
+
+    const dia = dataDDMMAAAA.substring(0, 2);
+    const mes = dataDDMMAAAA.substring(2, 4);
+    const ano = dataDDMMAAAA.substring(4, 8);
+
+    return `${ano}-${mes}-${dia}`;
   }
 
   /**

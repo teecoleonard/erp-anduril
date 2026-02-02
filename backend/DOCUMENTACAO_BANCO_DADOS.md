@@ -534,6 +534,9 @@ CREATE TABLE dados_empresa (
   conta_corrente TEXT, -- Conta corrente
   digito_conta TEXT, -- Dígito da conta
   carteira TEXT, -- Carteira
+  codigo_cooperativa TEXT, -- Código da cooperativa (Sicoob)
+  codigo_cliente TEXT, -- Código do cliente/beneficiário (Sicoob)
+  modalidade TEXT, -- Modalidade (Sicoob)
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
@@ -588,8 +591,13 @@ Armazena informações sobre as remessas CNAB geradas para envio aos bancos.
 | Campo | Tipo | Restrições | Descrição |
 |-------|------|------------|-----------|
 | `id` | INTEGER | PRIMARY KEY, AUTOINCREMENT | Identificador único da remessa |
-| `numero_remessa` | TEXT | UNIQUE, NOT NULL | Número único da remessa (ex: "REM-2024-001") |
-| `data_geracao` | DATE | NOT NULL | Data em que a remessa foi gerada |
+| `numero_remessa` | TEXT | UNIQUE, NOT NULL | Número único da remessa (gerado usando UUID v4, ex: "REM-550e8400-e29b-41d4-a716-446655440000") |
+| `numero_remessa_original` | TEXT | UNIQUE, NULL | **[NOVO - FASE 1]** Cópia exata do `numero_remessa` gerado, usado para busca robusta em cascata ao vincular retorno |
+| `codigo_empresa` | TEXT | NULL | **[NOVO - FASE 1]** CNPJ/CPF da empresa, usado como segunda estratégia de busca para vincular retorno |
+| `agencia` | TEXT | NULL | **[NOVO - FASE 1]** Agência bancária, usado para identificar a remessa em caso de falta de número único |
+| `conta_corrente` | TEXT | NULL | **[NOVO - FASE 1]** Conta corrente, usado para identificar a remessa em caso de falta de número único |
+| `data_remessa` | DATE | NULL | **[NOVO - FASE 1]** Data em que a remessa foi gerada, usado como segunda estratégia de busca para vincular retorno |
+| `data_geracao` | DATE | NOT NULL | Data em que a remessa foi gerada no sistema |
 | `quantidade_boletos` | INTEGER | NOT NULL | Quantidade de boletos incluídos na remessa |
 | `valor_total` | REAL | NOT NULL | Valor total dos boletos incluídos na remessa |
 | `status` | TEXT | DEFAULT 'pendente', CHECK | Status: 'pendente', 'enviada', 'processada', 'erro' |
@@ -827,10 +835,10 @@ graph LR
 ## Observações Importantes
 
 ⚠️ **Atenção ao Deletar Dados:**
-- Não é possível deletar um cadastro contratual que possui contratos ou boletos
+- Não é possível deletar um cadastro contratual que possui contratos ou boletos ATIVOS
 - Não é possível deletar um terreno que possui contratos
 - Ao deletar um cadastro contratual, o cadastro simplificado associado será deletado automaticamente (CASCADE)
-- Ao deletar um contrato, todos os seus boletos serão deletados automaticamente
+- Ao deletar um contrato, o terreno vinculado a ele retornará ao estado DISPONÍVEL
 - Ao deletar uma remessa ou boleto, as relações em `remessa_boletos` serão removidas automaticamente
 
 📝 **Manutenção:**
