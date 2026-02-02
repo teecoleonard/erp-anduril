@@ -102,7 +102,7 @@ export interface Boleto {
   valor_parcela: number;
   data_vencimento: string;
   data_pagamento?: string;
-  valor_pago?: string;
+  valor_pago?: number;
   status: 'aberto' | 'liquidado' | 'baixado' | 'cancelado' | 'vencido' | 'rejeitado';
   codigo_barras?: string;
   linha_digitavel?: string;

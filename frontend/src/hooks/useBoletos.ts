@@ -23,7 +23,10 @@ export const useBoletos = (filters?: FilterBoletoDto): {
   // Listar todos (com filtros opcionais)
   const listQuery = useQuery({
     queryKey: QUERY_KEYS.list(filters),
-    queryFn: () => boletosService.findAll(filters),
+    queryFn: async () => {
+      const data = await boletosService.findAll(filters);
+      return data;
+    },
   });
 
   // Buscar por ID

@@ -49,7 +49,7 @@ export class BoletosService {
       SELECT 
         b.id, b.contrato_id, b.cliente_id, cc.nome_completo as cliente_nome,
         b.numero_boleto, b.nosso_numero, b.parcela, b.valor_parcela,
-        b.data_vencimento, b.data_pagamento, b.status,
+        b.data_vencimento, b.data_pagamento, b.valor_pago, b.status,
         b.codigo_barras, b.linha_digitavel, b.observacoes,
         b.created_at, b.updated_at,
         rb.remessa_id, rc.numero_remessa

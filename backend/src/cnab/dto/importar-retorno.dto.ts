@@ -10,6 +10,10 @@ export class ImportarRetornoDto {
   @IsOptional()
   arquivo_conteudo?: string;
 
+  @IsString({ message: 'Conteúdo Base64 do arquivo deve ser string' })
+  @IsOptional()
+  arquivo_conteudo_base64?: string;
+
   @IsString({ message: 'Nome do arquivo deve ser string' })
   @IsOptional()
   arquivo_nome?: string;

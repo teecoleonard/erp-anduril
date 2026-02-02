@@ -348,26 +348,6 @@
   font-family: 'Roboto', sans-serif;
 }
 
-.historico-value {
-  color: #27ae60;
-  font-weight: 600;
-  font-family: 'Roboto', sans-serif;
-}
-
-.historico-success {
-  color: #27ae60;
-  font-weight: 500;
-  font-family: 'Roboto', sans-serif;
-  font-size: 10px;
-}
-
-.historico-error {
-  color: #dc3545;
-  font-weight: 500;
-  font-family: 'Roboto', sans-serif;
-  font-size: 10px;
-}
-
 .historico-observacoes {
   margin-top: 4px;
   padding-top: 4px;
@@ -380,7 +360,7 @@
   font-family: 'Roboto', sans-serif;
 }
 
-.status-badge {
+.status-badge-cnab {
   padding: 2px 6px;
   border-radius: 8px;
   font-size: 9px;
@@ -388,23 +368,64 @@
   text-transform: uppercase;
 }
 
-.status-pendente {
+.status-cnab-pendente {
   background: #fff3cd;
   color: #856404;
 }
 
-.status-enviada {
+.status-cnab-enviada {
   background: #d1ecf1;
   color: #0c5460;
 }
 
-.status-processada {
+.status-cnab-processada {
   background: #d4edda;
   color: #155724;
 }
 
-.status-erro {
+.status-cnab-erro {
   background: #f8d7da;
+  color: #721c24;
+}
+
+/* Estilos para os contadores do histórico de retornos */
+.historico-item-counter {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  margin-right: 6px;
+  white-space: nowrap;
+}
+
+.historico-item-counter.confirmado {
+  background-color: #c3e6cb;
+  color: #155724;
+}
+
+.historico-item-counter.aceitos {
+  background-color: #d4edda;
+  color: #155724;
+}
+
+.historico-item-counter.apos-baixa {
+  background-color: #d1ecf1;
+  color: #0c5460;
+}
+
+.historico-item-counter.baixados {
+  background-color: #e2d9f3;
+  color: #6f42c1;
+}
+
+.historico-item-counter.em-carteira {
+  background-color: #b8daff;
+  color: #084298;
+}
+
+.historico-item-counter.rejeitados {
+  background-color: #f8d7da;
   color: #721c24;
 }
 

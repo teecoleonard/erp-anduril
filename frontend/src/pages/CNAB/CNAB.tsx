@@ -198,19 +198,44 @@ export const CNAB = () => {
         return;
       }
 
-      // Ler o conteúdo do arquivo como texto
-      const conteudoArquivo = await arquivoSelecionado.text();
+      // Ler como ArrayBuffer
+      const arrayBuffer = await arquivoSelecionado.arrayBuffer();
+      const bytes = new Uint8Array(arrayBuffer);
+      
+      console.log('[CNAB FRONTEND] ArrayBuffer tem', bytes.length, 'bytes');
+      
+      // Verificar e pular UTF-8 BOM se presente (0xEF 0xBB 0xBF)
+      let startIndex = 0;
+      if (bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) {
+        console.log('[CNAB FRONTEND] ⚠️ UTF-8 BOM detectado no arrayBuffer, pulando 3 bytes iniciais...');
+        startIndex = 3;
+      }
+      
+      // Extrair bytes sem BOM
+      const cleanBytes = bytes.slice(startIndex);
+      console.log('[CNAB FRONTEND] Bytes após remover BOM:', cleanBytes.length);
+      
+      // Converter para Base64 para transmissão segura (evita problemas de encoding)
+      let binary = '';
+      for (let i = 0; i < cleanBytes.length; i++) {
+        binary += String.fromCharCode(cleanBytes[i]);
+      }
+      const base64 = btoa(binary);
+      
+      console.log('[CNAB FRONTEND] Base64 length:', base64.length);
+      console.log('[CNAB FRONTEND] Enviando em Base64 para o backend...');
 
-      // Enviar o conteúdo para o backend processar
+      // Enviar o conteúdo em Base64 para o backend processar
       const response = await importarRetornoMutation.mutateAsync({
-        arquivo_conteudo: conteudoArquivo,
+        arquivo_conteudo_base64: base64,
         arquivo_nome: arquivoSelecionado.name,
       } as any);
 
       notificationService.success(
         '✓ Retorno processado com sucesso!',
         `${response.quantidadeBoletos} boletos processados\n` +
-        `Liquidados: ${response.boletosLiquidados} | Rejeitados: ${response.boletosRejeitados}\n` +
+        `Confirmados: ${response.boletosConfirmados} | Liquidados: ${response.boletosLiquidados} | Após Baixa: ${response.boletosAposBaixa}\n` +
+        `Baixados: ${response.boletosBaixados} | Em Carteira: ${response.boletosEmCarteira} | Rejeitados: ${response.boletosRejeitados}\n` +
         `Atualizados: ${response.atualizados} | Não encontrados: ${response.naoEncontrados}`
       );
 
@@ -291,7 +316,7 @@ export const CNAB = () => {
                   <div className="historico-header">
                     <div className="historico-title">
                       <strong>{remessa.numeroRemessa}</strong>
-                      <span className={`status-badge status-${remessa.status}`}>
+                      <span className={`status-badge-cnab status-cnab-${remessa.status}`}>
                         {remessa.status === 'pendente' && 'Pendente'}
                         {remessa.status === 'enviada' && 'Enviada'}
                         {remessa.status === 'processada' && 'Processada'}
@@ -331,11 +356,23 @@ export const CNAB = () => {
                   </div>
                   <div className="historico-details">
                     <span>{retorno.quantidadeRegistros} registros</span>
-                    <span className="historico-success">
+                    <span className="historico-item-counter confirmado">
+                      {retorno.quantidadeConfirmados} confirmados
+                    </span>
+                    <span className="historico-item-counter aceitos">
                       {retorno.quantidadeAceitos} aceitos
                     </span>
+                    <span className="historico-item-counter apos-baixa">
+                      {retorno.quantidadeAposBaixa} após baixa
+                    </span>
+                    <span className="historico-item-counter baixados">
+                      {retorno.quantidadeBaixados} baixados
+                    </span>
+                    <span className="historico-item-counter em-carteira">
+                      {retorno.quantidadeEmCarteira} em carteira
+                    </span>
                     {retorno.quantidadeRejeitados > 0 && (
-                      <span className="historico-error">
+                      <span className="historico-item-counter rejeitados">
                         {retorno.quantidadeRejeitados} rejeitados
                       </span>
                     )}

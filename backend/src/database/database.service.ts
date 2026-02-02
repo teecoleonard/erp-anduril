@@ -602,7 +602,11 @@ export class DatabaseService implements OnModuleInit {
         numero_retorno TEXT UNIQUE NOT NULL,
         data_processamento DATE NOT NULL,
         quantidade_registros INTEGER NOT NULL,
+        quantidade_confirmados INTEGER DEFAULT 0,
         quantidade_aceitos INTEGER DEFAULT 0,
+        quantidade_apos_baixa INTEGER DEFAULT 0,
+        quantidade_baixados INTEGER DEFAULT 0,
+        quantidade_em_carteira INTEGER DEFAULT 0,
         quantidade_rejeitados INTEGER DEFAULT 0,
         arquivo_processado TEXT,
         observacoes TEXT,
@@ -610,6 +614,28 @@ export class DatabaseService implements OnModuleInit {
         FOREIGN KEY (remessa_id) REFERENCES remessas_cnab(id) ON DELETE SET NULL
       );
     `);
+
+    // Adicionar colunas se não existirem (para databases existentes)
+    const colunas = [
+      { nome: 'quantidade_confirmados', tipo: 'INTEGER DEFAULT 0' },
+      { nome: 'quantidade_apos_baixa', tipo: 'INTEGER DEFAULT 0' },
+      { nome: 'quantidade_baixados', tipo: 'INTEGER DEFAULT 0' },
+      { nome: 'quantidade_em_carteira', tipo: 'INTEGER DEFAULT 0' },
+    ];
+
+    for (const coluna of colunas) {
+      try {
+        this.db.exec(`
+          ALTER TABLE retornos_cnab ADD COLUMN ${coluna.nome} ${coluna.tipo};
+        `);
+        console.log(`[DATABASE] Coluna ${coluna.nome} adicionada a retornos_cnab`);
+      } catch (e: any) {
+        // Coluna já existe, ignorar erro
+        if (e.message?.includes('duplicate column name')) {
+          console.log(`[DATABASE] Coluna ${coluna.nome} já existe em retornos_cnab`);
+        }
+      }
+    }
 
     // ============================================
     // TABELA: REMESSA_BOLETOS (relacionamento N:N)
