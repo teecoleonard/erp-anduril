@@ -373,9 +373,11 @@ export class BoletosService {
         console.log(`\n🔄 INICIANDO LOOP - Total de parcelas a processar: ${parcelasParaGerar.length}`);
 
         // Gerar boletos para o contrato
-        // Usar a mesma lógica do ContratosService.gerarBoletosSync
-        const dataBase = new Date(contrato.data_assinatura);
-        const diaBase = dataBase.getDate();
+        // Parse da data de assinatura evitando conversão de timezone
+        const [anoStr, mesStr, diaStr] = contrato.data_assinatura.split('-');
+        const anoBase = parseInt(anoStr, 10);
+        const mesBase = parseInt(mesStr, 10) - 1; // 0-indexed
+        const diaVencimento = contrato.dia_do_vencimento; // ← USAR DIA DO VENCIMENTO, NÃO DIA DA ASSINATURA
 
         for (const parcela of parcelasParaGerar) {
           console.log(`\n  ➡️ Processando PARCELA ${parcela}...`);
@@ -398,22 +400,13 @@ export class BoletosService {
           }
           
           console.log(`  ✨ BOLETO NÃO EXISTE - Prosseguindo com geração...`);
-          const dataVencimento = new Date(dataBase);
-          const mesBase = dataVencimento.getMonth(); // 0-11 (Janeiro = 0, Dezembro = 11)
-          const anoBase = dataVencimento.getFullYear();
-          const mesAlvo = mesBase + parcela;
+          // Criar data baseada na assinatura, mas sempre a partir do próximo mês
+          // Para parcela 1, usar mesBase + 1 (próximo mês), para parcela 2 usar mesBase + 2, etc
+          const dataVencimento = new Date(anoBase, mesBase + parcela, 1);
           
-          // Calcular mês final (0-11) e ano final
-          // CORREÇÃO: A primeira parcela (parcela = 1) deve ser no mesmo mês da data base
-          // Então subtraímos 1 de mesAlvo antes de calcular o módulo
-          // Exemplo: mesBase = 0 (Janeiro), parcela = 1, mesAlvo = 1 -> mesFinal = 0 (Janeiro)
-          // Exemplo: mesBase = 0 (Janeiro), parcela = 12, mesAlvo = 12 -> mesFinal = 11 (Dezembro)
-          const mesFinal = (mesAlvo - 1) % 12;
-          const anoFinal = anoBase + Math.floor((mesAlvo - 1) / 12);
-          
-          dataVencimento.setFullYear(anoFinal, mesFinal, 1);
-          const ultimoDiaDoMes = new Date(anoFinal, mesFinal + 1, 0).getDate();
-          const diaFinal = Math.min(diaBase, ultimoDiaDoMes);
+          // Ajustar para o dia_do_vencimento, respeitando limites do mês
+          const ultimoDiaDoMes = new Date(dataVencimento.getFullYear(), dataVencimento.getMonth() + 1, 0).getDate();
+          const diaFinal = Math.min(diaVencimento, ultimoDiaDoMes);
           dataVencimento.setDate(diaFinal);
 
           const dataVencimentoStr = dataVencimento.toISOString().split('T')[0];
@@ -557,8 +550,11 @@ export class BoletosService {
         .all() as any[];
 
       for (const contrato of contratos) {
-        const dataBase = new Date(contrato.data_assinatura);
-        const diaBase = dataBase.getDate();
+        // Parse da data de assinatura evitando conversão de timezone
+        const [anoStr, mesStr, diaStr] = contrato.data_assinatura.split('-');
+        const anoBase = parseInt(anoStr, 10);
+        const mesBase = parseInt(mesStr, 10) - 1; // 0-indexed
+        const diaVencimento = contrato.dia_do_vencimento; // ← USAR DIA DO VENCIMENTO, NÃO DIA DA ASSINATURA
 
         for (let parcela = 1; parcela <= contrato.quantidade_parcelas; parcela++) {
           // Verificar se o boleto para esta parcela específica já existe
@@ -571,22 +567,12 @@ export class BoletosService {
             continue;
           }
 
-          const dataVencimento = new Date(dataBase);
-          const mesBase = dataVencimento.getMonth(); // 0-11 (Janeiro = 0, Dezembro = 11)
-          const anoBase = dataVencimento.getFullYear();
-          const mesAlvo = mesBase + parcela;
+          // Criar data baseada na assinatura, mas sempre a partir do próximo mês
+          const dataVencimento = new Date(anoBase, mesBase + parcela, 1);
           
-          // Calcular mês final (0-11) e ano final
-          // CORREÇÃO: A primeira parcela (parcela = 1) deve ser no mesmo mês da data base
-          // Então subtraímos 1 de mesAlvo antes de calcular o módulo
-          // Exemplo: mesBase = 0 (Janeiro), parcela = 1, mesAlvo = 1 -> mesFinal = 0 (Janeiro)
-          // Exemplo: mesBase = 0 (Janeiro), parcela = 12, mesAlvo = 12 -> mesFinal = 11 (Dezembro)
-          const mesFinal = (mesAlvo - 1) % 12;
-          const anoFinal = anoBase + Math.floor((mesAlvo - 1) / 12);
-          
-          dataVencimento.setFullYear(anoFinal, mesFinal, 1);
-          const ultimoDiaDoMes = new Date(anoFinal, mesFinal + 1, 0).getDate();
-          const diaFinal = Math.min(diaBase, ultimoDiaDoMes);
+          // Ajustar para o dia_do_vencimento, respeitando limites do mês
+          const ultimoDiaDoMes = new Date(dataVencimento.getFullYear(), dataVencimento.getMonth() + 1, 0).getDate();
+          const diaFinal = Math.min(diaVencimento, ultimoDiaDoMes);
           dataVencimento.setDate(diaFinal);
 
           const dataVencimentoStr = dataVencimento.toISOString().split('T')[0];
@@ -670,23 +656,28 @@ export class BoletosService {
       throw new BadRequestException(`Contrato com ID ${contratoId} não possui data de assinatura definida`);
     }
 
-    // Data inicial para gerar os boletos (primeira parcela - próximos meses)
-    const dataPrimeiraBoleto = new Date(contrato.data_assinatura);
-    dataPrimeiraBoleto.setMonth(dataPrimeiraBoleto.getMonth() + 1);
-    dataPrimeiraBoleto.setDate(contrato.dia_do_vencimento);
+    // Data inicial para gerar os boletos (primeira parcela - próximo mês, usando dia_do_vencimento)
+    // CORREÇÃO: Parse da data evitando conversão de timezone
+    const [anoStr, mesStr, diaStr] = contrato.data_assinatura.split('-');
+    const anoBase = parseInt(anoStr, 10);
+    const mesBase = parseInt(mesStr, 10) - 1; // 0-indexed
+    const diaVencimento = contrato.dia_do_vencimento;
+    
+    // Primeira parcela: SEMPRE próximo mês, usando dia_do_vencimento
+    const dataPrimeiraBoleto = new Date(anoBase, mesBase + 1, 1); // Primeiro dia do próximo mês
+    const ultimoDiaProxMes = new Date(anoBase, mesBase + 2, 0).getDate();
+    const diaFinalPrimeira = Math.min(diaVencimento, ultimoDiaProxMes);
+    dataPrimeiraBoleto.setDate(diaFinalPrimeira);
 
     // Gerar boletos para cada parcela do boleto
     for (let parcela = 1; parcela <= contrato.quantidade_parcelas; parcela++) {
-      const dataVencimento = new Date(dataPrimeiraBoleto);
-
-      // Calcular o mês da parcela
-      dataVencimento.setMonth(dataPrimeiraBoleto.getMonth() + (parcela - 1));
-
-      // Ajustar dia se mês não tiver o dia especificado (ex: 29, 30 e 31 em fevereiro)
+      // Criar data baseada na primeira parcela, somando meses
+      const dataVencimento = new Date(anoBase, mesBase + 1 + (parcela - 1), 1);
+      
+      // Ajustar para o dia_do_vencimento, respeitando limites do mês
       const ultimoDiaDoMes = new Date(dataVencimento.getFullYear(), dataVencimento.getMonth() + 1, 0).getDate();
-      if (dataVencimento.getDate() > ultimoDiaDoMes) {
-        dataVencimento.setDate(ultimoDiaDoMes);
-      }
+      const diaFinal = Math.min(diaVencimento, ultimoDiaDoMes);
+      dataVencimento.setDate(diaFinal);
 
       const dataVencimentoStr = dataVencimento.toISOString().split('T')[0];
 

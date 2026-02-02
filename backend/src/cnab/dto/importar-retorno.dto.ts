@@ -1,8 +1,17 @@
-import { IsString, IsNotEmpty } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional } from 'class-validator';
 
 export class ImportarRetornoDto {
   @IsString({ message: 'Caminho do arquivo é obrigatório' })
   @IsNotEmpty({ message: 'Caminho do arquivo não pode estar vazio' })
-  arquivo_path!: string;
+  @IsOptional()
+  arquivo_path?: string;
+
+  @IsString({ message: 'Conteúdo do arquivo deve ser string' })
+  @IsOptional()
+  arquivo_conteudo?: string;
+
+  @IsString({ message: 'Nome do arquivo deve ser string' })
+  @IsOptional()
+  arquivo_nome?: string;
 }
 

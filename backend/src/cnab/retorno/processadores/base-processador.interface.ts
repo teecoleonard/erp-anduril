@@ -45,6 +45,7 @@ export interface ProcessamentoRetorno {
   boletosLiquidados: number;
   boletosRejeitados: number;
   detalhes: DetalheProcessamento[];
+  headerRetorno?: any; // Header do retorno para vinculação com remessa
 }
 
 /**

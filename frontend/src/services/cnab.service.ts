@@ -18,7 +18,9 @@ export interface GerarRemessaResponse {
 }
 
 export interface ImportarRetornoDto {
-  arquivo_path: string;
+  arquivo_path?: string;
+  arquivo_conteudo?: string;
+  arquivo_nome?: string;
 }
 
 export interface ImportarRetornoResponse {
@@ -70,6 +72,16 @@ export const cnabService = {
    * Processa arquivo de retorno CNAB 240
    */
   importarRetorno: async (data: ImportarRetornoDto): Promise<ImportarRetornoResponse> => {
+    // Se houver conteúdo do arquivo, enviar para o backend processar
+    if (data.arquivo_conteudo) {
+      const response = await api.post<ImportarRetornoResponse>('/cnab/retorno/importar', {
+        arquivo_conteudo: data.arquivo_conteudo,
+        arquivo_nome: data.arquivo_nome,
+      });
+      return response.data;
+    }
+    
+    // Caso contrário, usar arquivo_path (backwards compatibility)
     const response = await api.post<ImportarRetornoResponse>('/cnab/retorno/importar', data);
     return response.data;
   },
