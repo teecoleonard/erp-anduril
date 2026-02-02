@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useCNAB } from '../../hooks/useCNAB';
 import { useBoletos } from '../../hooks/useBoletos';
 import { useQuery } from '@tanstack/react-query';
@@ -15,13 +15,14 @@ export const CNAB = () => {
   const [isRemessaModalOpen, setIsRemessaModalOpen] = useState(false);
   const [isRetornoModalOpen, setIsRetornoModalOpen] = useState(false);
   const [selectedBoletos, setSelectedBoletos] = useState<number[]>([]);
-  const [arquivoPath, setArquivoPath] = useState('');
+  const [arquivoSelecionado, setArquivoSelecionado] = useState<File | null>(null);
   const [bancoCodigo, setBancoCodigo] = useState<number | undefined>(undefined);
   const [dataInicial, setDataInicial] = useState<string>('');
   const [dataFinal, setDataFinal] = useState<string>('');
   const [serieTitulos, setSerieTitulos] = useState<string>('');
   const [nomeArquivo, setNomeArquivo] = useState<string>('');
   const [extensaoArquivo, setExtensaoArquivo] = useState<'txt' | 'REM'>('txt');
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { gerarRemessaMutation, importarRetornoMutation } = useCNAB();
   const { listQuery } = useBoletos({ status: 'aberto' }); // Apenas boletos abertos (pendentes)
@@ -191,19 +192,20 @@ export const CNAB = () => {
 
   const handleImportarRetorno = async () => {
     try {
-      // Abre dialog para selecionar arquivo
-      const selectedFile = await downloadService.selectRetornoFile();
-      
-      if (!selectedFile) {
-        // Usuário cancelou o dialog
+      // Validar se arquivo foi selecionado
+      if (!arquivoSelecionado) {
+        notificationService.error('Arquivo não selecionado', 'Selecione um arquivo de retorno antes de processar.');
         return;
       }
 
-      setArquivoPath(selectedFile);
+      // Ler o conteúdo do arquivo como texto
+      const conteudoArquivo = await arquivoSelecionado.text();
 
+      // Enviar o conteúdo para o backend processar
       const response = await importarRetornoMutation.mutateAsync({
-        arquivo_path: selectedFile,
-      });
+        arquivo_conteudo: conteudoArquivo,
+        arquivo_nome: arquivoSelecionado.name,
+      } as any);
 
       notificationService.success(
         '✓ Retorno processado com sucesso!',
@@ -216,7 +218,7 @@ export const CNAB = () => {
       refetchRetornos();
 
       setIsRetornoModalOpen(false);
-      setArquivoPath('');
+      setArquivoSelecionado(null);
     } catch (error: any) {
       let errorMessage = 'Erro ao importar retorno. Verifique o arquivo e tente novamente.';
       if (error?.response?.data?.message) {
@@ -659,33 +661,69 @@ export const CNAB = () => {
         isOpen={isRetornoModalOpen}
         onClose={() => {
           setIsRetornoModalOpen(false);
-          setArquivoPath('');
         }}
         title="Importar Retorno CNAB 240 (Sicoob)"
         size="medium"
         onRequestClose={() => {
           setIsRetornoModalOpen(false);
-          setArquivoPath('');
         }}
       >
         <div className="retorno-form">
           <div className="form-section">
             <label>
-              <strong>Caminho do Arquivo de Retorno</strong>
-              <input
-                type="text"
-                value={arquivoPath}
-                onChange={(e) => {
-                  setArquivoPath(e.target.value);
-                }}
-                placeholder="C:\caminho\para\arquivo.txt ou /caminho/para/arquivo.txt"
-                disabled={importarRetornoMutation.isPending}
-              />
+              <strong>Selecionar Arquivo de Retorno</strong>
+              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-end' }}>
+                <input
+                  type="text"
+                  value={arquivoSelecionado?.name || ''}
+                  readOnly
+                  placeholder="Clique em 'Procurar' para selecionar o arquivo"
+                  disabled={importarRetornoMutation.isPending}
+                  style={{ flex: 1 }}
+                />
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".txt,.REM,.ret"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      setArquivoSelecionado(file);
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={importarRetornoMutation.isPending}
+                  style={{ whiteSpace: 'nowrap' }}
+                >
+                  Procurar
+                </button>
+              </div>
               <small>
-                Informe o caminho completo do arquivo de retorno CNAB 240 do Sicoob no sistema de arquivos
+                Clique em "Procurar" para selecionar o arquivo de retorno CNAB 240 do Sicoob
               </small>
             </label>
           </div>
+
+          {arquivoSelecionado && (
+            <div style={{ 
+              padding: '0.75rem', 
+              backgroundColor: '#d4edda', 
+              border: '1px solid #c3e6cb', 
+              borderRadius: '4px', 
+              marginBottom: '1rem',
+              color: '#155724'
+            }}>
+              <strong>✓ Arquivo selecionado:</strong>
+              <div style={{ fontSize: '0.9rem', marginTop: '0.25rem', wordBreak: 'break-all' }}>
+                {arquivoSelecionado.name}
+              </div>
+            </div>
+          )}
 
           <div className="form-actions">
             <button
@@ -693,7 +731,7 @@ export const CNAB = () => {
               className="btn-secondary"
               onClick={() => {
                 setIsRetornoModalOpen(false);
-                setArquivoPath('');
+                setArquivoSelecionado(null);
               }}
               disabled={importarRetornoMutation.isPending}
             >
@@ -703,7 +741,7 @@ export const CNAB = () => {
               type="button"
               className="btn-primary"
               onClick={handleImportarRetorno}
-              disabled={importarRetornoMutation.isPending || !arquivoPath.trim()}
+              disabled={importarRetornoMutation.isPending || !arquivoSelecionado}
             >
               {importarRetornoMutation.isPending ? 'Processando...' : 'Processar Retorno'}
             </button>

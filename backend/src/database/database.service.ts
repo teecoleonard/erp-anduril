@@ -576,6 +576,11 @@ export class DatabaseService implements OnModuleInit {
       CREATE TABLE IF NOT EXISTS remessas_cnab (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         numero_remessa TEXT UNIQUE NOT NULL,
+        numero_remessa_original TEXT UNIQUE,
+        codigo_empresa TEXT,
+        agencia TEXT,
+        conta_corrente TEXT,
+        data_remessa DATE,
         data_geracao DATE NOT NULL,
         quantidade_boletos INTEGER NOT NULL,
         valor_total REAL NOT NULL,

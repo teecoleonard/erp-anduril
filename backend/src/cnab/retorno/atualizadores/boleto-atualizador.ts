@@ -21,17 +21,26 @@ export class BoletoAtualizador {
    * @param detalhes Lista de detalhes do processamento
    * @returns Quantidade de boletos atualizados
    */
-  async atualizarBoletos(detalhes: DetalheProcessamento[]): Promise<{
+  async atualizarBoletos(detalhes: DetalheProcessamento[], gerenciarTransacao: boolean = true): Promise<{
     atualizados: number;
     naoEncontrados: number;
     erros: number;
   }> {
+    console.log('[BOLETO ATUALIZADOR] Iniciando atualização de boletos', {
+      totalDetalhes: detalhes.length,
+      gerenciarTransacao,
+    });
+
     const db = this.databaseService.getDb();
     let atualizados = 0;
     let naoEncontrados = 0;
     let erros = 0;
 
     for (const detalhe of detalhes) {
+      console.log('[BOLETO ATUALIZADOR] Processando detalhe', {
+        nossoNumero: detalhe.nossoNumero,
+        status: detalhe.status,
+      });
       try {
         // Normalizar nosso número para busca: remover caracteres não numéricos
         // O nosso número pode vir em diferentes formatos do retorno
@@ -50,6 +59,7 @@ export class BoletoAtualizador {
           .get(nossoNumeroBusca) as { id: number; status: string } | undefined;
 
         if (!boleto) {
+          console.log('[BOLETO ATUALIZADOR] Boleto não encontrado para nosso número:', nossoNumeroBusca);
           this.logger.warn(
             `Boleto não encontrado para nosso número: ${detalhe.nossoNumero} (normalizado: ${nossoNumeroBusca})`,
             'BoletoAtualizador',
@@ -62,6 +72,10 @@ export class BoletoAtualizador {
         // NOTA: Segmento U é opcional - o status de liquidação é determinado pelo código de movimento retorno no Segmento T
         // Portanto, não exigimos valorPago para atualizar boletos liquidados
         if (detalhe.status === 'liquidado') {
+          console.log('[BOLETO ATUALIZADOR] Atualizando boleto para LIQUIDADO', {
+            boletoId: boleto.id,
+            nossoNumero: detalhe.nossoNumero,
+          });
           // Atualizar com informações completas do pagamento
           const observacoes = this.gerarObservacoesLiquidacao(detalhe);
           
@@ -129,6 +143,10 @@ export class BoletoAtualizador {
           atualizados++;
         }
       } catch (error) {
+        console.log('[BOLETO ATUALIZADOR] ERRO ao atualizar boleto', {
+          nossoNumero: detalhe.nossoNumero,
+          erro: error instanceof Error ? error.message : String(error),
+        });
         this.logger.error(
           `Erro ao atualizar boleto ${detalhe.nossoNumero}`,
           error instanceof Error ? error.stack : String(error),
@@ -137,6 +155,12 @@ export class BoletoAtualizador {
         erros++;
       }
     }
+
+    console.log('[BOLETO ATUALIZADOR] Finalizando atualização de boletos', {
+      atualizados,
+      naoEncontrados,
+      erros,
+    });
 
     return { atualizados, naoEncontrados, erros };
   }

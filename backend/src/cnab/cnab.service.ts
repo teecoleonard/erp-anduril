@@ -42,6 +42,13 @@ export class CnabService {
   }
 
   /**
+   * Processa conteúdo de retorno CNAB (quando enviado pelo frontend)
+   */
+  async processarRetornoConteudo(conteudo: string, nomeArquivo: string = 'retorno.txt') {
+    return await this.retornoService.processarRetornoConteudo(conteudo, nomeArquivo);
+  }
+
+  /**
    * Lista remessas CNAB ordenadas por data de geração (mais recentes primeiro)
    */
   async listarRemessas(limit: number = 10) {

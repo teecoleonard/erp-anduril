@@ -360,12 +360,13 @@ export const ContratoForm = ({
             </div>
             <div className="calculation-row">
               <span>Primeira Parcela:</span>
+            <div style={{ display: 'flex', alignItems: 'center', marginLeft: 'auto'}}>
               <strong>R$ {!isNaN(Number(primeiraParcela)) && primeiraParcela ? Number(primeiraParcela).toFixed(2) : valorParcelaCalculado?.toFixed(2)}</strong>
-              {primeiraParcela && !isNaN(Number(primeiraParcela)) && Number(primeiraParcela) !== valorParcelaCalculado && (
-                <span style={{ fontSize: '0.85rem', color: '#6c757d', marginLeft: '0.5rem', fontFamily: 'Roboto, sans-serif' }}>
-                  (personalizada)
+                {primeiraParcela && !isNaN(Number(primeiraParcela)) && Number(primeiraParcela) !== valorParcelaCalculado && (
+                <span style={{ fontSize: '0.85rem', color: '#6c757d', fontFamily: 'Roboto, sans-serif', whiteSpace: 'nowrap' }}>
                 </span>
-              )}
+                )}
+              </div>
             </div>
             {quantidadeParcelas && valorParcelaCalculado && saldoFinanciado !== null && (
               <div className="calculation-row calculation-total">

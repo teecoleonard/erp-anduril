@@ -153,10 +153,10 @@ Conforme especificação do Sicoob:
 | 01.1 | 001 | 003 | 003 | - | Num | Banco | Código do Banco na Compensação: "756" |
 | 02.1 | 004 | 007 | 004 | - | Num | Controle / Lote | Lote de Serviço: Número seqüencial para identificar univocamente um lote de serviço. Criado e controlado pelo responsável pela geração magnética dos dados contidos no arquivo. Preencher com '0001' para o primeiro lote do arquivo. Para os demais: número do lote anterior acrescido de 1. O número não poderá ser repetido dentro do arquivo. |
 | 03.1 | 008 | 008 | 001 | - | Num | Registro | Tipo de Registro: "1" |
-| 04.1 | 009 | 009 | 001 | - | Alfa | Operação | Tipo de Operação: "R" |
+| 04.1 | 009 | 009 | 001 | - | Alfa | Operação | Tipo de Operação: **"T"** (Retorno; "R" para Remessa) |
 | 05.1 | 010 | 011 | 002 | - | Num | Serviço | Tipo de Serviço: "01" |
 | 06.1 | 012 | 013 | 002 | - | Alfa | CNAB | Uso Exclusivo FEBRABAN/CNAB: Preencher com espaços em branco |
-| 07.1 | 014 | 016 | 003 | - | Num | Layout do Lote | Nº da Versão do Layout do Lote: "040" |
+| 07.1 | 014 | 016 | 003 | - | Num | Layout do Lote | Nº da Versão do Layout do Lote: **"044"** (versão atual; anteriormente era "040") |
 | 08.1 | 017 | 017 | 001 | - | Alfa | CNAB | Uso Exclusivo FEBRABAN/CNAB: Preencher com espaços em branco |
 | 09.1 | 018 | 018 | 001 | - | Num | Empresa / Inscrição / Tipo | Tipo de Inscrição da Empresa: '1' = CPF, '2' = CGC / CNPJ |
 | 10.1 | 019 | 033 | 015 | - | Num | Empresa / Inscrição / Número | N° de Inscrição da Empresa |

@@ -77,17 +77,25 @@ export class CnabController {
    * 
    * Body:
    * {
-   *   "arquivo_path": "caminho/para/arquivo.txt"
+   *   "arquivo_path": "caminho/para/arquivo.txt"  (OPCIONAL - para backwards compatibility)
+   *   "arquivo_conteudo": "conteúdo do arquivo",  (OPCIONAL - quando enviado pelo frontend)
+   *   "arquivo_nome": "nome_do_arquivo.txt"       (OPCIONAL - nome do arquivo para referência)
    * }
-   * 
-   * NOTA: Por enquanto, aceita apenas caminho do arquivo.
-   * Upload de arquivo será implementado futuramente se necessário.
    */
   @Post('retorno/importar')
   @HttpCode(HttpStatus.OK)
   async importarRetorno(@Body() importarRetornoDto: ImportarRetornoDto) {
+    // Se houver conteúdo do arquivo, processar diretamente
+    if (importarRetornoDto.arquivo_conteudo) {
+      return await this.cnabService.processarRetornoConteudo(
+        importarRetornoDto.arquivo_conteudo,
+        importarRetornoDto.arquivo_nome || 'retorno.txt'
+      );
+    }
+
+    // Caso contrário, usar arquivo_path (backwards compatibility - lê do sistema de arquivos)
     if (!importarRetornoDto.arquivo_path) {
-      throw new BadRequestException('Caminho do arquivo é obrigatório');
+      throw new BadRequestException('Caminho do arquivo ou conteúdo do arquivo é obrigatório');
     }
 
     return await this.cnabService.processarRetorno(
