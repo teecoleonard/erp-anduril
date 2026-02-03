@@ -12,7 +12,6 @@ import { EmpresaService } from '../../empresa/empresa.service';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { v4 as uuidv4 } from 'uuid';
 
 /**
  * Service para geração de remessas CNAB
@@ -50,6 +49,21 @@ export class RemessaService {
     // Exemplo:
     // this.geradores.set('001', bancoDoBrasilGerador);
     // this.geradores.set('237', bradescoGerador);
+  }
+
+  /**
+   * Gera arquivo de remessa CNAB 240
+   * @param boletoIds Lista de IDs de boletos
+   * @param codigoBanco Código do banco (opcional, usa env se não fornecido)
+   * @param dataInicial Data inicial para documentação (opcional)
+   * @param dataFinal Data final para documentação (opcional)
+   * @param serieTitulos Série dos títulos para identificação (opcional)
+   * @param nomeArquivo Nome sugerido para o arquivo (opcional, será usado se fornecido)
+   * @returns Caminho do arquivo gerado e dados da remessa
+   */
+  private async gerarUUID(): Promise<string> {
+    const { v4: uuidv4 } = await import('uuid');
+    return uuidv4();
   }
 
   /**
@@ -208,7 +222,7 @@ export class RemessaService {
     RemessaValidator.validarBancoUnico(boletos, codigoBancoFinal);
 
     // Gerar número de remessa único
-    const numeroRemessa = this.gerarNumeroRemessa();
+    const numeroRemessa = await this.gerarNumeroRemessa();
 
     // Gerar número sequencial do arquivo
     const numeroSequencialArquivo = await this.obterProximoNumeroSequencial();
@@ -372,8 +386,8 @@ export class RemessaService {
    * - Não tem risco de duplicação mesmo com múltiplas instâncias
    * - Pode ser gerado offline sem acesso ao banco
    */ 
-  private gerarNumeroRemessa(): string {
-    const uuid = uuidv4();
+  private async gerarNumeroRemessa(): Promise<string> {
+    const uuid = await this.gerarUUID();
     return `REM-${uuid}`;
   }
 

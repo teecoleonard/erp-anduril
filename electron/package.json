@@ -99,6 +99,13 @@
             "x64",
             "ia32"
           ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64",
+            "ia32"
+          ]
         }
       ],
       "icon": "assets/icon.ico",
@@ -119,7 +126,8 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "ERP Anduril",
-      "warningsAsErrors": false
+      "warningsAsErrors": false,
+      "artifactName": "${productName}-${version}-Installer.${ext}"
     },
     "compression": "maximum",
     "removePackageScripts": true
