@@ -52,7 +52,7 @@
 .retorno-form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  padding: 10px;
 }
 
 .form-section-cnab input[type="text"],
@@ -344,7 +344,6 @@
   gap: 8px;
   font-size: 10px;
   color: #495057;
-  margin-bottom: 4px;
   font-family: 'Roboto', sans-serif;
 }
 
@@ -395,7 +394,6 @@
   border-radius: 6px;
   font-size: 11px;
   font-weight: 500;
-  margin-right: 6px;
   white-space: nowrap;
 }
 
@@ -443,6 +441,10 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 12px 12px 12px 12px;
   margin-top: 12px;
+}
+
+.form-section-cnab strong {
+  font-family: 'Roboto', sans-serif;
+  font-size: 11px;
 }

@@ -628,6 +628,19 @@ export class BoletosService {
     console.log(`📊 RESULTADO FINAL: ${boletosIds.length} boleto(s) criado(s)`);
     console.log(`${'='.repeat(60)}\n`);
 
+    // ⚠️ IMPORTANTE: Após gerar boletos, o saldo_devedor dos contratos pode estar desincronizado
+    // O frontend deve chamar o endpoint /contratos/{id}/sincronizar-saldo para recalcular
+    // OR você pode descomentar o código abaixo para sincronizar automaticamente
+    // (Descomente se quiser sincronização automática):
+    // const contratoIds = new Set<number>();
+    // for (const boletoId of boletosIds) {
+    //   const boleto = await this.findOneRaw(boletoId);
+    //   contratoIds.add(boleto.contrato_id);
+    // }
+    // for (const contratoId of contratoIds) {
+    //   this.contratosService.sincronizarSaldoDevedor(contratoId);
+    // }
+
     return {
       quantidadeGerados: boletosIds.length,
       boletosIds,
