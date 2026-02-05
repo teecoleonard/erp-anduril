@@ -1,15 +1,8 @@
 /**
  * Script para preparar dependências de RUNTIME do backend para o build do Electron
  * 
- * Com npm workspaces, as dependências são "hoisted" para a raiz.
- * Este script copia APENAS as dependências de runtime do backend (não devDependencies)
- * e suas dependências transitivas necessárias, excluindo:
- * - Dependências de desenvolvimento (jest, typescript, eslint, etc.)
- * - Dependências do Electron (dev tools)
- * - Dependências do frontend
- * - Outras ferramentas de desenvolvimento
- * 
- * Isso reduz significativamente o tamanho do instalador.
+ * Copia TODAS as dependências necessárias recursivamente desde node_modules root,
+ * garantindo que dependências transitivas sejam incluídas completamente.
  */
 
 const fs = require('fs');
@@ -18,7 +11,6 @@ const path = require('path');
 const rootNodeModules = path.join(__dirname, '..', 'node_modules');
 const backendNodeModules = path.join(__dirname, '..', 'backend', 'node_modules');
 const backendPackageJson = path.join(__dirname, '..', 'backend', 'package.json');
-const packageLockJson = path.join(__dirname, '..', 'package-lock.json');
 
 console.log('Preparando dependências de RUNTIME do backend...');
 console.log(`Origem: ${rootNodeModules}`);
@@ -39,7 +31,7 @@ try {
   process.exit(1);
 }
 
-// Apenas dependências de runtime (não devDependencies)
+// Dependências de runtime (não devDependencies)
 const runtimeDeps = backendPackage.dependencies || {};
 const runtimeDepNames = Object.keys(runtimeDeps);
 
@@ -61,126 +53,97 @@ if (!fs.existsSync(backendNodeModules)) {
   fs.mkdirSync(backendNodeModules, { recursive: true });
 }
 
-// Conjunto de pacotes a copiar (incluindo dependências transitivas)
-const packagesToCopy = new Set();
-const copiedPackages = new Set();
+// Conjunto de pacotes já processados
+const processedPackages = new Set();
+let totalCopied = 0;
 
-// Função para adicionar um pacote e suas dependências transitivas
-function addPackageAndDependencies(packageName) {
-  if (copiedPackages.has(packageName)) {
+// Função para copiar um pacote e suas dependências transitivas
+function copyPackageAndDependencies(packageName) {
+  if (processedPackages.has(packageName)) {
     return; // Já processado
   }
   
-  const packagePath = path.join(rootNodeModules, packageName);
+  processedPackages.add(packageName);
+  
+  const sourcePath = path.join(rootNodeModules, packageName);
+  const destPath = path.join(backendNodeModules, packageName);
   
   // Verifica se o pacote existe
-  if (!fs.existsSync(packagePath)) {
+  if (!fs.existsSync(sourcePath)) {
     console.warn(`⚠️  Pacote não encontrado: ${packageName}`);
     return;
   }
   
-  packagesToCopy.add(packageName);
-  copiedPackages.add(packageName);
-  
-  // Lê o package.json do pacote para identificar dependências transitivas
-  const packageJsonPath = path.join(packagePath, 'package.json');
-  if (fs.existsSync(packageJsonPath)) {
-    try {
-      const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
-      const deps = packageJson.dependencies || {};
-      
-      // Adiciona dependências transitivas (apenas runtime)
-      Object.keys(deps).forEach(dep => {
-        if (!copiedPackages.has(dep)) {
-          addPackageAndDependencies(dep);
-        }
-      });
-    } catch (error) {
-      console.warn(`⚠️  Erro ao ler package.json de ${packageName}:`, error.message);
+  try {
+    // Copia o pacote recursivamente
+    copyPackageRecursively(sourcePath, destPath);
+    totalCopied++;
+    process.stdout.write(`\rCopiados ${totalCopied} pacotes...`);
+    
+    // Lê o package.json do pacote para identificar dependências transitivas
+    const packageJsonPath = path.join(sourcePath, 'package.json');
+    if (fs.existsSync(packageJsonPath)) {
+      try {
+        const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
+        const deps = packageJson.dependencies || {};
+        
+        // Processa dependências transitivas (apenas runtime)
+        Object.keys(deps).forEach(dep => {
+          if (!processedPackages.has(dep)) {
+            copyPackageAndDependencies(dep);
+          }
+        });
+      } catch (error) {
+        console.warn(`\n⚠️  Erro ao ler package.json de ${packageName}:`, error.message);
+      }
     }
+  } catch (error) {
+    console.warn(`\n⚠️  Erro ao copiar ${packageName}:`, error.message);
   }
 }
 
-// Adiciona todas as dependências de runtime e suas transitivas
+// Processa todas as dependências de runtime e suas transitivas
 console.log('Identificando dependências transitivas...');
 runtimeDepNames.forEach(dep => {
-  addPackageAndDependencies(dep);
+  copyPackageAndDependencies(dep);
 });
 
-console.log(`Total de pacotes a copiar: ${packagesToCopy.size}`);
+console.log(`\n✅ Copiados ${totalCopied} pacotes, ${processedPackages.size} processados no total`);
 
-// Copia os pacotes identificados
-let copied = 0;
-let skipped = 0;
-
-packagesToCopy.forEach(packageName => {
-  const sourcePath = path.join(rootNodeModules, packageName);
-  const destPath = path.join(backendNodeModules, packageName);
-  
-  if (fs.existsSync(sourcePath)) {
-    try {
-      copyRecursiveSync(sourcePath, destPath);
-      copied++;
-      if (copied % 10 === 0) {
-        process.stdout.write(`\rCopiados ${copied}/${packagesToCopy.size} pacotes...`);
-      }
-    } catch (error) {
-      console.warn(`\n⚠️  Erro ao copiar ${packageName}:`, error.message);
-      skipped++;
-    }
-  } else {
-    skipped++;
+function copyPackageRecursively(src, dest) {
+  // Cria diretório de destino
+  if (!fs.existsSync(dest)) {
+    fs.mkdirSync(dest, { recursive: true });
   }
-});
-
-console.log(`\n✅ Copiados ${copied} pacotes, ${skipped} não encontrados ou ignorados`);
-
-function copyRecursiveSync(src, dest) {
-  const exists = fs.existsSync(src);
-  const stats = exists && fs.statSync(src);
-  const isDirectory = exists && stats.isDirectory();
   
-  if (isDirectory) {
-    if (!fs.existsSync(dest)) {
-      fs.mkdirSync(dest, { recursive: true });
-    }
-    fs.readdirSync(src).forEach(childItemName => {
-      // Ignora arquivos/pastas desnecessários
-      if (childItemName === '.bin' || 
-          childItemName === '.cache' || 
-          childItemName === 'test' ||
-          childItemName === 'tests' ||
-          childItemName === '__tests__' ||
-          childItemName === 'spec' ||
-          childItemName === 'docs' ||
-          childItemName === 'examples' ||
-          childItemName === '.github' ||
-          childItemName === '.vscode' ||
-          childItemName === 'coverage' ||
-          childItemName.startsWith('.') && childItemName !== '.npmignore') {
-        return;
-      }
-      copyRecursiveSync(
-        path.join(src, childItemName),
-        path.join(dest, childItemName)
-      );
-    });
-  } else {
-    // Ignora arquivos desnecessários
-    const fileName = path.basename(src);
-    if (fileName === '.npmignore' || 
-        fileName === '.gitignore' ||
-        fileName === 'README.md' ||
-        fileName === 'CHANGELOG.md' ||
-        fileName === 'LICENSE' ||
-        fileName === 'LICENSE.txt' ||
-        fileName.endsWith('.test.js') ||
-        fileName.endsWith('.spec.js') ||
-        fileName.endsWith('.test.ts') ||
-        fileName.endsWith('.spec.ts')) {
+  // Lista itens no source
+  fs.readdirSync(src).forEach(item => {
+    const srcPath = path.join(src, item);
+    const destPath = path.join(dest, item);
+    
+    // Ignora certos diretórios/arquivos desnecessários
+    const ignoredItems = [
+      '.bin', '.cache', '.git', '.github', '.vscode', 
+      'test', 'tests', '__tests__', 'spec', 'docs', 'examples', 
+      'coverage', '.nyc_output'
+    ];
+    
+    if (ignoredItems.includes(item)) {
       return;
     }
-    fs.copyFileSync(src, dest);
-  }
+    
+    // Se é diretório, copia recursivamente
+    try {
+      const stats = fs.statSync(srcPath);
+      if (stats.isDirectory()) {
+        copyPackageRecursively(srcPath, destPath);
+      } else {
+        // Se é arquivo, copia
+        fs.copyFileSync(srcPath, destPath);
+      }
+    } catch (error) {
+      console.warn(`\n⚠️  Erro ao copiar ${srcPath}:`, error.message);
+    }
+  });
 }
 

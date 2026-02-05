@@ -433,6 +433,56 @@ export class ContratosService {
     return this.findOne(id);
   }
 
+  /**
+   * Recalcula o saldo_devedor de um contrato baseado na soma dos boletos abertos
+   * IMPORTANTE: Esta função sincroniza o saldo_devedor com a realidade dos boletos
+   */
+  recalcularSaldoDevedor(contratoId: number): number {
+    const db = this.databaseService.getDb();
+    
+    // Somar todos os boletos com status 'aberto' (não liquidados, não cancelados)
+    const resultado = db
+      .prepare(
+        `SELECT COALESCE(SUM(valor_parcela), 0) as soma 
+         FROM boletos 
+         WHERE contrato_id = ? AND status = 'aberto'`,
+      )
+      .get(contratoId) as { soma: number } | undefined;
+
+    const somaBoletosAbertos = resultado?.soma ?? 0;
+    
+    console.log(`[SALDO DEVEDOR] Recalculando para contrato ${contratoId}`);
+    console.log(`[SALDO DEVEDOR] Soma de boletos abertos: R$ ${somaBoletosAbertos}`);
+    
+    return Math.round(somaBoletosAbertos * 100) / 100;
+  }
+
+  /**
+   * Sincroniza o saldo_devedor de um contrato com a soma dos boletos abertos
+   * Retorna o contrato atualizado
+   */
+  async sincronizarSaldoDevedor(contratoId: number): Promise<Contrato> {
+    const db = this.databaseService.getDb();
+    
+    // Validar existência do contrato
+    await this.findOne(contratoId);
+    
+    // Recalcular saldo devedor
+    const novoSaldoDevedor = this.recalcularSaldoDevedor(contratoId);
+    
+    // Atualizar no banco
+    db.prepare(
+      `UPDATE contratos 
+       SET saldo_devedor = ?, updated_at = CURRENT_TIMESTAMP
+       WHERE id = ?`,
+    ).run(novoSaldoDevedor, contratoId);
+    
+    console.log(`[SALDO DEVEDOR] ✅ Saldo devedor sincronizado para contrato ${contratoId}: R$ ${novoSaldoDevedor}`);
+    
+    // Retornar contrato atualizado
+    return await this.findOne(contratoId);
+  }
+
   async aplicarReajuste(id: number, updateReajusteDto: any): Promise<Contrato> {
     console.log(`\n[DEBUG REAJUSTE] Iniciando aplicação de reajuste para contrato ID: ${id}`);
     console.log(`[DEBUG REAJUSTE] DTO recebido:`, updateReajusteDto);
@@ -482,62 +532,53 @@ export class ContratosService {
       console.log(`[DEBUG REAJUSTE] ℹ️ Nenhum reajuste anterior encontrado - é o primeiro reajuste`);
     }
 
-    // Calcular novo saldo_devedor com base no índice de reajuste
-    // Lógica: novo_saldo_devedor = saldo_devedor_atual * (1 + indice_reajuste / 100)
-    const novoSaldoDevedor = Math.round(contrato.saldo_devedor * (1 + indiceReajuste / 100) * 100) / 100;
-    console.log(`[DEBUG REAJUSTE] Cálculo do novo saldo devedor:`);
-    console.log(`  Saldo anterior: R$ ${contrato.saldo_devedor}`);
-    console.log(`  Fórmula: ${contrato.saldo_devedor} * (1 + ${indiceReajuste}/100)`);
-    console.log(`  Novo saldo: R$ ${novoSaldoDevedor}`);
-    console.log(`  Diferença: R$ ${novoSaldoDevedor - contrato.saldo_devedor}`);
-
-    // ✅ NOVO: Atualizar valor_parcela dos boletos futuros com reajuste
-    // Apenas boletos com status 'aberto' e data_vencimento no futuro
-    console.log(`[DEBUG REAJUSTE] Buscando boletos futuros para atualizar...`);
-    const boletosParaAtualizar = db
-      .prepare(
-        `SELECT id, valor_parcela, data_vencimento FROM boletos 
-         WHERE contrato_id = ? 
-           AND data_vencimento > ?
-           AND status = ?`,
-      )
-      .all(id, dataReajuste, 'aberto');
+    // ⚠️ IMPORTANTE: NÃO alterar boletos já criados!
+    // Boletos já gerados mantêm seu valor original - são uma obrigação contraída
+    // O reajuste é aplicado apenas ao valor_parcela base do contrato
+    // Para boletos que ainda serão gerados no futuro
     
-    console.log(`[DEBUG REAJUSTE] Boletos encontrados para atualização: ${(boletosParaAtualizar as any[]).length}`);
-    if ((boletosParaAtualizar as any[]).length > 0) {
-      console.log(`[DEBUG REAJUSTE] Amostra dos boletos:`, (boletosParaAtualizar as any[]).slice(0, 3));
-    }
+    console.log(`[DEBUG REAJUSTE] Calculando novo valor_parcela base para boletos futuros...`);
+    
+    // Calcular novo valor_parcela para boletos que ainda faltam gerar
+    // novo_valor_parcela = valor_parcela_atual * (1 + índice/100)
+    const novoValorParcela = Math.round(contrato.valor_parcela * (1 + indiceReajuste / 100) * 100) / 100;
+    
+    console.log(`[DEBUG REAJUSTE] Novo valor_parcela (para boletos futuros):`);
+    console.log(`  Valor anterior: R$ ${contrato.valor_parcela}`);
+    console.log(`  Fórmula: ${contrato.valor_parcela} * (1 + ${indiceReajuste}/100)`);
+    console.log(`  Novo valor: R$ ${novoValorParcela}`);
+    console.log(`  Diferença: R$ ${novoValorParcela - contrato.valor_parcela}`);
 
-    const boletosAtualizados = db
-      .prepare(
-        `UPDATE boletos 
-         SET valor_parcela = ROUND(valor_parcela * (1 + ? / 100), 2),
-             updated_at = CURRENT_TIMESTAMP
-         WHERE contrato_id = ? 
-           AND data_vencimento > ?
-           AND status = ?`,
-      )
-      .run(indiceReajuste, id, dataReajuste, 'aberto');
+    // ✅ Recalcular saldo_devedor baseado na soma dos boletos abertos
+    // Boletos abertos (já criados) mantêm seu valor original
+    // saldo_devedor = SUM(boletos.valor_parcela WHERE status='aberto')
+    const novoSaldoDevedor = this.recalcularSaldoDevedor(id);
+    
+    console.log(`[DEBUG REAJUSTE] Recalculando saldo_devedor (soma dos boletos existentes):`);
+    console.log(`  Saldo anterior: R$ ${contrato.saldo_devedor}`);
+    console.log(`  Saldo novo (SUM dos boletos abertos): R$ ${novoSaldoDevedor}`);
+    console.log(`  Diferença: R$ ${novoSaldoDevedor - contrato.saldo_devedor}`);
+    console.log(`  ℹ️ Nota: Boletos já criados mantêm seu valor original`);
 
-    console.log(`[DEBUG REAJUSTE] ✅ ${boletosAtualizados.changes} boletos atualizados com sucesso`);
-
-    // Atualizar contrato com novo índice e data do reajuste
+    // Atualizar contrato com novo índice, data do reajuste e novo valor_parcela
     console.log(`[DEBUG REAJUSTE] Atualizando registro do contrato...`);
     db.prepare(
       `UPDATE contratos 
        SET indice_de_reajuste = ?, 
            data_do_ultimo_reajuste = ?,
+           valor_parcela = ?,
            saldo_devedor = ?,
            updated_at = CURRENT_TIMESTAMP
        WHERE id = ?`,
-    ).run(indiceReajuste, dataReajuste, novoSaldoDevedor, id);
+    ).run(indiceReajuste, dataReajuste, novoValorParcela, novoSaldoDevedor, id);
 
     console.log(`[DEBUG REAJUSTE] ✅ Contrato atualizado com sucesso!`);
     console.log(`[DEBUG REAJUSTE] Resumo do reajuste:`);
     console.log(`  - Índice aplicado: ${indiceReajuste}%`);
     console.log(`  - Data do reajuste: ${dataReajuste}`);
-    console.log(`  - Novo saldo devedor: R$ ${novoSaldoDevedor}`);
-    console.log(`  - Boletos reajustados: ${boletosAtualizados.changes}`);
+    console.log(`  - Novo valor_parcela (para futuros boletos): R$ ${novoValorParcela}`);
+    console.log(`  - Saldo devedor recalculado: R$ ${novoSaldoDevedor}`);
+    console.log(`  - ⚠️ Boletos abertos mantêm valor original`);
 
     // Retornar contrato atualizado
     const contratoAtualizado = await this.findOne(id);

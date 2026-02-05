@@ -48,17 +48,16 @@ export class BoletoAtualizador {
         // Exemplo: "00012345678" -> "12345678"
         const nossoNumeroBusca = detalhe.nossoNumero.replace(/\D/g, '');
         
-        // Buscar boleto pelo nosso número (comparação normalizada)
-        // Remove hífens e espaços do nosso número no banco para comparação
-        const boleto = db
+        // Buscar informações completas do boleto incluindo contrato_id
+        const boletoCompleto = db
           .prepare(`
-            SELECT id, status 
+            SELECT id, contrato_id, status 
             FROM boletos 
             WHERE REPLACE(REPLACE(nosso_numero, '-', ''), ' ', '') = ?
           `)
-          .get(nossoNumeroBusca) as { id: number; status: string } | undefined;
+          .get(nossoNumeroBusca) as { id: number; contrato_id: number; status: string } | undefined;
 
-        if (!boleto) {
+        if (!boletoCompleto) {
           console.log('[BOLETO ATUALIZADOR] Boleto não encontrado para nosso número:', nossoNumeroBusca);
           this.logger.warn(
             `Boleto não encontrado para nosso número: ${detalhe.nossoNumero} (normalizado: ${nossoNumeroBusca})`,
@@ -73,7 +72,8 @@ export class BoletoAtualizador {
         // Portanto, não exigimos valorPago para atualizar boletos liquidados
         if (detalhe.status === 'liquidado') {
           console.log('[BOLETO ATUALIZADOR] Atualizando boleto para LIQUIDADO', {
-            boletoId: boleto.id,
+            boletoId: boletoCompleto.id,
+            contratoId: boletoCompleto.contrato_id,
             nossoNumero: detalhe.nossoNumero,
           });
           // Atualizar com informações completas do pagamento
@@ -96,8 +96,12 @@ export class BoletoAtualizador {
             detalhe.dataPagamento ?? null, // dataPagamento pode ser undefined se não houver Segmento U
             valorPago,
             observacoes,
-            boleto.id,
+            boletoCompleto.id,
           );
+          
+          // ✅ NOVO: Sincronizar saldo_devedor do contrato após liquidar boleto
+          this.sincronizarSaldoDevedor(boletoCompleto.contrato_id);
+          
           atualizados++;
         } else if (detalhe.status === 'confirmado') {
           // Entrada confirmada - boleto aceito pelo banco
@@ -106,7 +110,7 @@ export class BoletoAtualizador {
             `UPDATE boletos 
              SET observacoes = ?, updated_at = CURRENT_TIMESTAMP 
              WHERE id = ?`,
-          ).run(observacoes, boleto.id);
+          ).run(observacoes, boletoCompleto.id);
           atualizados++;
         } else if (detalhe.status === 'em_carteira') {
           // Título em carteira (em ser)
@@ -115,7 +119,7 @@ export class BoletoAtualizador {
             `UPDATE boletos 
              SET observacoes = ?, updated_at = CURRENT_TIMESTAMP 
              WHERE id = ?`,
-          ).run(observacoes, boleto.id);
+          ).run(observacoes, boletoCompleto.id);
           atualizados++;
         } else if (detalhe.status === 'apos_baixa') {
           // Liquidação após baixa
@@ -124,7 +128,7 @@ export class BoletoAtualizador {
             `UPDATE boletos 
              SET observacoes = ?, updated_at = CURRENT_TIMESTAMP 
              WHERE id = ?`,
-          ).run(observacoes, boleto.id);
+          ).run(observacoes, boletoCompleto.id);
           atualizados++;
         } else if (detalhe.status === 'rejeitado') {
           // Atualizar observações com motivo da rejeição
@@ -138,7 +142,7 @@ export class BoletoAtualizador {
                  observacoes = ?, 
                  updated_at = CURRENT_TIMESTAMP 
              WHERE id = ?`,
-          ).run(observacoes, boleto.id);
+          ).run(observacoes, boletoCompleto.id);
           atualizados++;
         } else if (detalhe.status === 'baixado') {
           const observacoes = `Baixado pelo banco (Código: ${detalhe.codigoOcorrencia})`;
@@ -148,7 +152,7 @@ export class BoletoAtualizador {
                  observacoes = ?,
                  updated_at = CURRENT_TIMESTAMP 
              WHERE id = ?`,
-          ).run(observacoes, boleto.id);
+          ).run(observacoes, boletoCompleto.id);
           atualizados++;
         }
       } catch (error) {
@@ -177,6 +181,35 @@ export class BoletoAtualizador {
   /**
    * Gera observações detalhadas para liquidação
    */
+  /**
+   * Sincroniza o saldo_devedor do contrato baseado na soma dos boletos abertos
+   * Deve ser chamada sempre que um boleto é liquidado ou seu status muda
+   */
+  private sincronizarSaldoDevedor(contratoId: number): void {
+    const db = this.databaseService.getDb();
+    
+    // Somar todos os boletos com status 'aberto' (não liquidados, não cancelados)
+    const resultado = db
+      .prepare(
+        `SELECT COALESCE(SUM(valor_parcela), 0) as soma 
+         FROM boletos 
+         WHERE contrato_id = ? AND status = 'aberto'`,
+      )
+      .get(contratoId) as { soma: number } | undefined;
+
+    const somaBoletosAbertos = resultado?.soma ?? 0;
+    const novoSaldoDevedor = Math.round(somaBoletosAbertos * 100) / 100;
+    
+    // Atualizar o saldo_devedor do contrato
+    db.prepare(
+      `UPDATE contratos 
+       SET saldo_devedor = ?, updated_at = CURRENT_TIMESTAMP
+       WHERE id = ?`,
+    ).run(novoSaldoDevedor, contratoId);
+    
+    console.log(`[BOLETO ATUALIZADOR] ✅ Saldo devedor sincronizado para contrato ${contratoId}: R$ ${novoSaldoDevedor} (${somaBoletosAbertos})`);
+  }
+
   private gerarObservacoesLiquidacao(detalhe: DetalheProcessamento): string {
     const partes: string[] = [];
     

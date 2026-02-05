@@ -151,9 +151,17 @@ export class DatabaseService implements OnModuleInit {
       );
     `);
 
-    // Migração: Adicionar novas colunas e migrar dados
+    // Migração: Adicionar colunas faltantes se não existirem
     try {
       const tableInfo = this.db.prepare("PRAGMA table_info(terrenos)").all() as any[];
+      
+      // Verificar e adicionar coluna matricula
+      const hasMatricula = tableInfo.some((col) => col.name === 'matricula');
+      if (!hasMatricula) {
+        this.db.exec(`ALTER TABLE terrenos ADD COLUMN matricula TEXT UNIQUE;`);
+        this.logger.log('Coluna matricula adicionada a terrenos', 'DatabaseService');
+      }
+
       const hasMetros = tableInfo.some((col) => col.name === 'metros');
       const hasLote = tableInfo.some((col) => col.name === 'lote');
       const hasQuadra = tableInfo.some((col) => col.name === 'quadra');

@@ -60,6 +60,13 @@ export class ContratosController {
     return this.contratosService.remove(id);
   }
 
+  @Post(':id/sincronizar-saldo')
+  @HttpCode(HttpStatus.OK)
+  sincronizarSaldo(@Param('id', ParseIntPipe) id: number) {
+    console.log(`\n🔄 [CONTROLLER] POST /contratos/${id}/sincronizar-saldo`);
+    return this.contratosService.sincronizarSaldoDevedor(id);
+  }
+
   @Get('/dashboard/estatisticas')
   obterEstatisticas() {
     return this.contratosService.obterEstatisticasContratos();

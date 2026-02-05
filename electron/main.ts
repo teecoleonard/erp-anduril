@@ -18,6 +18,29 @@ let backendManager: BackendManager | null = null;
 let windowManager: WindowManager | null = null;
 
 /**
+ * Define o ícone da aplicação no nível do app (affects launcher, taskbar, etc)
+ */
+function setAppIcon(): void {
+  const iconPath = isDev
+    ? path.join(__dirname, '..', '..', 'assets', 'icon.ico')
+    : path.join(process.resourcesPath, 'assets', 'icon.ico');
+
+  if (process.platform === 'win32') {
+    // No Windows, define o app model ID e ícone para launcher/taskbar
+    app.setAppUserModelId('com.anduril.erp');
+    app.setAboutPanelOptions({
+      applicationName: 'ERP Anduril',
+      applicationVersion: '0.1.0',
+      copyright: '© 2025 Anduril',
+      iconPath: iconPath,
+    });
+    
+    logger.info(`[App Icon] App User Model ID definido: com.anduril.erp`);
+    logger.info(`[App Icon] Ícone: ${iconPath}`);
+  }
+}
+
+/**
  * Inicializa a aplicação
  */
 function initialize(): void {
@@ -28,6 +51,9 @@ function initialize(): void {
   logger.info(`process.resourcesPath: ${process.resourcesPath}`);
   logger.info(`app.getAppPath(): ${app.getAppPath()}`);
   logger.info(`app.isPackaged: ${app.isPackaged}`);
+
+  // Define o ícone da aplicação (importante para Windows)
+  setAppIcon();
 }
 
 /**
