@@ -354,28 +354,40 @@ export const CNAB = () => {
                     </div>
                     <div className="historico-date">{formatDate(retorno.dataProcessamento)}</div>
                   </div>
-                  <div className="historico-details">
+                  <div className="historico-details" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
                     <span>{retorno.quantidadeRegistros} registros</span>
-                    <span className="historico-item-counter confirmado">
-                      {retorno.quantidadeConfirmados} confirmados
-                    </span>
-                    <span className="historico-item-counter aceitos">
-                      {retorno.quantidadeAceitos} aceitos
-                    </span>
-                    <span className="historico-item-counter apos-baixa">
-                      {retorno.quantidadeAposBaixa} após baixa
-                    </span>
-                    <span className="historico-item-counter baixados">
-                      {retorno.quantidadeBaixados} baixados
-                    </span>
-                    <span className="historico-item-counter em-carteira">
-                      {retorno.quantidadeEmCarteira} em carteira
-                    </span>
-                    {retorno.quantidadeRejeitados > 0 && (
-                      <span className="historico-item-counter rejeitados">
-                        {retorno.quantidadeRejeitados} rejeitados
-                      </span>
-                    )}
+                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                      {retorno.quantidadeConfirmados > 0 && (
+                        <span className="historico-item-counter confirmado">
+                          {retorno.quantidadeConfirmados} confirmados
+                        </span>
+                      )}
+                      {retorno.quantidadeAceitos > 0 && (
+                        <span className="historico-item-counter aceitos">
+                          {retorno.quantidadeAceitos} aceitos
+                        </span>
+                      )}
+                      {retorno.quantidadeAposBaixa > 0 && (
+                        <span className="historico-item-counter apos-baixa">
+                          {retorno.quantidadeAposBaixa} após baixa
+                        </span>
+                      )}
+                      {retorno.quantidadeBaixados > 0 && (
+                        <span className="historico-item-counter baixados">
+                          {retorno.quantidadeBaixados} baixados
+                        </span>
+                      )}
+                      {retorno.quantidadeEmCarteira > 0 && (
+                        <span className="historico-item-counter em-carteira">
+                          {retorno.quantidadeEmCarteira} em carteira
+                        </span>
+                      )}
+                      {retorno.quantidadeRejeitados > 0 && (
+                        <span className="historico-item-counter rejeitados">
+                          {retorno.quantidadeRejeitados} rejeitados
+                        </span>
+                      )}
+                    </div>
                   </div>
                   {retorno.observacoes && (
                     <div className="historico-observacoes">
@@ -706,15 +718,15 @@ export const CNAB = () => {
         }}
       >
         <div className="retorno-form">
-          <div className="form-section">
-            <label>
-              <strong>Selecionar Arquivo de Retorno</strong>
-              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-end' }}>
+          <div className="form-section-cnab">
+            <strong>Selecionar Arquivo de Retorno</strong>
+            <label style={{ display: 'flex', width: '100%' }}>
+              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-end', width: '100%' }}>
                 <input
                   type="text"
                   value={arquivoSelecionado?.name || ''}
                   readOnly
-                  placeholder="Clique em 'Procurar' para selecionar o arquivo"
+                  placeholder="Selecione o arquivo .txt ou .REM"
                   disabled={importarRetornoMutation.isPending}
                   style={{ flex: 1 }}
                 />
@@ -740,10 +752,10 @@ export const CNAB = () => {
                   Procurar
                 </button>
               </div>
-              <small>
+            </label>
+            <small>
                 Clique em "Procurar" para selecionar o arquivo de retorno CNAB 240 do Sicoob
               </small>
-            </label>
           </div>
 
           {arquivoSelecionado && (

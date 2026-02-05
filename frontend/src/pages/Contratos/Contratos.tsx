@@ -422,18 +422,19 @@ export const Contratos = () => {
         isOpen={reajusteId !== null}
         onClose={() => setReajusteId(null)}
         title="Reajustar Contrato"
-        size="small"
+        size="medium"
         onRequestClose={() => setReajusteId(null)}
         hasChanges={false}
       >
         <div style={{ padding: '1.5rem' }}>
           <div style={{ marginBottom: '1.5rem' }}>
-            <label style={{ display: 'block', marginBottom: '0.5rem', fontWeight: 'bold' }}>
+            <label style={{ display: 'block', marginBottom: '0.7rem', fontWeight: 'bold' }}>
               Índice de Reajuste (%)
             </label>
             <input
               type="number"
               min="0"
+              step="0.01"
               value={reajusteIndice}
               onChange={(e) => setReajusteIndice(Number(e.target.value))}
               style={{
@@ -446,6 +447,81 @@ export const Contratos = () => {
               placeholder="Digite o índice de reajuste"
             />
           </div>
+
+          {/* Tabela comparativa */}
+          {reajusteId && reajusteIndice > 0 && contratos.find(c => c.id === reajusteId) && (
+            <div style={{ marginBottom: '0.5rem', overflow: 'x' }}>
+              <p style={{ marginBottom: '0.75rem', fontSize: '0.7rem', color: '#6c757d', fontWeight: 'bold' }}>
+                COMPARAÇÃO DE VALORES
+              </p>
+              <table className="reajuste-modal-comparison-table">
+                <thead>
+                  <tr>
+                    <th>Descrição</th>
+                    <th style={{ textAlign: 'right' }}>Valor Atual</th>
+                    <th style={{ textAlign: 'right' }}>Novo Valor</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {/* Linha: Valor Parcela */}
+                  {(() => {
+                    const contrato = contratos.find(c => c.id === reajusteId);
+                    if (!contrato) return null;
+                    
+                    const valorAtual = contrato.valor_parcela || 0;
+                    const novoValor = Math.round((valorAtual * (1 + reajusteIndice / 100)) * 100) / 100;
+                    
+                    return (
+                      <tr>
+                        <td>
+                          Valor Parcela (próximos boletos)
+                        </td>
+                        <td style={{ textAlign: 'right', fontWeight: 'bold', color: '#212529' }}>
+                          R$ {valorAtual.toFixed(2)}
+                        </td>
+                        <td style={{ textAlign: 'right', fontWeight: 'bold', color: '#28a745' }}>
+                          R$ {novoValor.toFixed(2)}
+                        </td>
+                      </tr>
+                    );
+                  })()}
+                  
+                  {/* Linha: Diferença */}
+                  {(() => {
+                    const contrato = contratos.find(c => c.id === reajusteId);
+                    if (!contrato) return null;
+                    
+                    const valorAtual = contrato.valor_parcela || 0;
+                    const novoValor = Math.round((valorAtual * (1 + reajusteIndice / 100)) * 100) / 100;
+                    const diferenca = novoValor - valorAtual;
+                    const percentualDiferenca = ((diferenca / valorAtual) * 100).toFixed(2);
+                    
+                    return (
+                      <tr style={{ backgroundColor: '#f8f9fa' }}>
+                        <td style={{ color: '#495057', fontWeight: 'bold' }}>
+                          Aumento por Parcela
+                        </td>
+                        <td style={{ textAlign: 'right', color: '#6c757d' }}>
+                          —
+                        </td>
+                        <td style={{ textAlign: 'right', fontWeight: 'bold', color: '#dc3545' }}>
+                          +R$ {diferenca.toFixed(2)} ({percentualDiferenca}%)
+                        </td>
+                      </tr>
+                    );
+                  })()}
+                </tbody>
+              </table>
+              
+              {/* Aviso informativo */}
+              <div className="reajuste-modal-info-box">
+                <p>
+                  <strong>Informação:</strong> Boletos já criados NÃO serão alterados. Este reajuste afeta apenas os próximos boletos a serem gerados.
+                </p>
+              </div>
+            </div>
+          )}
+
           <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end' }}>
             <button
               className="btn-secondary"

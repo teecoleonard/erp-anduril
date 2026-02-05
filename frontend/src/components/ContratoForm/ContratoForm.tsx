@@ -315,7 +315,7 @@ export const ContratoForm = ({
               color: '#6c757d',
               fontFamily: 'Roboto, sans-serif'
             }}>
-              Marcar como contrato especial (sem reajuste automático)
+              Marcar como contrato especial (sem reajuste)
             </p>
           </div>
         </label>
