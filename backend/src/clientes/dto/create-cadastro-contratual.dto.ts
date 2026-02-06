@@ -6,6 +6,7 @@ import {
   MinLength,
   IsDateString,
   IsIn,
+  IsBoolean,
 } from 'class-validator';
 import { IsCPF, IsCPFouCNPJ } from '../../common/validators/cpf-cnpj.validator.decorator';
 
@@ -116,20 +117,20 @@ export class CreateCadastroContratualDto {
   cartorio_do_casamento?: string;
 
   @IsOptional()
-  @IsIn(['sim', 'nao'], { message: 'Regime diferente de comunhão parcial deve ser "sim" ou "nao"' })
-  regime_diferente_de_comunhao_parcial?: string;
+  @IsBoolean({ message: 'Regime diferente de comunhão parcial deve ser true ou false' })
+  regime_diferente_de_comunhao_parcial?: boolean;
 
   @IsOptional()
-  @IsIn(['sim', 'nao'], { message: 'Escritura de pacto antenupcial deve ser "sim" ou "nao"' })
-  escritura_de_pacto_antenupcial?: string;
+  @IsBoolean({ message: 'Escritura de pacto antenupcial deve ser true ou false' })
+  escritura_de_pacto_antenupcial?: boolean;
 
   @IsOptional()
   @IsString()
   dados_de_registro_do_pacto?: string;
 
   @IsOptional()
-  @IsIn(['sim', 'nao'], { message: 'União estável deve ser "sim" ou "nao"' })
-  uniao_estavel?: string;
+  @IsBoolean({ message: 'União estável deve ser true ou false' })
+  uniao_estavel?: boolean;
 
   @IsOptional()
   @IsString()

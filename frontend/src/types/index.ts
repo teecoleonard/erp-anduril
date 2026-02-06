@@ -27,10 +27,10 @@ export interface CadastroContratual {
   folhas?: string;
   termo_matricula?: string;
   cartorio_do_casamento?: string;
-  regime_diferente_de_comunhao_parcial?: string;
-  escritura_de_pacto_antenupcial?: string;
+  regime_diferente_de_comunhao_parcial?: boolean;
+  escritura_de_pacto_antenupcial?: boolean;
   dados_de_registro_do_pacto?: string;
-  uniao_estavel?: string;
+  uniao_estavel?: boolean;
   dados_da_escritura_publica_de_uniao_estavel?: string;
   cpf_do_conjuge_companheiro?: string;
   rg_do_conjuge_companheiro?: string;
@@ -53,6 +53,7 @@ export interface Terreno {
   area?: number;
   logradouro?: string;
   preco: number;
+  custo?: number;
   condicoes_pagamento?: string;
   status: 'disponivel' | 'reservado' | 'vendido';
   created_at: string;
@@ -72,8 +73,6 @@ export interface Contrato {
   corretor?: string;
   taxa: number;
   valor_entrada?: number;
-  prazo: number;
-  prazo_nominal: number;
   data_vencimento?: string;
   primeira_parcela?: number;
   saldo_devedor: number;
@@ -146,6 +145,7 @@ export interface CreateTerrenoDto {
   area?: number;
   logradouro?: string;
   preco: number;
+  custo?: number;
   condicoes_pagamento?: string;
   status?: 'disponivel' | 'reservado' | 'vendido';
 }
@@ -158,7 +158,6 @@ export interface CreateContratoDto {
   valor_total: number;
   valor_entrada?: number;
   quantidade_parcelas: number;
-  prazo?: number;
   taxa?: number;
   corretor?: string;
   vencimento?: string;

@@ -52,6 +52,25 @@ export const contratosService = {
     }
   },
 
+  // ✨ NOVO: Aplicar ajuste manual para contratos especiais
+  aplicarAjusteManual: async (id: number, data: { data_vencimento: string }): Promise<Contrato> => {
+    console.log(`\n📤 [FRONTEND] Aplicando ajuste manual no contrato ${id}`);
+    console.log(`[FRONTEND] Dados enviados:`, data);
+    try {
+      const response = await api.post<Contrato>(`/contratos/${id}/ajuste-manual`, data);
+      console.log(`✅ [FRONTEND] Ajuste manual aplicado com sucesso!`);
+      console.log(`[FRONTEND] Resposta:`, {
+        id: response.data.id,
+        numero_contrato: response.data.numero_contrato,
+        data_vencimento: response.data.data_vencimento,
+      });
+      return response.data;
+    } catch (error) {
+      console.error(`❌ [FRONTEND] Erro ao aplicar ajuste manual:`, error);
+      throw error;
+    }
+  },
+
   getEstatisticas: async (): Promise<ContratoStatistics> => {
     const response = await api.get<ContratoStatistics>('/contratos/dashboard/estatisticas');
     return response.data;

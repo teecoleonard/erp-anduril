@@ -175,6 +175,7 @@ export class ExportacaoService implements OnModuleInit {
       area: terreno.area ?? null,
       logradouro: terreno.logradouro || null,
       preco: terreno.preco ?? null,
+      custo: terreno.custo ?? null,
       condicoes_pagamento: terreno.condicoes_pagamento || null,
       status: terreno.status,
       created_at: terreno.created_at || null,
@@ -198,7 +199,7 @@ export class ExportacaoService implements OnModuleInit {
         SELECT 
           c.id, c.cliente_id, c.terreno_id, c.numero_contrato, c.data_assinatura,
           c.valor_total, c.valor_entrada, c.saldo_financiado, c.valor_parcela,
-          c.corretor, c.taxa, c.prazo, c.prazo_nominal, c.data_vencimento,
+          c.corretor, c.taxa, c.data_vencimento,
           c.primeira_parcela, c.saldo_devedor, c.quantidade_parcelas, c.status,
           c.contrato_especial, c.created_at, c.updated_at,
           cc.nome_completo as cliente_nome,
@@ -224,8 +225,6 @@ export class ExportacaoService implements OnModuleInit {
       valor_parcela: contrato.valor_parcela,
       corretor: contrato.corretor || null,
       taxa: contrato.taxa ?? null,
-      prazo: contrato.prazo,
-      prazo_nominal: contrato.prazo_nominal,
       data_vencimento: this.formatarDataPTBR(contrato.data_vencimento),
       primeira_parcela: contrato.primeira_parcela ?? null,
       saldo_devedor: contrato.saldo_devedor,
@@ -361,9 +360,8 @@ export class ExportacaoService implements OnModuleInit {
         SELECT 
           c.id, c.cliente_id, c.terreno_id, c.numero_contrato, c.data_assinatura,
           c.valor_total, c.valor_entrada, c.saldo_financiado, c.valor_parcela,
-          c.corretor, c.taxa, c.prazo, c.prazo_nominal, c.data_vencimento,
+          c.corretor, c.taxa, c.data_vencimento,
           c.primeira_parcela, c.saldo_devedor, c.quantidade_parcelas, c.status,
-          c.contrato_especial, c.created_at, c.updated_at,
           cc.nome_completo as cliente_nome,
           cc.cpf_cnpj
         FROM contratos c
@@ -385,8 +383,6 @@ export class ExportacaoService implements OnModuleInit {
       valor_parcela: c.valor_parcela,
       corretor: c.corretor || null,
       taxa: c.taxa ?? null,
-      prazo: c.prazo,
-      prazo_nominal: c.prazo_nominal,
       data_vencimento: this.formatarDataPTBR(c.data_vencimento),
       primeira_parcela: c.primeira_parcela ?? null,
       saldo_devedor: c.saldo_devedor,

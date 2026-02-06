@@ -35,7 +35,7 @@ export const ContratoForm = ({
         valor_total: contrato.valor_total,
         valor_entrada: contrato.valor_entrada ?? undefined,
         quantidade_parcelas: contrato.quantidade_parcelas,
-        prazo: contrato.prazo ?? undefined,
+
         taxa: contrato.taxa ?? undefined,
         corretor: contrato.corretor || '',
         data_assinatura: contrato.data_assinatura || '',
@@ -45,11 +45,14 @@ export const ContratoForm = ({
         contrato_especial: contrato.contrato_especial || false,
         status: contrato.status || 'ativo',
         dia_do_vencimento: contrato.dia_do_vencimento ?? 15, // Padrão: dia 15
+        é_contrato_antigo: (contrato as any).é_contrato_antigo || false,
+        data_vencimento: (contrato as any).data_vencimento || '',
       };
     }
     return {
       status: 'ativo',
       dia_do_vencimento: 15, // Padrão: dia 15
+      é_contrato_antigo: false,
     } as ContratoFormData;
   }, [contrato]);
 
@@ -83,6 +86,9 @@ export const ContratoForm = ({
   const valorEntrada = watch('valor_entrada');
   const quantidadeParcelas = watch('quantidade_parcelas');
   const primeiraParcela = watch('primeira_parcela');
+  const dataAssinatura = watch('data_assinatura');
+  const dataUltimoReajuste = watch('data_do_ultimo_reajuste');
+  const éContratoAntigo = watch('é_contrato_antigo');
 
   // Preencher valor_total automaticamente quando um terreno for selecionado
   // IMPORTANTE: Este efeito só deve rodar quando o terreno muda, não quando os valores do formulário mudam
@@ -98,6 +104,33 @@ export const ContratoForm = ({
     // Removidas as dependências dos valores observados para evitar loop infinito e permitir edição livre
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [terrenoId, terrenos, setValue, contrato]);
+
+  // ✅ NOVO: Calcular data_vencimento dinamicamente
+  const calcularDataVencimento = (dataAssinatura: string, dataUltimoReajuste?: string | null): string | null => {
+    if (!dataAssinatura) return null;
+    
+    const dataBase = dataUltimoReajuste && dataUltimoReajuste.trim() 
+      ? new Date(dataUltimoReajuste) 
+      : new Date(dataAssinatura);
+    
+    const dataVencimento = new Date(dataBase);
+    dataVencimento.setFullYear(dataVencimento.getFullYear() + 1);
+    
+    // Retornar no formato YYYY-MM-DD
+    return dataVencimento.toISOString().split('T')[0];
+  };
+
+  // ✅ NOVO: Formatar data sem conversão de timezone
+  const formatarDataSemTimezone = (dateString: string): string => {
+    if (!dateString) return '';
+    const [ano, mes, dia] = dateString.split('-');
+    return `${dia}/${mes}/${ano}`;
+  };
+
+  // ✅ NOVO: Data de vencimento calculada (para contratos novos)
+  const dataVencimentoCalculada = éContratoAntigo === false && dataAssinatura 
+    ? calcularDataVencimento(dataAssinatura, dataUltimoReajuste)
+    : null;
   
   // Calcular valores derivados em tempo real
   const saldoFinanciado = 
@@ -214,17 +247,6 @@ export const ContratoForm = ({
           />
         </FormField>
 
-        <FormField label="Prazo (meses)" error={errors.prazo?.message}>
-          <input
-            type="number"
-            min="1"
-            {...register('prazo', { valueAsNumber: true })}
-            disabled={!!contrato}
-          />
-        </FormField>
-      </div>
-
-      <div className="form-row">
         <FormField label="Taxa (%)" error={errors.taxa?.message}>
           <input
             type="number"
@@ -236,7 +258,9 @@ export const ContratoForm = ({
             })}
           />
         </FormField>
+      </div>
 
+      <div className="form-row">
         <FormField label="Data de Assinatura" error={errors.data_assinatura?.message}>
           <input type="date" {...register('data_assinatura')} disabled={!!contrato} />
         </FormField>
@@ -275,6 +299,109 @@ export const ContratoForm = ({
           />
         </FormField>
       </div>
+
+      {/* ✅ NOVO: Seção para contratos antigos/importados */}
+      <div style={{ 
+          marginTop: '1rem', 
+          padding: '1rem', 
+          backgroundColor: '#f8f9fa', 
+          borderRadius: '6px', 
+          border: '1px solid #dee2e6' 
+        }}>
+        <label style={{ 
+            display: 'flex', 
+            alignItems: 'flex-start', 
+            gap: '10px', 
+            cursor: 'pointer', 
+            margin: 0 
+          }}>
+          <div>
+            <span style={{ 
+              fontSize: '0.85rem', 
+              color: '#212529', 
+              fontFamily: 'Roboto, sans-serif',
+              fontWeight: '1000'
+            }}>
+              Contrato Antigo/Importado
+            </span>
+            <input
+              type="checkbox"
+              {...register('é_contrato_antigo')}
+              style={{ 
+                cursor: 'pointer', 
+                width: '18px', 
+                height: '18px',
+                marginLeft: '10px'
+              }}
+            />
+            <p style={{ 
+              margin: '0.25rem 0 0 0', 
+              fontSize: '0.75rem', 
+              color: '#6c757d',
+              fontFamily: 'Roboto, sans-serif'
+            }}>
+              Marcar se este é um contrato importado/existente
+            </p>
+          </div>
+        </label>
+      </div>
+
+      {/* ✅ NOVO: Campo data_vencimento (apenas para contratos antigos) */}
+      {éContratoAntigo === true && (
+        <>
+          <div className="form-row single-column">
+            <FormField 
+              label="Data de Vencimento" 
+              error={errors.data_vencimento?.message}
+              required
+              hint="Data para vencimento deste contrato importado"
+            >
+              <input 
+                type="date" 
+                {...register('data_vencimento')} 
+              />
+            </FormField>
+          </div>
+
+          {/* ✅ NOVO: Preview da data sugerida para contratos antigos */}
+          {dataAssinatura && (
+            <div style={{ 
+              marginTop: '1rem', 
+              padding: '1rem', 
+              backgroundColor: '#f0f5ff', 
+              borderRadius: '6px', 
+              border: '1px solid #b8daff',
+              color: '#004085'
+            }}>
+              <p style={{ margin: '0 0 0.5rem 0', fontSize: '0.85rem', color: '#495057' }}>
+                Data sugerida (boas práticas): <strong>{formatarDataSemTimezone(calcularDataVencimento(dataAssinatura) || '')}</strong>
+              </p>
+              <p style={{ margin: '0.5rem 0 0 0', fontSize: '0.75rem', color: '#6c757d' }}>
+                Recomendação: data de assinatura + 1 ano
+              </p>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* ✅ NOVO: Preview da data_vencimento calculada (para contratos novos) */}
+      {éContratoAntigo === false && dataVencimentoCalculada && (
+        <div style={{ 
+          marginTop: '1rem', 
+          padding: '1rem', 
+          backgroundColor: '#d4edda', 
+          borderRadius: '6px', 
+          border: '1px solid #c3e6cb',
+          color: '#155724'
+        }}>
+          <p style={{ margin: 0, fontSize: '0.85rem', fontWeight: '500' }}>
+            Data de Vencimento (Calculada): <strong>{formatarDataSemTimezone(dataVencimentoCalculada)}</strong>
+          </p>
+          <p style={{ margin: '0.5rem 0 0 0', fontSize: '0.75rem', color: '#155724' }}>
+            Será recalculada automaticamente a cada reajuste
+          </p>
+        </div>
+      )}
 
       <div style={{ 
           marginTop: '1rem', 

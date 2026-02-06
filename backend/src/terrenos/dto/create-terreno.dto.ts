@@ -44,6 +44,11 @@ export class CreateTerrenoDto {
   preco!: number;
 
   @IsOptional()
+  @IsNumber({}, { message: 'Custo deve ser um número' })
+  @Min(0, { message: 'Custo deve ser maior ou igual a zero' })
+  custo?: number;
+
+  @IsOptional()
   @IsString()
   condicoes_pagamento?: string;
 

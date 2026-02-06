@@ -30,6 +30,7 @@ declare global {
         defaultPath?: string;
         properties: string[];
       }) => Promise<{ canceled: boolean; filePaths: string[] }>;
+      openExternal: (url: string) => void;
     };
   }
 }

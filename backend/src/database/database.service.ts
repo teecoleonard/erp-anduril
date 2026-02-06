@@ -90,10 +90,10 @@ export class DatabaseService implements OnModuleInit {
         folhas TEXT,
         termo_matricula TEXT,
         cartorio_do_casamento TEXT,
-        regime_diferente_de_comunhao_parcial TEXT CHECK(regime_diferente_de_comunhao_parcial IN ('sim', 'nao')),
-        escritura_de_pacto_antenupcial TEXT CHECK(escritura_de_pacto_antenupcial IN ('sim', 'nao')),
+        regime_diferente_de_comunhao_parcial INTEGER,
+        escritura_de_pacto_antenupcial INTEGER,
         dados_de_registro_do_pacto TEXT,
-        uniao_estavel TEXT CHECK(uniao_estavel IN ('sim', 'nao')),
+        uniao_estavel INTEGER,
         dados_da_escritura_publica_de_uniao_estavel TEXT,
         cpf_do_conjuge_companheiro TEXT,
         rg_do_conjuge_companheiro TEXT,
@@ -168,6 +168,7 @@ export class DatabaseService implements OnModuleInit {
       const hasArea = tableInfo.some((col) => col.name === 'area');
       const hasLogradouro = tableInfo.some((col) => col.name === 'logradouro');
       const hasPreco = tableInfo.some((col) => col.name === 'preco');
+      const hasCusto = tableInfo.some((col) => col.name === 'custo');
       const hasValorBruto = tableInfo.some((col) => col.name === 'valor_bruto');
       const hasValorNominal = tableInfo.some((col) => col.name === 'valor_nominal');
 
@@ -198,6 +199,9 @@ export class DatabaseService implements OnModuleInit {
             WHERE preco IS NULL
           `);
         }
+      }
+      if (!hasCusto) {
+        this.db.exec(`ALTER TABLE terrenos ADD COLUMN custo REAL;`);
       }
 
       // Migração: Remover colunas antigas que não pertencem ao terreno
@@ -305,6 +309,144 @@ export class DatabaseService implements OnModuleInit {
       this.logger.error(`Erro na migração de terrenos: ${error instanceof Error ? error.message : String(error)}`, 'DatabaseService');
     }
 
+    // Migração: Converter campos booleanos de cadastro_contratual se necessário
+    try {
+      const cadastroInfo = this.db.prepare("PRAGMA table_info(cadastro_contratual)").all() as any[];
+      const hasUniao = cadastroInfo.find((col) => col.name === 'uniao_estavel');
+      
+      // Se uniao_estavel é TEXT, fazer migração para INTEGER
+      if (hasUniao && hasUniao.type === 'TEXT') {
+        this.logger.log('Migração: Convertendo campos booleanos de cadastro_contratual de TEXT para INTEGER...', 'DatabaseService');
+        
+        try {
+          // Desabilitar foreign keys temporariamente
+          this.db.exec(`PRAGMA foreign_keys = OFF;`);
+          
+          // Criar tabela nova com tipos corretos
+          this.db.exec(`
+            CREATE TABLE cadastro_contratual_new (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              nome_completo TEXT NOT NULL,
+              nacionalidade TEXT DEFAULT 'BR',
+              estado_civil TEXT CHECK(estado_civil IN ('casado', 'uniao_estavel', 'solteiro', 'viuvo', 'divorciado', 'separado_judicialmente')),
+              profissao TEXT,
+              data_de_nascimento DATE,
+              naturalidade TEXT,
+              nome_do_pai TEXT,
+              nome_da_mae TEXT,
+              rg TEXT,
+              orgao_emissor TEXT,
+              cpf_cnpj TEXT UNIQUE NOT NULL,
+              endereco_completo TEXT,
+              bairro TEXT,
+              cidade TEXT,
+              uf TEXT,
+              cep TEXT,
+              email TEXT,
+              telefone TEXT,
+              nome_do_conjuge TEXT,
+              data_do_casamento DATE,
+              regime_de_bens TEXT,
+              livro_do_casamento TEXT,
+              folhas TEXT,
+              termo_matricula TEXT,
+              cartorio_do_casamento TEXT,
+              regime_diferente_de_comunhao_parcial INTEGER,
+              escritura_de_pacto_antenupcial INTEGER,
+              dados_de_registro_do_pacto TEXT,
+              uniao_estavel INTEGER,
+              dados_da_escritura_publica_de_uniao_estavel TEXT,
+              cpf_do_conjuge_companheiro TEXT,
+              rg_do_conjuge_companheiro TEXT,
+              orgao_emissor_do_conjuge_companheiro TEXT,
+              profissao_do_conjuge_companheiro TEXT,
+              data_de_nascimento_do_conjuge_companheiro DATE,
+              naturalidade_do_conjuge_companheiro TEXT,
+              email_do_conjuge_companheiro TEXT,
+              telefone_do_conjuge_companheiro TEXT,
+              created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+              updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
+          `);
+          
+          // Copiar dados da tabela antiga, convertendo os campos
+          this.db.exec(`
+            INSERT INTO cadastro_contratual_new
+            SELECT 
+              id,
+              nome_completo,
+              nacionalidade,
+              estado_civil,
+              profissao,
+              data_de_nascimento,
+              naturalidade,
+              nome_do_pai,
+              nome_da_mae,
+              rg,
+              orgao_emissor,
+              cpf_cnpj,
+              endereco_completo,
+              bairro,
+              cidade,
+              uf,
+              cep,
+              email,
+              telefone,
+              nome_do_conjuge,
+              data_do_casamento,
+              regime_de_bens,
+              livro_do_casamento,
+              folhas,
+              termo_matricula,
+              cartorio_do_casamento,
+              CASE WHEN regime_diferente_de_comunhao_parcial = 'sim' THEN 1 WHEN regime_diferente_de_comunhao_parcial = 'nao' THEN 0 ELSE NULL END,
+              CASE WHEN escritura_de_pacto_antenupcial = 'sim' THEN 1 WHEN escritura_de_pacto_antenupcial = 'nao' THEN 0 ELSE NULL END,
+              dados_de_registro_do_pacto,
+              CASE WHEN uniao_estavel = 'sim' THEN 1 WHEN uniao_estavel = 'nao' THEN 0 ELSE NULL END,
+              dados_da_escritura_publica_de_uniao_estavel,
+              cpf_do_conjuge_companheiro,
+              rg_do_conjuge_companheiro,
+              orgao_emissor_do_conjuge_companheiro,
+              profissao_do_conjuge_companheiro,
+              data_de_nascimento_do_conjuge_companheiro,
+              naturalidade_do_conjuge_companheiro,
+              email_do_conjuge_companheiro,
+              telefone_do_conjuge_companheiro,
+              created_at,
+              updated_at
+            FROM cadastro_contratual;
+          `);
+          
+          // Remover tabela antiga
+          this.db.exec(`DROP TABLE cadastro_contratual;`);
+          
+          // Renomear tabela nova
+          this.db.exec(`ALTER TABLE cadastro_contratual_new RENAME TO cadastro_contratual;`);
+          
+          // Recriar índices
+          this.db.exec(`CREATE INDEX IF NOT EXISTS idx_cadastro_cpf ON cadastro_contratual(cpf_cnpj);`);
+          
+          // Reabilitar foreign keys
+          this.db.exec(`PRAGMA foreign_keys = ON;`);
+          
+          this.logger.log('Migração: Campos booleanos de cadastro_contratual convertidos com sucesso', 'DatabaseService');
+        } catch (error) {
+          // Reabilitar foreign keys em caso de erro
+          try {
+            this.db.exec(`PRAGMA foreign_keys = ON;`);
+          } catch (e) {
+            // Ignorar erro ao reabilitar
+          }
+          this.logger.error(
+            `Erro na migração de cadastro_contratual: ${error instanceof Error ? error.message : String(error)}`,
+            'DatabaseService',
+          );
+        }
+      }
+    } catch (error) {
+      this.logger.error(`Erro ao verificar migração de cadastro_contratual: ${error instanceof Error ? error.message : String(error)}`, 'DatabaseService');
+    }
+
     // ============================================
     // TABELA: CONTRATOS
     // ============================================
@@ -320,8 +462,6 @@ export class DatabaseService implements OnModuleInit {
         corretor TEXT,
         taxa REAL DEFAULT 0,
         valor_entrada REAL,
-        prazo INTEGER NOT NULL,
-        prazo_nominal INTEGER NOT NULL,
         data_vencimento DATE,
         primeira_parcela REAL,
         saldo_devedor REAL NOT NULL,
@@ -330,6 +470,7 @@ export class DatabaseService implements OnModuleInit {
         indice_de_reajuste REAL,
         data_do_ultimo_reajuste DATE,
         contrato_especial INTEGER DEFAULT 0,
+        é_contrato_antigo INTEGER DEFAULT 0,
         dia_do_vencimento INTEGER,
         status TEXT DEFAULT 'ativo' CHECK(status IN ('ativo', 'inativo', 'cancelado', 'finalizado', 'inadimplente', 'a_vencer', 'vencido')),
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -371,13 +512,15 @@ export class DatabaseService implements OnModuleInit {
             corretor TEXT,
             taxa REAL DEFAULT 0,
             valor_entrada REAL,
-            prazo INTEGER NOT NULL,
-            prazo_nominal INTEGER NOT NULL,
             data_vencimento DATE,
             primeira_parcela REAL,
             saldo_devedor REAL NOT NULL,
             valor_total REAL NOT NULL,
             quantidade_parcelas INTEGER NOT NULL,
+            indice_de_reajuste REAL,
+            data_do_ultimo_reajuste DATE,
+            contrato_especial INTEGER DEFAULT 0,
+            é_contrato_antigo INTEGER DEFAULT 0,
             dia_do_vencimento INTEGER,
             status TEXT DEFAULT 'ativo' CHECK(status IN ('ativo', 'inativo', 'cancelado', 'finalizado', 'inadimplente', 'a_vencer', 'vencido')),
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -395,13 +538,13 @@ export class DatabaseService implements OnModuleInit {
           INSERT INTO contratos_new (
             id, cliente_id, terreno_id, numero_contrato, data_assinatura,
             saldo_financiado, valor_parcela, corretor, taxa, valor_entrada,
-            prazo, prazo_nominal, data_vencimento, primeira_parcela, saldo_devedor,
+            data_vencimento, primeira_parcela, saldo_devedor,
             valor_total, quantidade_parcelas, dia_do_vencimento, status, created_at, updated_at
           )
           SELECT 
             id, cliente_id, terreno_id, numero_contrato, ${dataMinutaCol},
             saldo_financiado, valor_parcela, corretor, taxa, valor_entrada,
-            prazo, prazo_nominal, ${vencimentoCol}, primeira_parcela, saldo_devedor,
+            ${vencimentoCol}, primeira_parcela, saldo_devedor,
             valor_total, quantidade_parcelas, dia_do_vencimento, status, created_at, updated_at
           FROM contratos;
         `);
@@ -449,8 +592,6 @@ export class DatabaseService implements OnModuleInit {
             corretor TEXT,
             taxa REAL DEFAULT 0,
             valor_entrada REAL,
-            prazo INTEGER NOT NULL,
-            prazo_nominal INTEGER NOT NULL,
             data_vencimento DATE,
             primeira_parcela REAL,
             saldo_devedor REAL NOT NULL,
@@ -459,6 +600,7 @@ export class DatabaseService implements OnModuleInit {
             indice_de_reajuste REAL,
             data_do_ultimo_reajuste DATE,
             contrato_especial INTEGER DEFAULT 0,
+            é_contrato_antigo INTEGER DEFAULT 0,
             dia_do_vencimento INTEGER,
             status TEXT DEFAULT 'ativo' CHECK(status IN ('ativo', 'inativo', 'cancelado', 'finalizado', 'inadimplente', 'a_vencer', 'vencido')),
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -471,7 +613,7 @@ export class DatabaseService implements OnModuleInit {
         this.db.exec(`
           INSERT INTO contratos_new 
           SELECT id, cliente_id, terreno_id, numero_contrato, data_assinatura, saldo_financiado, valor_parcela,
-                 corretor, taxa, valor_entrada, prazo, prazo_nominal, data_vencimento, primeira_parcela,
+                 corretor, taxa, valor_entrada, data_vencimento, primeira_parcela,
                  saldo_devedor, valor_total, quantidade_parcelas, indice_de_reajuste, data_do_ultimo_reajuste,
                  contrato_especial, dia_do_vencimento, status, created_at, updated_at
           FROM contratos;
@@ -791,8 +933,6 @@ export class DatabaseService implements OnModuleInit {
             corretor TEXT,
             taxa REAL DEFAULT 0,
             valor_entrada REAL,
-            prazo INTEGER NOT NULL,
-            prazo_nominal INTEGER NOT NULL,
             vencimento DATE,
             primeira_parcela REAL,
             saldo_devedor REAL NOT NULL,

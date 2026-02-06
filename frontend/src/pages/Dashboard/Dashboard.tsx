@@ -11,6 +11,15 @@ export const Dashboard = () => {
   const { listQuery: contratosQuery } = useContratos();
   const { listQuery: boletosQuery } = useBoletos();
 
+  const openExternalLink = (e: React.MouseEvent<HTMLAnchorElement>, url: string) => {
+    e.preventDefault();
+    if (window.electron) {
+      window.electron.openExternal(url);
+    } else {
+      window.open(url, '_blank');
+    }
+  };
+
   const isLoading =
     clientesQuery.isLoading ||
     terrenosQuery.isLoading ||
@@ -145,7 +154,7 @@ export const Dashboard = () => {
       {/* Footer Section */}
       <div className="dashboard-footer">
         <p>Versão 1.0.0 - 2026 - Anduril Tecnologia</p>
-        <p>Desenvolvido por <a href="" target="_blank" rel="noopener noreferrer">Anduril Tecnologia</a> - Todos os direitos reservados.</p>
+        <p>Desenvolvido por <a href="" onClick={(e) => openExternalLink(e, 'https://teecoleonard.github.io/anduril-docs/')}>Anduril Tecnologia</a> - Todos os direitos reservados.</p>
       </div>      
       </div>
     </div>

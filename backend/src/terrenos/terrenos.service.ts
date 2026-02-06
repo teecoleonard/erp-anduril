@@ -17,6 +17,7 @@ export interface Terreno {
   area?: number;
   logradouro?: string;
   preco: number;
+  custo?: number;
   condicoes_pagamento?: string;
   status: StatusTerreno;
   created_at: string;

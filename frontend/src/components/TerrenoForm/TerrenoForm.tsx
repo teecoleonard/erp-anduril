@@ -26,6 +26,7 @@ export const TerrenoForm = ({ terreno, onSubmit, onCancel, isLoading, onHasChang
         area: terreno.area,
         logradouro: terreno.logradouro || '',
         preco: terreno.preco,
+        custo: terreno.custo,
         condicoes_pagamento: terreno.condicoes_pagamento || '',
         status: terreno.status,
       };
@@ -122,6 +123,15 @@ export const TerrenoForm = ({ terreno, onSubmit, onCancel, isLoading, onHasChang
             min="0"
             {...register('preco', { valueAsNumber: true })}
             className={errors.preco ? 'error' : ''}
+          />
+        </FormField>
+
+        <FormField label="Custo (R$)" error={errors.custo?.message}>
+          <input
+            type="number"
+            step="0.01"
+            min="0"
+            {...register('custo', { valueAsNumber: true })}
           />
         </FormField>
       </div>

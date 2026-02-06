@@ -5,6 +5,8 @@ import {
   IsDateString,
   IsEnum,
   IsString,
+  IsBoolean,
+  ValidateIf,
   Min,
 } from 'class-validator';
 
@@ -43,11 +45,6 @@ export class CreateContratoDto {
   quantidade_parcelas!: number;
 
   @IsOptional()
-  @IsInt({ message: 'Prazo deve ser um número inteiro (meses)' })
-  @Min(1, { message: 'Prazo deve ser maior que zero' })
-  prazo?: number; // Prazo em meses (geralmente igual a quantidade_parcelas)
-
-  @IsOptional()
   @IsNumber({}, { message: 'Taxa deve ser um número' })
   @Min(0, { message: 'Taxa deve ser maior ou igual a zero' })
   taxa?: number; // Juros, correção, percentual (substitui correcao)
@@ -60,9 +57,16 @@ export class CreateContratoDto {
   @IsDateString({}, { message: 'Data de assinatura deve ser uma data válida' })
   data_assinatura?: string; // Data de assinatura
 
+  // ✨ NOVO: Flag para indicar se é um contrato antigo (importação)
   @IsOptional()
-  @IsDateString({}, { message: 'Data de vencimento deve ser uma data válida' })
-  data_vencimento?: string; // Data de vencimento
+  @IsBoolean({ message: 'é_contrato_antigo deve ser true ou false' })
+  é_contrato_antigo?: boolean;
+
+  // ✨ NOVO: Data de vencimento manual (obrigatória apenas se é_contrato_antigo = true)
+  @ValidateIf((o) => o.é_contrato_antigo === true)
+  @IsDateString({}, { message: 'data_vencimento deve estar no formato YYYY-MM-DD' })
+  @IsOptional()
+  data_vencimento?: string; // Data de vencimento (manual para antigos, calculada para novos)
 
   @IsOptional()
   @IsNumber({}, { message: 'Índice de reajuste deve ser um número' })

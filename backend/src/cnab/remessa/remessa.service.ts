@@ -12,6 +12,7 @@ import { EmpresaService } from '../../empresa/empresa.service';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
+import { randomUUID } from 'crypto';
 
 /**
  * Service para geração de remessas CNAB
@@ -62,8 +63,7 @@ export class RemessaService {
    * @returns Caminho do arquivo gerado e dados da remessa
    */
   private async gerarUUID(): Promise<string> {
-    const { v4: uuidv4 } = await import('uuid');
-    return uuidv4();
+    return randomUUID();
   }
 
   /**
@@ -125,9 +125,31 @@ export class RemessaService {
     const boletos: (Boleto & { cliente?: CadastroContratual })[] = 
       await this.boletosService.findByIds(boletoIdsUnicos);
 
+    // ✅ NOVO: Aplicar filtro de data de vencimento se fornecido
+    let boletosFiltered = boletos;
+    if (dataInicial || dataFinal) {
+      boletosFiltered = boletos.filter(boleto => {
+        const dataVencimento = boleto.data_vencimento;
+        
+        // Se data_inicial foi fornecida, boleto deve estar >= data_inicial
+        if (dataInicial && dataVencimento < dataInicial) {
+          return false;
+        }
+        
+        // Se data_final foi fornecida, boleto deve estar <= data_final
+        if (dataFinal && dataVencimento > dataFinal) {
+          return false;
+        }
+        
+        return true;
+      });
+      
+      console.log(`📅 Filtro de data aplicado: ${boletos.length} boletos → ${boletosFiltered.length} boletos`);
+    }
+
     // Validar boletos com status atualizado
     // NOTA: Não validamos codigo_barras e linha_digitavel aqui, pois serão gerados automaticamente
-    RemessaValidator.validarBoletos(boletos, codigoBancoFinal);
+    RemessaValidator.validarBoletos(boletosFiltered, codigoBancoFinal);
 
     // Obter dados da empresa do banco de dados ANTES de processar os boletos
     // IMPORTANTE: Dados da empresa DEVEM estar no banco (preenchidos pelo frontend)
@@ -177,8 +199,8 @@ export class RemessaService {
     // Processar boletos (gerar nosso número, código de barras, etc.) usando dados da empresa
     const provider = this.bancoProviderFactory.getProvider();
     
-    for (let i = 0; i < boletos.length; i++) {
-      const boleto = boletos[i];
+    for (let i = 0; i < boletosFiltered.length; i++) {
+      const boleto = boletosFiltered[i];
       const cliente = await this.cadastroContratualService.findOne(boleto.cliente_id);
       
       // Gerar nosso número se não existir (só deve ser gerado quando CNAB for gerado)
@@ -213,16 +235,16 @@ export class RemessaService {
         boleto.linha_digitavel = linhaDigitavel;
       }
       
-      boletos[i] = { ...boleto, cliente };
+      boletosFiltered[i] = { ...boleto, cliente };
     }
 
     // Validar campos gerados DEPOIS da geração
     // Isso garante que todos os campos necessários foram gerados corretamente
-    RemessaValidator.validarCamposGerados(boletos);
-    RemessaValidator.validarBancoUnico(boletos, codigoBancoFinal);
+    RemessaValidator.validarCamposGerados(boletosFiltered);
+    RemessaValidator.validarBancoUnico(boletosFiltered, codigoBancoFinal);
 
     // Gerar número de remessa único
-    const numeroRemessa = await this.gerarNumeroRemessa();
+    const numeroRemessa = this.gerarNumeroRemessa();
 
     // Gerar número sequencial do arquivo
     const numeroSequencialArquivo = await this.obterProximoNumeroSequencial();
@@ -246,7 +268,7 @@ export class RemessaService {
     let somaValores = 0;
     let quantidadeRegistrosLote = 2; // Header lote (1) + será incrementado para cada segmento e trailer
 
-    for (const boleto of boletos) {
+    for (const boleto of boletosFiltered) {
       // Segmento P
       sequencialSegmento++;
       quantidadeRegistrosLote++;
@@ -275,7 +297,7 @@ export class RemessaService {
 
     // Trailer do lote
     quantidadeRegistrosLote++; // Trailer lote também conta no total de registros do lote
-    const trailerLote = gerador.gerarTrailerLote(1, quantidadeRegistrosLote, somaValores, boletos.length);
+    const trailerLote = gerador.gerarTrailerLote(1, quantidadeRegistrosLote, somaValores, boletosFiltered.length);
     linhas.push(gerador.formatarLinha(trailerLote));
 
     // Trailer do arquivo
@@ -291,7 +313,7 @@ export class RemessaService {
     const remessaId = await this.registrarRemessa(
       db,
       numeroRemessa,
-      boletos.length,
+      boletosFiltered.length,
       somaValores,
       arquivoPath,
       boletoIds,
@@ -304,7 +326,7 @@ export class RemessaService {
         remessaId,
         numeroRemessa,
         arquivoPath,
-        quantidadeBoletos: boletos.length,
+        quantidadeBoletos: boletosFiltered.length,
       };
       
       db.exec('COMMIT');
@@ -386,8 +408,8 @@ export class RemessaService {
    * - Não tem risco de duplicação mesmo com múltiplas instâncias
    * - Pode ser gerado offline sem acesso ao banco
    */ 
-  private async gerarNumeroRemessa(): Promise<string> {
-    const uuid = await this.gerarUUID();
+  private gerarNumeroRemessa(): string {
+    const uuid = this.gerarUUID();
     return `REM-${uuid}`;
   }
 

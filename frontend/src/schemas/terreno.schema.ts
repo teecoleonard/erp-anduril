@@ -8,6 +8,7 @@ export const terrenoSchema = z.object({
   area: z.number().min(0, 'Área deve ser maior ou igual a zero').optional(),
   logradouro: z.string().optional(),
   preco: z.number().min(0, 'Preço deve ser maior ou igual a zero'),
+  custo: z.number().min(0, 'Custo deve ser maior ou igual a zero').optional(),
   condicoes_pagamento: z.string().optional(),
   status: z.enum(['disponivel', 'reservado', 'vendido']).optional(),
 });

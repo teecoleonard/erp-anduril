@@ -17,7 +17,7 @@ import { ContratoFormData } from '../../schemas/contrato.schema';
 import './Contratos.css';
 
 export const Contratos = () => {
-  const { listQuery, createMutation, updateMutation, removeMutation, reajusteMutation, useFindOne } =
+  const { listQuery, createMutation, updateMutation, removeMutation, reajusteMutation, ajusteManualMutation, useFindOne } =
     useContratos();
   const { listQuery: clientesQuery } = useCadastroContratual();
   const { listQuery: terrenosQuery } = useTerrenos();
@@ -26,6 +26,9 @@ export const Contratos = () => {
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [reajusteId, setReajusteId] = useState<number | null>(null);
   const [reajusteIndice, setReajusteIndice] = useState<number>(0);
+  const [ajusteManualId, setAjusteManualId] = useState<number | null>(null);
+  const [ajusteManualData, setAjusteManualData] = useState<string>('');
+  const [ajusteManualDataOriginal, setAjusteManualDataOriginal] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('');
   const [filterCliente, setFilterCliente] = useState<number | null>(null);
@@ -161,6 +164,40 @@ export const Contratos = () => {
     }
   };
 
+  // ✨ NOVO: Função para aplicar ajuste manual
+  const handleAjusteManual = () => {
+    if (ajusteManualId) {
+      console.log(`\n🔧 [CONTRATOS PAGE] Iniciando ajuste manual`);
+      console.log(`[CONTRATOS PAGE] ID do contrato: ${ajusteManualId}`);
+      console.log(`[CONTRATOS PAGE] Nova data: ${ajusteManualData}`);
+      
+      ajusteManualMutation.mutate({ 
+        id: ajusteManualId, 
+        data: { 
+          data_vencimento: ajusteManualData
+        } 
+      }, {
+        onSuccess: (data) => {
+          console.log(`✅ [CONTRATOS PAGE] Ajuste manual aplicado com sucesso!`);
+          console.log(`[CONTRATOS PAGE] Contrato atualizado:`, {
+            id: data.id,
+            numero_contrato: data.numero_contrato,
+            data_vencimento: data.data_vencimento,
+          });
+          setAjusteManualId(null);
+          setAjusteManualData('');
+          setAjusteManualDataOriginal('');
+          notificationService.success('Ajuste manual aplicado com sucesso!');
+        },
+        onError: (error: any) => {
+          console.error(`❌ [CONTRATOS PAGE] Erro ao aplicar ajuste manual:`, error);
+          const errorMsg = error?.response?.data?.message || error?.message || 'Erro desconhecido';
+          notificationService.error('Erro ao aplicar ajuste manual', errorMsg);
+        },
+      });
+    }
+  };
+
 
   // Funções para fechar modais (chamam handleClose do Modal)
   const handleCloseCreateModal = () => {
@@ -171,6 +208,33 @@ export const Contratos = () => {
   const handleCloseEditModal = () => {
     setEditingId(null);
     setHasChanges(false);
+  };
+
+  // ✨ NOVO: Função para verificar se está dentro do mês de vencimento
+  const estaDentroDoMesVencimento = (dataVencimento: string | undefined): boolean => {
+    if (!dataVencimento) return false;
+    
+    const hoje = new Date();
+    const proximoMes = new Date(hoje);
+    proximoMes.setMonth(proximoMes.getMonth() + 1);
+    
+    const dataVenc = new Date(dataVencimento);
+    const mesVenc = dataVenc.getMonth();
+    const anoVenc = dataVenc.getFullYear();
+    const mesAtual = hoje.getMonth();
+    const anoAtual = hoje.getFullYear();
+    const mesProx = proximoMes.getMonth();
+    const anoProx = proximoMes.getFullYear();
+    
+    return (mesVenc === mesAtual && anoVenc === anoAtual) ||
+           (mesVenc === mesProx && anoVenc === anoProx);
+  };
+
+  // ✨ NOVO: Função para formatar data sem conversão de timezone
+  const formatarDataSemTimezone = (dateString: string): string => {
+    if (!dateString) return '';
+    const [ano, mes, dia] = dateString.split('-');
+    return `${dia}/${mes}/${ano}`;
   };
 
   if (isLoading) {
@@ -293,7 +357,7 @@ export const Contratos = () => {
                   <td>{formatCurrency(contrato.valor_total)}</td>
                   <td>{formatCurrency(contrato.saldo_devedor)}</td>
                   <td>
-                    {contrato.quantidade_parcelas} ({contrato.prazo_nominal} restantes)
+                    {contrato.quantidade_parcelas}
                   </td>
                   <td>
                     <span className={`status-badge contrato-status status-${contrato.status}`}>
@@ -315,15 +379,30 @@ export const Contratos = () => {
                       >
                         Excluir
                       </button>
-                      {!contrato.contrato_especial && (
-                        <button
-                          className="btn-reajustar"
-                          onClick={() => setReajusteId(contrato.id)}
-                          title="Reajustar contrato"
-                        >
-                          Reajustar
-                        </button>
-                      )}
+                      <>
+                        {!contrato.contrato_especial && (
+                          <button
+                            className="btn-reajustar"
+                            onClick={() => setReajusteId(contrato.id)}
+                            title="Reajustar contrato"
+                          >
+                            Reajustar
+                          </button>
+                        )}
+                        {!!contrato.contrato_especial && estaDentroDoMesVencimento(contrato.data_vencimento) && (
+                          <button
+                            className="btn-reajustar"
+                            onClick={() => {
+                              setAjusteManualId(contrato.id);
+                              setAjusteManualData(contrato.data_vencimento || '');
+                              setAjusteManualDataOriginal(contrato.data_vencimento || '');
+                            }}
+                            title="Ajuste manual da data de vencimento"
+                          >
+                            Ajuste
+                          </button>
+                        )}
+                      </>
                     </div>
                   </td>
                 </tr>
@@ -540,7 +619,87 @@ export const Contratos = () => {
           </div>
         </div>
       </Modal>
+
+      {/* ✨ NOVO: Modal para ajuste manual */}
+      <Modal
+        isOpen={ajusteManualId !== null}
+        onClose={() => {
+          setAjusteManualId(null);
+          setAjusteManualData('');
+          setAjusteManualDataOriginal('');
+        }}
+        title="Ajuste Manual da Data de Vencimento"
+        size="medium"
+        onRequestClose={() => {
+          setAjusteManualId(null);
+          setAjusteManualData('');
+          setAjusteManualDataOriginal('');
+        }}
+        hasChanges={false}
+      >
+        <div style={{ padding: '1.5rem' }}>
+          <div style={{ marginBottom: '1.5rem', padding: '1rem', backgroundColor: '#e7f3ff', borderLeft: '4px solid #0066cc', borderRadius: '4px' }}>
+            <p style={{ margin: 0, fontSize: '0.9rem', color: '#004399' }}>
+              <strong>Contrato Especial (sem reajuste):</strong> Permite ajuste manual da data de vencimento apenas durante o mês de vencimento.
+            </p>
+          </div>
+
+          {ajusteManualDataOriginal && (
+            <div style={{ marginBottom: '1.5rem', padding: '1rem', backgroundColor: '#f0f5ff', borderRadius: '6px' }}>
+              <p style={{ margin: '0 0 0.5rem 0', fontSize: '0.85rem', color: '#495057' }}>
+                Data atual de vencimento: <strong>{formatarDataSemTimezone(ajusteManualDataOriginal)}</strong>
+              </p>
+              <p style={{ margin: '0.5rem 0 0 0', fontSize: '0.85rem', color: '#6c757d' }}>
+                Data sugerida (boas práticas): <strong>{(() => {
+                  const [ano, mes, dia] = ajusteManualDataOriginal.split('-');
+                  const novaData = new Date(parseInt(ano), parseInt(mes) - 1, parseInt(dia));
+                  novaData.setFullYear(novaData.getFullYear() + 1);
+                  return `${String(novaData.getDate()).padStart(2, '0')}/${String(novaData.getMonth() + 1).padStart(2, '0')}/${novaData.getFullYear()}`;
+                })()}</strong>
+              </p>
+            </div>
+          )}
+
+          <div style={{ marginBottom: '1.5rem' }}>
+            <label style={{ display: 'block', marginBottom: '0.7rem', fontWeight: 'bold' }}>
+              Nova Data de Vencimento
+            </label>
+            <input
+              type="date"
+              value={ajusteManualData}
+              onChange={(e) => setAjusteManualData(e.target.value)}
+              style={{
+                width: '100%',
+                padding: '0.5rem',
+                border: '1px solid #ddd',
+                borderRadius: '4px',
+                fontSize: '1rem'
+              }}
+            />
+          </div>
+
+          <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end' }}>
+            <button
+              className="btn-secondary"
+              onClick={() => {
+                setAjusteManualId(null);
+                setAjusteManualData('');
+                setAjusteManualDataOriginal('');
+              }}
+              disabled={ajusteManualMutation.isPending}
+            >
+              Cancelar
+            </button>
+            <button
+              className="btn-reajustar"
+              onClick={handleAjusteManual}
+              disabled={ajusteManualMutation.isPending || !ajusteManualData}
+            >
+              {ajusteManualMutation.isPending ? 'Atualizando...' : 'Atualizar Data'}
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };
-

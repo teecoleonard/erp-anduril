@@ -2,11 +2,14 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  Inject,
+  forwardRef,
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { UpdateBoletoDto, StatusBoleto } from './dto/update-boleto.dto';
 import { FilterBoletoDto } from './dto/filter-boleto.dto';
 import { BancoProviderFactory } from './providers/banco-provider.factory';
+import { ContratosService } from '../contratos/contratos.service';
 
 export interface Boleto {
   id: number;
@@ -36,6 +39,8 @@ export class BoletosService {
   constructor(
     private readonly databaseService: DatabaseService,
     private readonly bancoProviderFactory: BancoProviderFactory,
+    @Inject(forwardRef(() => ContratosService))
+    private readonly contratosService: ContratosService,
   ) {}
 
   async findAll(filters?: FilterBoletoDto): Promise<Boleto[]> {
@@ -628,18 +633,15 @@ export class BoletosService {
     console.log(`📊 RESULTADO FINAL: ${boletosIds.length} boleto(s) criado(s)`);
     console.log(`${'='.repeat(60)}\n`);
 
-    // ⚠️ IMPORTANTE: Após gerar boletos, o saldo_devedor dos contratos pode estar desincronizado
-    // O frontend deve chamar o endpoint /contratos/{id}/sincronizar-saldo para recalcular
-    // OR você pode descomentar o código abaixo para sincronizar automaticamente
-    // (Descomente se quiser sincronização automática):
-    // const contratoIds = new Set<number>();
-    // for (const boletoId of boletosIds) {
-    //   const boleto = await this.findOneRaw(boletoId);
-    //   contratoIds.add(boleto.contrato_id);
-    // }
-    // for (const contratoId of contratoIds) {
-    //   this.contratosService.sincronizarSaldoDevedor(contratoId);
-    // }
+    // ✅ Sincronizar saldo_devedor dos contratos após gerar boletos
+    const contratoIds = new Set<number>();
+    for (const boletoId of boletosIds) {
+      const boleto = await this.findOneRaw(boletoId);
+      contratoIds.add(boleto.contrato_id);
+    }
+    for (const contratoId of contratoIds) {
+      await this.contratosService.sincronizarSaldoDevedor(contratoId);
+    }
 
     return {
       quantidadeGerados: boletosIds.length,
@@ -733,6 +735,9 @@ export class BoletosService {
         'aberto',
       );
     }
+
+    // ✅ Sincronizar saldo_devedor após gerar boletos com dia de vencimento
+    await this.contratosService.sincronizarSaldoDevedor(contratoId);
   }
 
   /**

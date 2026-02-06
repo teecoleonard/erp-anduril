@@ -37,10 +37,10 @@ export interface CadastroContratual {
   folhas?: string;
   termo_matricula?: string;
   cartorio_do_casamento?: string;
-  regime_diferente_de_comunhao_parcial?: string;
-  escritura_de_pacto_antenupcial?: string;
+  regime_diferente_de_comunhao_parcial?: boolean;
+  escritura_de_pacto_antenupcial?: boolean;
   dados_de_registro_do_pacto?: string;
-  uniao_estavel?: string;
+  uniao_estavel?: boolean;
   dados_da_escritura_publica_de_uniao_estavel?: string;
   cpf_do_conjuge_companheiro?: string;
   rg_do_conjuge_companheiro?: string;
