@@ -8,7 +8,6 @@ export const contratoSchema = z.object({
   valor_total: z.number().min(0.01, 'Valor total deve ser maior que zero'),
   valor_entrada: z.number().min(0, 'Valor entrada deve ser maior ou igual a zero').optional(),
   quantidade_parcelas: z.number().int().min(1, 'Quantidade de parcelas deve ser maior que zero'),
-  prazo: z.number().int().min(1, 'Prazo deve ser maior que zero').optional(),
   taxa: z.preprocess(
     (val) => (val === '' || val === null || val === undefined || (typeof val === 'number' && isNaN(val)) ? undefined : val),
     z.number().min(0, 'Taxa deve ser maior ou igual a zero').optional()
@@ -22,6 +21,10 @@ export const contratoSchema = z.object({
   contrato_especial: z.boolean().optional(),
   // ✅ NOVO: dia_do_vencimento agora é obrigatório
   dia_do_vencimento: z.number().int().min(1, 'Dia deve estar entre 1 e 31').max(31, 'Dia deve estar entre 1 e 31'),
+  // ✅ NOVO: Marcar contratos antigos importados
+  é_contrato_antigo: z.boolean().optional(),
+  // ✅ NOVO: Data de vencimento manual (só para contratos antigos)
+  data_vencimento: z.string().optional(),
   status: z.enum(['ativo', 'inativo', 'cancelado', 'finalizado', 'inadimplente', 'a_vencer', 'vencido']).optional(),
 }).refine((data) => {
   if (data.valor_entrada !== undefined && data.valor_entrada >= data.valor_total) {
@@ -31,6 +34,15 @@ export const contratoSchema = z.object({
 }, {
   message: 'Valor de entrada não pode ser maior ou igual ao valor total',
   path: ['valor_entrada'],
+}).refine((data) => {
+  // Contratos antigos devem ter data_vencimento informada
+  if (data.é_contrato_antigo === true && (!data.data_vencimento || data.data_vencimento.trim() === '')) {
+    return false;
+  }
+  return true;
+}, {
+  message: 'Contratos antigos devem ter data de vencimento informada',
+  path: ['data_vencimento'],
 });
 
 export type ContratoFormData = z.infer<typeof contratoSchema>;

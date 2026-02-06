@@ -70,8 +70,8 @@ export class WindowManager {
       webPreferences: {
         preload: preloadPath,
         nodeIntegration: false,
-        contextIsolation: false, // Desabilitar context isolation para permitir eventos de teclado
-        sandbox: false, // Desabilitar sandbox para permitir eventos normais
+        contextIsolation: true, // Necessário para usar contextBridge no preload
+        sandbox: false,
         webSecurity: !this.options.isDev,
         enableRemoteModule: false,
       },

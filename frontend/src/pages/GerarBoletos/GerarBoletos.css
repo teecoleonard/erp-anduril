@@ -169,27 +169,6 @@
   cursor: pointer;
   accent-color: #3498db;
   flex-shrink: 0;
-  border-radius: 3px;
-  appearance: none;
-  border: 1.5px solid #dee2e6;
-  background: white;
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.checkbox-item input[type="checkbox"]:checked {
-  background: #3498db;
-  border-color: #3498db;
-}
-
-.checkbox-item input[type="checkbox"]:checked::after {
-  content: '✓';
-  color: white;
-  font-size: 10px;
-  position: relative;
-  font-weight: bold;
 }
 
 .checkbox-item span {
@@ -886,6 +865,7 @@
   width: 16px;
   height: 16px;
   flex-shrink: 0;
+  accent-color: #3498db;
 }
 
 .parcela-content {
@@ -974,6 +954,7 @@
   cursor: pointer;
   width: 16px;
   height: 16px;
+  accent-color: #3498db;
 }
 
 .selecao-geral-label {
@@ -993,6 +974,7 @@
 
 .checkbox-item-selecao-todos input {
   cursor: pointer;
+  accent-color: #3498db;
 }
 
 .checkbox-item-selecao-todos span {

@@ -49,6 +49,7 @@ export interface ElectronAPI {
     getStatus: () => void;
     onStatus: (callback: (status: BackendStatus) => void) => () => void;
   };
+  openExternal: (url: string) => void;
 }
 
 // Expõe APIs seguras para o renderer process
@@ -87,11 +88,55 @@ contextBridge.exposeInMainWorld('electronAPI', {
       };
     },
   },
+  openExternal: (url: string): void => {
+    ipcRenderer.send('shell:openExternal', url);
+  },
+} as ElectronAPI);
+
+// Também expõe como 'electron' para compatibilidade
+contextBridge.exposeInMainWorld('electron', {
+  platform: process.platform,
+  versions: {
+    node: process.versions.node,
+    chrome: process.versions.chrome,
+    electron: process.versions.electron,
+  },
+  dialog: {
+    showSaveDialog: (options: DialogOptions) =>
+      ipcRenderer.invoke('dialog:showSaveDialog', options),
+    showOpenDialog: (options: DialogOptions) =>
+      ipcRenderer.invoke('dialog:showOpenDialog', options),
+    showOpenDirectoryDialog: (options?: DialogOptions) =>
+      ipcRenderer.invoke('dialog:showOpenDirectoryDialog', options),
+  },
+  file: {
+    save: (filePath: string, data: string) => ipcRenderer.invoke('file:save', { filePath, data }),
+  },
+  backend: {
+    getStatus: (): void => {
+      ipcRenderer.send('backend:getStatus');
+    },
+    onStatus: (callback: (status: BackendStatus) => void): (() => void) => {
+      const handler = (_event: unknown, status: BackendStatus): void => {
+        callback(status);
+      };
+
+      ipcRenderer.on('backend:status', handler);
+
+      return () => {
+        ipcRenderer.removeListener('backend:status', handler);
+      };
+    },
+  },
+  openExternal: (url: string): void => {
+    ipcRenderer.send('shell:openExternal', url);
+  },
 } as ElectronAPI);
 
 // Declaração de tipo global para TypeScript
 declare global {
   interface Window {
     electronAPI: ElectronAPI;
+    electron: ElectronAPI;
   }
 }

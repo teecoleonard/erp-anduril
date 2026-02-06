@@ -63,6 +63,16 @@ export const useContratos = () => {
     },
   });
 
+  // ✨ NOVO: Aplicar ajuste manual
+  const ajusteManualMutation = useMutation({
+    mutationFn: ({ id, data }: { id: number; data: { data_vencimento: string } }) =>
+      contratosService.aplicarAjusteManual(id, data),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.lists() });
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.detail(variables.id) });
+    },
+  });
+
   return {
     listQuery,
     useFindOne,
@@ -70,6 +80,7 @@ export const useContratos = () => {
     updateMutation,
     removeMutation,
     reajusteMutation,
+    ajusteManualMutation,
   };
 };
 

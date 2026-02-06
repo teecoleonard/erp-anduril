@@ -25,8 +25,7 @@ export const GerarBoletos = () => {
   // Mês/Ano
   
   // Intervalo de datas
-  const [dataInicio, setDataInicio] = useState<string>('');
-  const [dataFim, setDataFim] = useState<string>('');
+  // [REMOVIDO - Não utilizado]
   
   // Estados de boletos
   const [boletosContrato, setBoletosContrato] = useState<Boleto[]>([]);
@@ -459,14 +458,6 @@ export const GerarBoletos = () => {
           navigate('/boletos');
           return;
         }
-      } else if (modoGeracao === 'data') {
-        if (!dataInicio && !dataFim) {
-          notificationService.error('Validação', 'Informe pelo menos uma data');
-          setIsGerando(false);
-          return;
-        }
-        if (dataInicio) filtros.data_vencimento_inicio = dataInicio;
-        if (dataFim) filtros.data_vencimento_fim = dataFim;
       }
 
       const resultado = await boletosService.gerarBoletosManualmente(filtros);
@@ -597,7 +588,10 @@ export const GerarBoletos = () => {
                     <p className="empty-message">Nenhum contrato disponível</p>
                   ) : (
                     contratos.map((contrato) => (
-                      <label key={contrato.id} className="checkbox-item">
+                      <label 
+                        key={contrato.id} 
+                        className="checkbox-item"
+                      >
                         <input
                           type="checkbox"
                           checked={contratosSelecionados.includes(contrato.id)}
@@ -659,32 +653,6 @@ export const GerarBoletos = () => {
                             carregarBoletosContrato(contratoSelecionado);
                           }
                         }}
-                        className="form-input"
-                        placeholder="dd/mm/aaaa"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Intervalo de Datas */}
-                  <div className="filtro-bloco">
-                    <span>Intervalo de Datas</span>
-                    <div className="form-group">
-                      <label>Início:</label>
-                      <input
-                        type="date"
-                        value={dataInicio}
-                        onChange={(e) => setDataInicio(e.target.value)}
-                        className="form-input"
-                        placeholder="dd/mm/aaaa"
-                      />
-                    </div>
-
-                    <div className="form-group">
-                      <label>Fim:</label>
-                      <input
-                        type="date"
-                        value={dataFim}
-                        onChange={(e) => setDataFim(e.target.value)}
                         className="form-input"
                         placeholder="dd/mm/aaaa"
                       />
@@ -884,7 +852,6 @@ export const GerarBoletos = () => {
                           <input
                             type="checkbox"
                             checked={isSelected}
-                            onChange={() => toggleParcelaSelecionada(boleto.id)}
                             className="parcela-checkbox"
                           />
                           <div className="parcela-content">
@@ -1045,7 +1012,6 @@ export const GerarBoletos = () => {
                                     <input 
                                       type="checkbox" 
                                       checked={isSelected}
-                                      onChange={() => toggleBoletoContratoSelecionado(boletoKey)}
                                       className="parcela-checkbox"
                                     />
                                     <div className="parcela-content">

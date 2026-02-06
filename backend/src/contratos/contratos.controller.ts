@@ -14,6 +14,7 @@ import { ContratosService } from './contratos.service';
 import { CreateContratoDto } from './dto/create-contrato.dto';
 import { UpdateContratoDto } from './dto/update-contrato.dto';
 import { UpdateReajusteDto } from './dto/update-reajuste.dto';
+import { AjusteManualDto } from './dto/ajuste-manual.dto';
 
 @Controller('contratos')
 export class ContratosController {
@@ -52,6 +53,17 @@ export class ContratosController {
     console.log(`\n📋 [CONTROLLER] POST /contratos/${id}/reajustar`);
     console.log(`[CONTROLLER] Body recebido:`, updateReajusteDto);
     return this.contratosService.aplicarReajuste(id, updateReajusteDto);
+  }
+
+  @Post(':id/ajuste-manual')
+  @HttpCode(HttpStatus.OK)
+  ajusteManual(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() ajusteManualDto: AjusteManualDto,
+  ) {
+    console.log(`\n📋 [CONTROLLER] POST /contratos/${id}/ajuste-manual`);
+    console.log(`[CONTROLLER] Body recebido:`, ajusteManualDto);
+    return this.contratosService.aplicarAjusteManual(id, ajusteManualDto);
   }
 
   @Delete(':id')

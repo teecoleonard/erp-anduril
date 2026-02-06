@@ -126,6 +126,16 @@ export class IpcHandlers {
       }
     });
 
+    // Handler para abrir URL no navegador padrão
+    ipcMain.on('shell:openExternal', async (_event, url: string) => {
+      try {
+        logger.debug(`[IPC] Abrindo URL no navegador: ${url}`);
+        await shell.openExternal(url);
+      } catch (error) {
+        logger.error(`[IPC] Erro ao abrir URL: ${error}`);
+      }
+    });
+
     logger.info('[IPC] Handlers registrados com sucesso');
   }
 
