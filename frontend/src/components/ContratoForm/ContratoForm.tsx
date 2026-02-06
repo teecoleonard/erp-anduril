@@ -105,19 +105,24 @@ export const ContratoForm = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [terrenoId, terrenos, setValue, contrato]);
 
-  // ✅ NOVO: Calcular data_vencimento dinamicamente
+  // ✅ NOVO: Calcular data_vencimento usando dia/mês da assinatura + próximo ano (sem timezone)
   const calcularDataVencimento = (dataAssinatura: string, dataUltimoReajuste?: string | null): string | null => {
     if (!dataAssinatura) return null;
     
-    const dataBase = dataUltimoReajuste && dataUltimoReajuste.trim() 
-      ? new Date(dataUltimoReajuste) 
-      : new Date(dataAssinatura);
+    // Usar data de último reajuste se disponível, caso contrário usar data de assinatura
+    const dataStr = (dataUltimoReajuste && dataUltimoReajuste.trim()) ? dataUltimoReajuste : dataAssinatura;
     
-    const dataVencimento = new Date(dataBase);
-    dataVencimento.setFullYear(dataVencimento.getFullYear() + 1);
+    // Parse da string YYYY-MM-DD sem problemas de timezone
+    const [, mes, dia] = dataStr.split('-').map(Number);
     
-    // Retornar no formato YYYY-MM-DD
-    return dataVencimento.toISOString().split('T')[0];
+    // Próximo ano (2027 em 2026)
+    const proximoAno = new Date().getFullYear() + 1;
+    
+    // Retornar no formato YYYY-MM-DD (sem usar objetos Date para evitar timezone)
+    const mesFormatado = String(mes).padStart(2, '0');
+    const diaFormatado = String(dia).padStart(2, '0');
+    
+    return `${proximoAno}-${mesFormatado}-${diaFormatado}`;
   };
 
   // ✅ NOVO: Formatar data sem conversão de timezone
@@ -374,10 +379,10 @@ export const ContratoForm = ({
               color: '#004085'
             }}>
               <p style={{ margin: '0 0 0.5rem 0', fontSize: '0.85rem', color: '#495057' }}>
-                Data sugerida (boas práticas): <strong>{formatarDataSemTimezone(calcularDataVencimento(dataAssinatura) || '')}</strong>
+                Data sugerida: <strong>{formatarDataSemTimezone(calcularDataVencimento(dataAssinatura) || '')}</strong>
               </p>
               <p style={{ margin: '0.5rem 0 0 0', fontSize: '0.75rem', color: '#6c757d' }}>
-                Recomendação: data de assinatura + 1 ano
+                Mesmo dia/mês da assinatura com o próximo ano
               </p>
             </div>
           )}
