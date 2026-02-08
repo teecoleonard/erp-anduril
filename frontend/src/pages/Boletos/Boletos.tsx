@@ -4,7 +4,7 @@ import { useBoletos } from '../../hooks/useBoletos';
 import { useContratos } from '../../hooks/useContratos';
 import { usePagination } from '../../hooks/usePagination';
 import { FilterBoletoDto, Boleto } from '../../types';
-import { formatCurrency, formatDate } from '../../utils/formatters';
+import { formatCurrency, formatDate, parseCurrencyInput, reaisToCentavos } from '../../utils/formatters';
 import { SearchBar } from '../../components/SearchBar/SearchBar';
 import { Pagination } from '../../components/Pagination/Pagination';
 import { LoadingSpinner } from '../../components/LoadingSpinner/LoadingSpinner';
@@ -21,6 +21,7 @@ export const Boletos = () => {
   const [isLiquidarModalOpen, setIsLiquidarModalOpen] = useState(false);
   const [boletoParaLiquidar, setBoletoParaLiquidar] = useState<Boleto | null>(null);
   const [dataPagamento, setDataPagamento] = useState<string>('');
+  const [valorPago, setValorPago] = useState<number | null>(null);
   const [observacoes, setObservacoes] = useState<string>('');
   const [isLiquidando, setIsLiquidando] = useState(false);
   const [isCancelarModalOpen, setIsCancelarModalOpen] = useState(false);
@@ -103,6 +104,21 @@ export const Boletos = () => {
     setBoletosSelecionadosCancelar(new Set());
   };
 
+  /**
+   * Mapeia o status do boleto para um label amigável
+   */
+  const getStatusLabel = (status: string): string => {
+    const statusLabels: Record<string, string> = {
+      'aberto': 'Aberto',
+      'aberto_parcialmente': 'Aberto Parcialmente',
+      'liquidado': 'Liquidado (CNAB)',
+      'baixado': 'Baixado (Manual)',
+      'cancelado': 'Cancelado',
+      'vencido': 'Vencido',
+    };
+    return statusLabels[status] || status;
+  };
+
   const { listQuery: cancelarListQuery } = useBoletos(filtersCancelar);
   const boletosCancelar = cancelarListQuery.data || [];
   
@@ -175,6 +191,7 @@ export const Boletos = () => {
     setIsLiquidarModalOpen(false);
     setBoletoParaLiquidar(null);
     setDataPagamento('');
+    setValorPago(null);
     setObservacoes('');
   };
 
@@ -183,18 +200,51 @@ export const Boletos = () => {
 
     try {
       setIsLiquidando(true);
+
+      // Validar campo de valor pago
+      if (valorPago === null || valorPago === undefined || valorPago <= 0) {
+        notificationService.error(
+          'Valor pago inválido',
+          'Informe um valor maior que zero para registrar o pagamento'
+        );
+        setIsLiquidando(false);
+        return;
+      }
+
+      // Validar se não ultrapassa o máximo
+      const valorMaximo = boletoParaLiquidar.valor_parcela;
+      console.log('[HANDLER] valorPago type:', typeof valorPago, 'value:', valorPago);
+      console.log('[HANDLER] valorMaximo type:', typeof valorMaximo, 'value:', valorMaximo);
+      
+      if (valorPago > valorMaximo) {
+        notificationService.error(
+          'Valor pago muito alto',
+          `O valor máximo é R$ ${valorMaximo.toFixed(2)}. Você tentou pagar R$ ${valorPago.toFixed(2)}`
+        );
+        setIsLiquidando(false);
+        return;
+      }
+
+      // Converter reais para centavos para enviar ao backend
+      // valor_parcela está em reais no banco, mas o DTO espera valor_pago em centavos
+      const valorPagoEmCentavos = reaisToCentavos(valorPago);
+
+      console.log(`[LIQUIDAR] Valor digitado: R$ ${valorPago.toFixed(2)}`);
+      console.log(`[LIQUIDAR] Valor em centavos para backend: ${valorPagoEmCentavos}`);
+      console.log(`[LIQUIDAR] Valor total do boleto: R$ ${boletoParaLiquidar.valor_parcela.toFixed(2)}`);
+
       await boletosService.update(boletoParaLiquidar.id, {
-        status: 'baixado',
+        valor_pago: valorPagoEmCentavos,
         data_pagamento: dataPagamento || undefined,
         observacoes: observacoes || undefined,
       });
 
-      notificationService.success('Boleto baixado com sucesso', 'O boleto foi registrado como pago');
+      notificationService.success('Boleto liquidado com sucesso', 'O pagamento foi registrado');
       queryClient.invalidateQueries({ queryKey: ['boletos'] });
       handleCloseLiquidarModal();
     } catch (errorObj: any) {
       const errorMessage = errorObj?.response?.data?.message || 'Erro ao liquidar boleto';
-      notificationService.error('Erro ao baixar boleto', errorMessage);
+      notificationService.error('Erro ao liquidar boleto', errorMessage);
     } finally {
       setIsLiquidando(false);
     }
@@ -231,6 +281,7 @@ export const Boletos = () => {
           >
             <option value="">Todos</option>
             <option value="aberto">Aberto</option>
+            <option value="aberto_parcialmente">Aberto Parcialmente</option>
             <option value="liquidado">Liquidado (CNAB)</option>
             <option value="baixado">Baixado (Manual)</option>
             <option value="cancelado">Cancelado</option>
@@ -350,7 +401,7 @@ export const Boletos = () => {
                   <td>{boleto.valor_pago !== null && boleto.valor_pago !== undefined ? formatCurrency(boleto.valor_pago) : '-'}</td>
                   <td>
                     <span className={`status-badge status-${boleto.status}`}>
-                      {boleto.status}
+                      {getStatusLabel(boleto.status)}
                     </span>
                   </td>
                   <td>
@@ -423,7 +474,7 @@ export const Boletos = () => {
                 <div className="info-item">
                   <label>Status Atual:</label>
                   <span className={`status-badge status-${boletoParaLiquidar.status}`}>
-                    {boletoParaLiquidar.status}
+                    {getStatusLabel(boletoParaLiquidar.status)}
                   </span>
                 </div>
               </div>
@@ -441,6 +492,52 @@ export const Boletos = () => {
                 />
                 <small>Data em que o boleto foi pago</small>
               </label>
+            </div>
+
+            <div className="form-section">
+              <label>
+                <strong>Valor Pago <span className="required">*</span></strong>
+              </label>
+              <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                <span style={{ fontWeight: 'bold', fontSize: '14px' }}>R$</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  max={boletoParaLiquidar ? boletoParaLiquidar.valor_parcela : undefined}
+                  value={valorPago !== null ? valorPago : ''}
+                  onChange={(e) => {
+                    // Parseia o input aceitando formato português ou americano
+                    const valor = parseCurrencyInput(e.target.value);
+                    setValorPago(valor);
+                  }}
+                  required
+                  style={{ flex: 1 }}
+                  className="form-input"
+                  placeholder="1500"
+                />
+              </div>
+              <small>Digite o valor (ex: 1500)</small>
+              {boletoParaLiquidar && valorPago !== null && (
+                <div style={{ marginTop: '10px', padding: '8px', backgroundColor: '#f0f8ff', borderRadius: '4px' }}>
+                  <strong>Valor total do boleto:</strong> {formatCurrency(boletoParaLiquidar.valor_parcela)}<br />
+                  <strong>Valor que será pago:</strong> R$ {valorPago.toFixed(2)} <br />
+                  <strong>Status após pagamento:</strong>{' '}
+                  {(() => {
+                    console.log('[PREVIEW] valorPago:', valorPago);
+                    console.log('[PREVIEW] valor_parcela:', boletoParaLiquidar.valor_parcela);
+                    console.log('[PREVIEW] Comparação:', valorPago >= boletoParaLiquidar.valor_parcela);
+                    
+                    if (valorPago >= boletoParaLiquidar.valor_parcela) {
+                      return <span style={{ color: '#6f42c1', fontWeight: 'bold' }}>✓ Baixado (Total)</span>;
+                    } else if (valorPago > 0) {
+                      return <span style={{ color: '#155724', fontWeight: 'bold' }}>✓ Aberto Parcialmente</span>;
+                    } else {
+                      return <span style={{ color: '#999' }}>Inválido</span>;
+                    }
+                  })()}
+                </div>
+              )}
             </div>
 
             <div className="form-section">

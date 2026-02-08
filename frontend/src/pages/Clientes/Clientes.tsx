@@ -82,15 +82,27 @@ export const Clientes = () => {
   const handleUpdate = async (data: CadastroContratualFormData) => {
     if (editingId) {
       try {
+        console.log('\n📤 [ATUALIZAR CLIENTE]');
+        console.log('ID:', editingId);
+        console.log('CPF original:', data.cpf_cnpj);
+        
         // Limpa os dados antes de enviar
         const cleanedData = prepareFormData(data, {
           removeMasksFrom: ['cpf_cnpj', 'cep', 'telefone', 'cpf_do_conjuge_companheiro', 'telefone_do_conjuge_companheiro'],
         }) as any;
         
+        console.log('CPF após limpar máscara:', cleanedData.cpf_cnpj);
+        console.log('✅ Enviando para backend...\n');
+        
         await updateMutation.mutateAsync({ id: editingId, data: cleanedData });
         notificationService.success('Cliente atualizado com sucesso', 'As alterações foram salvas no sistema');
         setEditingId(null);
       } catch (error: any) {
+        console.log('\n❌ [ATUALIZAR CLIENTE] ERRO');
+        console.log('Erro completo:', error);
+        console.log('Response:', error?.response?.data);
+        console.log('Message:', error?.message, '\n');
+        
         let errorMessage = 'Erro ao atualizar cliente. Verifique os dados e tente novamente.';
         if (error?.response?.data?.message) {
           if (Array.isArray(error.response.data.message)) {

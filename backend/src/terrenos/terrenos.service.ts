@@ -46,9 +46,9 @@ export class TerrenosService {
     const result = db
       .prepare(
         `INSERT INTO terrenos (
-          matricula, descricao, lote, quadra, area, logradouro, preco, 
+          matricula, descricao, lote, quadra, area, logradouro, preco, custo,
           condicoes_pagamento, status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         createTerrenoDto.matricula ?? null,
@@ -58,6 +58,7 @@ export class TerrenosService {
         createTerrenoDto.area ?? null,
         createTerrenoDto.logradouro ?? null,
         createTerrenoDto.preco,
+        createTerrenoDto.custo ?? null,
         createTerrenoDto.condicoes_pagamento ?? null,
         createTerrenoDto.status || StatusTerreno.DISPONIVEL,
       );
@@ -143,6 +144,10 @@ export class TerrenosService {
     if (updateTerrenoDto.preco !== undefined) {
       fields.push('preco = ?');
       values.push(updateTerrenoDto.preco);
+    }
+    if (updateTerrenoDto.custo !== undefined) {
+      fields.push('custo = ?');
+      values.push(updateTerrenoDto.custo ?? null);
     }
     if (updateTerrenoDto.condicoes_pagamento !== undefined) {
       fields.push('condicoes_pagamento = ?');

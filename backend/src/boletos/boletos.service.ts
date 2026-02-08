@@ -34,6 +34,28 @@ export interface Boleto {
   updated_at: string;
 }
 
+/**
+ * Helper para verificar se um pagamento é parcial
+ * @param valor_pago - Valor pago em centavos
+ * @param valor_parcela - Valor da parcela em reais
+ */
+function isPagamentoParcial(valor_pago: number | undefined, valor_parcela: number): boolean {
+  if (!valor_pago) return false;
+  const valor_parcela_centavos = Math.round(valor_parcela * 100);
+  return valor_pago > 0 && valor_pago < valor_parcela_centavos;
+}
+
+/**
+ * Helper para verificar se um pagamento é total
+ * @param valor_pago - Valor pago em centavos
+ * @param valor_parcela - Valor da parcela em reais
+ */
+function isPagamentoTotal(valor_pago: number | undefined, valor_parcela: number): boolean {
+  if (!valor_pago) return false;
+  const valor_parcela_centavos = Math.round(valor_parcela * 100);
+  return valor_pago >= valor_parcela_centavos;
+}
+
 @Injectable()
 export class BoletosService {
   constructor(
@@ -239,6 +261,35 @@ export class BoletosService {
       this.validarTransicaoStatus(boletoAtual.status, updateBoletoDto.status);
     }
 
+    // Lógica especial para liquidação manual com valor_pago
+    if (updateBoletoDto.valor_pago !== undefined) {
+      console.log(`[BOLETO ${id}] ========== LIQUIDAÇÃO MANUAL ==========`);
+      console.log(`[BOLETO ${id}] Recebido valor_pago (centavos): ${updateBoletoDto.valor_pago}`);
+      console.log(`[BOLETO ${id}] Recebido valor_pago (reais): R$ ${(updateBoletoDto.valor_pago / 100).toFixed(2)}`);
+      console.log(`[BOLETO ${id}] Valor parcela no banco (reais): ${boletoAtual.valor_parcela}`);
+      console.log(`[BOLETO ${id}] Valor parcela no banco (centavos): ${Math.round(boletoAtual.valor_parcela * 100)}`);
+
+      // Se não forneceu data_pagamento, usar hoje
+      if (!updateBoletoDto.data_pagamento) {
+        updateBoletoDto.data_pagamento = new Date().toISOString().split('T')[0];
+      }
+
+      // Determinar status automaticamente baseado no valor pago
+      if (isPagamentoTotal(updateBoletoDto.valor_pago, boletoAtual.valor_parcela)) {
+        console.log(`[BOLETO ${id}] Pagamento TOTAL detectado -> Status: BAIXADO`);
+        updateBoletoDto.status = StatusBoleto.BAIXADO;
+      } else if (isPagamentoParcial(updateBoletoDto.valor_pago, boletoAtual.valor_parcela)) {
+        console.log(`[BOLETO ${id}] Pagamento PARCIAL detectado -> Status: ABERTO_PARCIALMENTE`);
+        updateBoletoDto.status = StatusBoleto.ABERTO_PARCIALMENTE;
+      } else {
+        throw new BadRequestException(
+          `Valor pago inválido: deve ser maior que 0 e menor ou igual a R$ ${boletoAtual.valor_parcela.toFixed(2)}`
+        );
+      }
+      console.log(`[BOLETO ${id}] Status final: ${updateBoletoDto.status}`);
+      console.log(`[BOLETO ${id}] ========== FIM LIQUIDAÇÃO MANUAL ==========`);
+    }
+
     // Se status mudou para baixado (liquidação manual), definir data_pagamento se não fornecida
     // NOTA: "liquidado" é apenas para retorno CNAB, não deve ser usado em liquidação manual
     if (
@@ -250,13 +301,16 @@ export class BoletosService {
         .split('T')[0];
     }
 
-    // Se status mudou para cancelado ou aberto, limpar data_pagamento
+    // Se status mudou para cancelado ou aberto, limpar data_pagamento e valor_pago
     if (
       updateBoletoDto.status === StatusBoleto.CANCELADO ||
       updateBoletoDto.status === StatusBoleto.ABERTO
     ) {
       if (updateBoletoDto.data_pagamento === undefined) {
         updateBoletoDto.data_pagamento = null as any;
+      }
+      if (updateBoletoDto.valor_pago === undefined) {
+        updateBoletoDto.valor_pago = null as any;
       }
     }
 
@@ -272,6 +326,15 @@ export class BoletosService {
     if (updateBoletoDto.data_pagamento !== undefined) {
       fields.push('data_pagamento = ?');
       values.push(updateBoletoDto.data_pagamento ?? null);
+    }
+
+    if (updateBoletoDto.valor_pago !== undefined) {
+      fields.push('valor_pago = ?');
+      // Converter centavos para reais antes de salvar no banco
+      const valorPagoEmReais = updateBoletoDto.valor_pago !== null 
+        ? updateBoletoDto.valor_pago / 100 
+        : null;
+      values.push(valorPagoEmReais);
     }
 
     if (updateBoletoDto.observacoes !== undefined) {
@@ -291,6 +354,22 @@ export class BoletosService {
       ...values,
       id,
     );
+
+    // Sincronizar saldo_devedor quando boleto é liquidado ou tem pagamento (parcial ou total)
+    // Precisa sincronizar em qualquer um desses casos:
+    // 1. Status LIQUIDADO - liquidação via CNAB
+    // 2. Status BAIXADO - liquidação manual total
+    // 3. Status ABERTO_PARCIALMENTE - pagamento parcial (valor_pago foi atualizado)
+    if (
+      updateBoletoDto.status === StatusBoleto.LIQUIDADO ||
+      updateBoletoDto.status === StatusBoleto.BAIXADO ||
+      updateBoletoDto.status === StatusBoleto.ABERTO_PARCIALMENTE ||
+      (updateBoletoDto.valor_pago !== undefined && updateBoletoDto.valor_pago > 0)
+    ) {
+      console.log(`[SALDO DEVEDOR] Sincronizando após operação no boleto ${id} (status: ${updateBoletoDto.status || boletoAtual.status})`);
+      const boletoAtualizado = await this.findOneRaw(id);
+      await this.contratosService.sincronizarSaldoDevedor(boletoAtualizado.contrato_id);
+    }
 
     // Retornar boleto atualizado
     return await this.findOne(id);
@@ -395,13 +474,18 @@ export class BoletosService {
 
           // Verificar se o boleto para esta parcela específica já existe
           const boletoExistente = db
-            .prepare('SELECT id FROM boletos WHERE contrato_id = ? AND parcela = ?')
-            .get(contratoId, parcela) as { id: number } | undefined;
+            .prepare('SELECT id, status FROM boletos WHERE contrato_id = ? AND parcela = ?')
+            .get(contratoId, parcela) as { id: number; status: string } | undefined;
 
-          if (boletoExistente) {
-            // Se o boleto para esta parcela já existe, pular para a próxima
-            console.log(`  ⏭️ BOLETO JÁ EXISTE: ID ${boletoExistente.id} - PULANDO`);
+          if (boletoExistente && boletoExistente.status !== 'cancelado') {
+            // Se o boleto para esta parcela já existe E não está cancelado, pular
+            console.log(`  ⏭️ BOLETO JÁ EXISTE: ID ${boletoExistente.id} (status: ${boletoExistente.status}) - PULANDO`);
             continue;
+          }
+          
+          // Se chegou aqui: ou não existe boleto, ou o boleto existente está cancelado (permite novo número)
+          if (boletoExistente && boletoExistente.status === 'cancelado') {
+            console.log(`  🔄 BOLETO CANCELADO DETECTADO: ID ${boletoExistente.id} - Gerando novo número de boleto`);
           }
           
           console.log(`  ✨ BOLETO NÃO EXISTE - Prosseguindo com geração...`);
@@ -483,12 +567,17 @@ export class BoletosService {
         for (let parcela = 1; parcela <= contrato.quantidade_parcelas; parcela++) {
           // Verificar se o boleto para esta parcela específica já existe
           const boletoExistente = db
-            .prepare('SELECT id FROM boletos WHERE contrato_id = ? AND parcela = ?')
-            .get(contrato.id, parcela) as { id: number } | undefined;
+            .prepare('SELECT id, status FROM boletos WHERE contrato_id = ? AND parcela = ?')
+            .get(contrato.id, parcela) as { id: number; status: string } | undefined;
 
-          if (boletoExistente) {
-            // Se o boleto para esta parcela já existe, pular para a próxima
+          if (boletoExistente && boletoExistente.status !== 'cancelado') {
+            // Se o boleto para esta parcela já existe E não está cancelado, pular
             continue;
+          }
+          
+          // Se chegou aqui: ou não existe boleto, ou o boleto existente está cancelado (permite novo número)
+          if (boletoExistente && boletoExistente.status === 'cancelado') {
+            console.log(`  🔄 [MÊS/ANO] Boleto cancelado ID ${boletoExistente.id} - Gerando novo número`);
           }
 
           const dataVencimento = new Date(dataBase);
@@ -564,12 +653,17 @@ export class BoletosService {
         for (let parcela = 1; parcela <= contrato.quantidade_parcelas; parcela++) {
           // Verificar se o boleto para esta parcela específica já existe
           const boletoExistente = db
-            .prepare('SELECT id FROM boletos WHERE contrato_id = ? AND parcela = ?')
-            .get(contrato.id, parcela) as { id: number } | undefined;
+            .prepare('SELECT id, status FROM boletos WHERE contrato_id = ? AND parcela = ?')
+            .get(contrato.id, parcela) as { id: number; status: string } | undefined;
 
-          if (boletoExistente) {
-            // Se o boleto para esta parcela já existe, pular para a próxima
+          if (boletoExistente && boletoExistente.status !== 'cancelado') {
+            // Se o boleto para esta parcela já existe E não está cancelado, pular
             continue;
+          }
+          
+          // Se chegou aqui: ou não existe boleto, ou o boleto existente está cancelado (permite novo número)
+          if (boletoExistente && boletoExistente.status === 'cancelado') {
+            console.log(`  🔄 [INTERVALO DATAS] Boleto cancelado ID ${boletoExistente.id} - Gerando novo número`);
           }
 
           // Criar data baseada na assinatura, mas sempre a partir do próximo mês
@@ -633,15 +727,8 @@ export class BoletosService {
     console.log(`📊 RESULTADO FINAL: ${boletosIds.length} boleto(s) criado(s)`);
     console.log(`${'='.repeat(60)}\n`);
 
-    // ✅ Sincronizar saldo_devedor dos contratos após gerar boletos
-    const contratoIds = new Set<number>();
-    for (const boletoId of boletosIds) {
-      const boleto = await this.findOneRaw(boletoId);
-      contratoIds.add(boleto.contrato_id);
-    }
-    for (const contratoId of contratoIds) {
-      await this.contratosService.sincronizarSaldoDevedor(contratoId);
-    }
+    // NOTA: saldo_devedor será sincronizado apenas quando os boletos forem liquidados
+    // (não é sincronizado na criação dos boletos)
 
     return {
       quantidadeGerados: boletosIds.length,
@@ -703,12 +790,17 @@ export class BoletosService {
 
       // Usar "parcela" que é o parâmetro do loop (1..N), não recalcular baseado na data
       const boletoExistente = db
-        .prepare('SELECT id FROM boletos WHERE contrato_id = ? AND parcela = ?')
-        .get(contratoId, parcela) as { id: number } | undefined;
+        .prepare('SELECT id, status FROM boletos WHERE contrato_id = ? AND parcela = ?')
+        .get(contratoId, parcela) as { id: number; status: string } | undefined;
 
-      if (boletoExistente) {
-        // Se o boleto para esta parcela já existe, pular para a próxima
+      if (boletoExistente && boletoExistente.status !== 'cancelado') {
+        // Se o boleto para esta parcela já existe E não está cancelado, pular
         continue;
+      }
+      
+      // Se chegou aqui: ou não existe boleto, ou o boleto existente está cancelado (permite novo número)
+      if (boletoExistente && boletoExistente.status === 'cancelado') {
+        console.log(`  🔄 [DIA VENCIMENTO] Boleto cancelado ID ${boletoExistente.id} - Gerando novo número`);
       }
 
       const numeroBoleto = `BOL-${contratoId}-${parcela.toString().padStart(3, '0')}-${Date.now().toString().slice(-8)}`;
@@ -749,14 +841,24 @@ export class BoletosService {
   ): void {
     const transicoesPermitidas: Record<StatusBoleto, StatusBoleto[]> = {
       [StatusBoleto.ABERTO]: [
-        StatusBoleto.BAIXADO, // Liquidação manual
+        StatusBoleto.BAIXADO, // Liquidação manual (pagamento total)
+        StatusBoleto.ABERTO_PARCIALMENTE, // Pagamento parcial
         StatusBoleto.CANCELADO,
         StatusBoleto.VENCIDO,
       ],
-      [StatusBoleto.LIQUIDADO]: [StatusBoleto.CANCELADO], // Apenas retorno CNAB pode marcar como liquidado
-      [StatusBoleto.BAIXADO]: [StatusBoleto.CANCELADO], // Baixado (manual) pode ser cancelado
+      [StatusBoleto.ABERTO_PARCIALMENTE]: [
+        StatusBoleto.BAIXADO, // Completar pagamento
+        StatusBoleto.ABERTO_PARCIALMENTE, // Atualizar valor pago
+        StatusBoleto.CANCELADO,
+      ],
+      [StatusBoleto.LIQUIDADO]: [], // ✅ Não pode cancelar boletos liquidados por CNAB
+      [StatusBoleto.BAIXADO]: [StatusBoleto.CANCELADO], // ✅ Pode cancelar se foi baixa manual (usuário pode se arrepender)
       [StatusBoleto.CANCELADO]: [], // Sem transição permitida
-      [StatusBoleto.VENCIDO]: [StatusBoleto.BAIXADO, StatusBoleto.CANCELADO], // Vencido pode ser baixado manualmente
+      [StatusBoleto.VENCIDO]: [
+        StatusBoleto.BAIXADO,
+        StatusBoleto.ABERTO_PARCIALMENTE,
+        StatusBoleto.CANCELADO,
+      ], // Vencido pode ser baixado manualmente ou pago parcialmente
     };
 
     if (!transicoesPermitidas[statusAtual]?.includes(novoStatus)) {

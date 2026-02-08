@@ -102,14 +102,52 @@ export class IpcHandlers {
     );
 
     // Handler para salvar arquivo
-    ipcMain.handle('file:save', async (_event, filePath: string, data: string) => {
+    ipcMain.handle('file:save', async (_event, payload: any) => {
       try {
-        logger.debug(`[IPC] Salvando arquivo: ${filePath}`);
+        // DEBUG: Log do payload recebido
+        logger.info(`[IPC file:save] Payload recebido: ${typeof payload}`);
+        logger.debug(`[IPC file:save] Payload completo: ${JSON.stringify(payload, null, 2)}`);
+
+        // Validar que o payload foi passado corretamente
+        if (!payload || typeof payload !== 'object') {
+          logger.error(`[IPC file:save] Payload inválido: ${typeof payload}`);
+          throw new TypeError('Payload deve ser um objeto com { filePath, data }');
+        }
+
+        const { filePath, data } = payload;
+
+        logger.debug(`[IPC file:save] filePath: "${filePath}" (tipo: ${typeof filePath})`);
+        logger.debug(`[IPC file:save] data: ${data ? `${(data as string).length} bytes` : 'undefined'} (tipo: ${typeof data})`);
+
+        // Validar tipos dos parâmetros
+        if (typeof filePath !== 'string') {
+          logger.error(`[IPC file:save] filePath não é string: ${typeof filePath}`);
+          throw new TypeError(`filePath deve ser string, recebeu ${typeof filePath}`);
+        }
+        if (typeof data !== 'string') {
+          logger.error(`[IPC file:save] data não é string: ${typeof data}, valor: ${JSON.stringify(data)}`);
+          throw new TypeError(`data deve ser string, recebeu ${typeof data}`);
+        }
+
+        // Validar que não estão vazios
+        if (!filePath.trim()) {
+          logger.error('[IPC file:save] filePath está vazio');
+          throw new Error('filePath não pode estar vazio');
+        }
+        if (!data) {
+          logger.error('[IPC file:save] data está vazio');
+          throw new Error('data (conteúdo do arquivo) não pode estar vazio');
+        }
+
+        logger.info(`[IPC file:save] Salvando arquivo: ${filePath} (${data.length} bytes)`);
         const fs = await import('fs');
         await fs.promises.writeFile(filePath, data);
+        logger.info(`[IPC file:save] Arquivo salvo com sucesso: ${filePath}`);
         return { success: true, filePath };
       } catch (error) {
-        logger.error(`[IPC] Erro ao salvar arquivo: ${error}`);
+        const errorMsg = error instanceof Error ? error.message : String(error);
+        logger.error(`[IPC file:save] Erro ao salvar arquivo: ${errorMsg}`);
+        logger.error(`[IPC file:save] Stack: ${error instanceof Error ? error.stack : 'N/A'}`);
         throw error;
       }
     });

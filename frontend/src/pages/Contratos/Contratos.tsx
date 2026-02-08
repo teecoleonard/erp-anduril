@@ -230,6 +230,14 @@ export const Contratos = () => {
            (mesVenc === mesProx && anoVenc === anoProx);
   };
 
+  // ✨ NOVO: Função para calcular parcelas restantes
+  const getParcelasInfo = (contrato: Contrato) => {
+    const total = contrato.quantidade_parcelas || 0;
+    const liquidadas = contrato.parcelas_liquidadas || 0;
+    const restantes = total - liquidadas;
+    return { total, liquidadas, restantes };
+  };
+
   // ✨ NOVO: Função para formatar data sem conversão de timezone
   const formatarDataSemTimezone = (dateString: string): string => {
     if (!dateString) return '';
@@ -357,7 +365,10 @@ export const Contratos = () => {
                   <td>{formatCurrency(contrato.valor_total)}</td>
                   <td>{formatCurrency(contrato.saldo_devedor)}</td>
                   <td>
-                    {contrato.quantidade_parcelas}
+                    {(() => {
+                      const { total, restantes } = getParcelasInfo(contrato);
+                      return `${total} / ${restantes}`;
+                    })()}
                   </td>
                   <td>
                     <span className={`status-badge contrato-status status-${contrato.status}`}>

@@ -1,6 +1,6 @@
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FormField } from '../FormField/FormField';
 import { contratoSchema, ContratoFormData } from '../../schemas/contrato.schema';
 import { Contrato, CadastroContratual, Terreno } from '../../types';
@@ -25,6 +25,9 @@ export const ContratoForm = ({
   isLoading,
   onHasChangesChange,
 }: ContratoFormProps) => {
+  // Estado para controlar se é pago à vista
+  const [isPagoAVista, setIsPagoAVista] = useState(false);
+
   // Calcular valores padrão do formulário (usar useMemo para evitar recriação desnecessária)
   const defaultValues = useMemo<ContratoFormData>(() => {
     if (contrato) {
@@ -205,6 +208,44 @@ export const ContratoForm = ({
         </FormField>
       </div>
 
+      {/* ✨ NOVO: Botão para marcar contrato como pago à vista */}
+      {!contrato && (
+        <div className="form-row single-column">
+          <button
+            type="button"
+            onClick={() => {
+              setIsPagoAVista(!isPagoAVista);
+              if (!isPagoAVista) {
+                // Marcar como pago à vista: desabilitar campos desnecessários
+                setValue('pago_a_vista', true);
+                setValue('quantidade_parcelas', 0);
+                setValue('valor_entrada', undefined);
+                setValue('dia_do_vencimento', 1);
+                setValue('primeira_parcela', undefined);
+              } else {
+                // Desmarcar pago à vista
+                setValue('pago_a_vista', false);
+                setValue('quantidade_parcelas', 1);
+                setValue('dia_do_vencimento', 15);
+              }
+            }}
+            style={{
+              padding: '0.75rem',
+              backgroundColor: isPagoAVista ? '#28a745' : '#e9ecef',
+              color: isPagoAVista ? '#fff' : '#212529',
+              border: isPagoAVista ? '1px solid #28a745' : '1px solid #dee2e6',
+              borderRadius: '6px',
+              cursor: 'pointer',
+              fontWeight: 'bold',
+              fontSize: '0.95rem',
+              transition: 'all 0.2s ease',
+            }}
+          >
+            {isPagoAVista ? '✓ Pago à Vista' : 'Marcar como Pago à Vista'}
+          </button>
+        </div>
+      )}
+
       <div className="form-row">
         <FormField 
           label="Valor Total (R$)" 
@@ -225,14 +266,14 @@ export const ContratoForm = ({
         <FormField 
           label="Valor Entrada (R$)" 
           error={errors.valor_entrada?.message}
-          hint="Preencha sem ponto, apenas vírgula."
+          hint={isPagoAVista ? "Desabilitado para contratos pago à vista" : "Preencha sem ponto, apenas vírgula."}
         >
           <input
             type="number"
             step="0.01"
             min="0"
             {...register('valor_entrada', { valueAsNumber: true })}
-            disabled={!!contrato}
+            disabled={!!contrato || isPagoAVista}
           />
         </FormField>
       </div>
@@ -242,13 +283,14 @@ export const ContratoForm = ({
           label="Quantidade de Parcelas"
           error={errors.quantidade_parcelas?.message}
           required
+          hint={isPagoAVista ? "Desabilitado para contratos pago à vista" : undefined}
         >
           <input
             type="number"
             min="1"
             {...register('quantidade_parcelas', { valueAsNumber: true })}
             className={errors.quantidade_parcelas ? 'error' : ''}
-            disabled={!!contrato}
+            disabled={!!contrato || isPagoAVista}
           />
         </FormField>
 
@@ -273,7 +315,7 @@ export const ContratoForm = ({
         <FormField 
           label="Dia do Vencimento" 
           error={errors.dia_do_vencimento?.message}
-          hint="Dia do mês (1-31) para vencimento anual do contrato"
+          hint={isPagoAVista ? "Desabilitado para contratos pago à vista" : "Dia do mês (1-31) para vencimento anual do contrato"}
           required
         >
           <input
@@ -282,6 +324,7 @@ export const ContratoForm = ({
             max="31"
             {...register('dia_do_vencimento', { valueAsNumber: true })}
             placeholder="Ex: 15"
+            disabled={isPagoAVista}
           />
         </FormField>
       </div>
@@ -290,7 +333,9 @@ export const ContratoForm = ({
         <FormField 
           label="Primeira Parcela (R$)" 
           error={errors.primeira_parcela?.message}
-          hint={valorParcelaCalculado !== null 
+          hint={isPagoAVista 
+            ? "Desabilitado para contratos pago à vista"
+            : valorParcelaCalculado !== null 
             ? "Valor calculado automaticamente. Você pode editar se necessário."
             : "Preencha sem ponto, apenas vírgula."
           }
@@ -300,7 +345,7 @@ export const ContratoForm = ({
             step="0.01"
             min="0"
             {...register('primeira_parcela', { valueAsNumber: true })}
-            disabled={!!contrato}
+            disabled={!!contrato || isPagoAVista}
           />
         </FormField>
       </div>
@@ -460,6 +505,8 @@ export const ContratoForm = ({
             <select {...register('status')}>
               <option value="ativo">Ativo</option>
               <option value="inativo">Inativo</option>
+              <option value="a_vencer">A Vencer</option>
+              <option value="vencido">Vencido</option>
               <option value="cancelado">Cancelado</option>
               <option value="finalizado">Finalizado</option>
               <option value="inadimplente">Inadimplente</option>
@@ -469,8 +516,24 @@ export const ContratoForm = ({
       )}
 
       <div className="form-calculations">
-        <h4>Resumo do Financiamento</h4>
-        {valorTotal && quantidadeParcelas && valorParcelaCalculado !== null && !isNaN(valorParcelaCalculado) ? (
+        <h4>Resumo {isPagoAVista ? '- Pago à Vista' : 'do Financiamento'}</h4>
+        {isPagoAVista ? (
+          <div className="calculation-message">
+            <p>✓ Este contrato será finalizado imediatamente após criação</p>
+            <div className="calculation-row calculation-total">
+              <span>Valor Total:</span>
+              <strong>R$ {Number(valorTotal).toFixed(2)}</strong>
+            </div>
+            <div className="calculation-row">
+              <span>Status:</span>
+              <strong>FINALIZADO</strong>
+            </div>
+            <div className="calculation-row">
+              <span>Parcelas:</span>
+              <strong>0 (Sem parcelamento)</strong>
+            </div>
+          </div>
+        ) : valorTotal && quantidadeParcelas && valorParcelaCalculado !== null && !isNaN(valorParcelaCalculado) ? (
           <>
             <div className="calculation-row">
               <span>Valor Total:</span>
@@ -509,10 +572,10 @@ export const ContratoForm = ({
           </>
         ) : (
           <div className="calculation-message">
-            <p>Preencha os campos obrigatórios abaixo para visualizar o resumo do financiamento:</p>
+            <p>Preencha os campos obrigatórios abaixo para visualizar o resumo {isPagoAVista ? '' : 'do financiamento'}:</p>
             <ul>
               {!valorTotal && <li>Valor Total (R$)</li>}
-              {!quantidadeParcelas && <li>Quantidade de Parcelas</li>}
+              {!isPagoAVista && !quantidadeParcelas && <li>Quantidade de Parcelas</li>}
             </ul>
           </div>
         )}
@@ -523,7 +586,7 @@ export const ContratoForm = ({
           Cancelar
         </button>
         <button type="submit" className="btn-primary" disabled={isLoading}>
-          {isLoading ? 'Salvando...' : contrato ? 'Atualizar' : 'Criar'}
+          {isLoading ? 'Salvando...' : contrato ? 'Atualizar' : isPagoAVista ? 'Finalizar Contrato' : 'Criar'}
         </button>
       </div>
     </form>

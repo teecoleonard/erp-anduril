@@ -121,206 +121,227 @@ export class RemessaService {
       // Evita race condition onde boletos selecionados como 'aberto' são marcados como 'vencido'
       // durante o processamento e então falham na validação
       await this.boletosService.atualizarBoletosVencidos();
-    // Muito mais eficiente que buscar um por um em um loop
-    const boletos: (Boleto & { cliente?: CadastroContratual })[] = 
-      await this.boletosService.findByIds(boletoIdsUnicos);
-
-    // ✅ NOVO: Aplicar filtro de data de vencimento se fornecido
-    let boletosFiltered = boletos;
-    if (dataInicial || dataFinal) {
-      boletosFiltered = boletos.filter(boleto => {
-        const dataVencimento = boleto.data_vencimento;
-        
-        // Se data_inicial foi fornecida, boleto deve estar >= data_inicial
-        if (dataInicial && dataVencimento < dataInicial) {
-          return false;
-        }
-        
-        // Se data_final foi fornecida, boleto deve estar <= data_final
-        if (dataFinal && dataVencimento > dataFinal) {
-          return false;
-        }
-        
-        return true;
-      });
       
-      console.log(`📅 Filtro de data aplicado: ${boletos.length} boletos → ${boletosFiltered.length} boletos`);
-    }
+      // Muito mais eficiente que buscar um por um em um loop
+      const boletos: (Boleto & { cliente?: CadastroContratual })[] = 
+        await this.boletosService.findByIds(boletoIdsUnicos);
 
-    // Validar boletos com status atualizado
-    // NOTA: Não validamos codigo_barras e linha_digitavel aqui, pois serão gerados automaticamente
-    RemessaValidator.validarBoletos(boletosFiltered, codigoBancoFinal);
-
-    // Obter dados da empresa do banco de dados ANTES de processar os boletos
-    // IMPORTANTE: Dados da empresa DEVEM estar no banco (preenchidos pelo frontend)
-    // Não há fallback para .env - os dados são obrigatórios no banco
-    const dadosEmpresaDb = await this.empresaService.findOne();
-    
-    if (!dadosEmpresaDb) {
-      throw new BadRequestException(
-        'Dados da empresa não encontrados. Configure os dados da empresa no sistema antes de gerar remessas CNAB.'
-      );
-    }
-
-    // Validar que todos os campos obrigatórios estão preenchidos
-    if (!dadosEmpresaDb.tipo_inscricao || !dadosEmpresaDb.numero_inscricao || !dadosEmpresaDb.nome_empresa) {
-      throw new BadRequestException(
-        'Dados da empresa incompletos. Verifique se todos os campos obrigatórios estão preenchidos.'
-      );
-    }
-
-    // Converter dados do banco para formato esperado pelo gerador
-    // Dados do Sicoob: usar do banco se disponível, senão usar .env como fallback
-    const dadosEmpresa: DadosEmpresa = {
-      tipoInscricao: dadosEmpresaDb.tipo_inscricao as '1' | '2',
-      numeroInscricao: dadosEmpresaDb.numero_inscricao,
-      codigoTransmissao: dadosEmpresaDb.codigo_transmissao || '00000000000000000000',
-      nomeEmpresa: (dadosEmpresaDb.nome_empresa || 'EMPRESA LTDA').substring(0, 30),
-      agencia: dadosEmpresaDb.agencia || '00000',
-      digitoAgencia: dadosEmpresaDb.digito_agencia || '',
-      contaCorrente: dadosEmpresaDb.conta_corrente || '000000000',
-      digitoConta: dadosEmpresaDb.digito_conta || '',
-      carteira: (dadosEmpresaDb.carteira && dadosEmpresaDb.carteira.trim() !== '') 
-        ? dadosEmpresaDb.carteira 
-        : this.configService.get<string>('SICOOB_CARTEIRA', '1'),
-      // Dados do Sicoob: priorizar banco de dados, fallback para .env
-      // Se campo estiver null, undefined ou string vazia, usa fallback do .env
-      codigoCooperativa: (dadosEmpresaDb.codigo_cooperativa && dadosEmpresaDb.codigo_cooperativa.trim() !== '') 
-        ? dadosEmpresaDb.codigo_cooperativa 
-        : this.configService.get<string>('SICOOB_COOPERATIVA', '0001'),
-      codigoCliente: (dadosEmpresaDb.codigo_cliente && dadosEmpresaDb.codigo_cliente.trim() !== '') 
-        ? dadosEmpresaDb.codigo_cliente 
-        : this.configService.get<string>('SICOOB_CODIGO_CLIENTE', '0000000001'),
-      modalidade: (dadosEmpresaDb.modalidade && dadosEmpresaDb.modalidade.trim() !== '') 
-        ? dadosEmpresaDb.modalidade 
-        : this.configService.get<string>('SICOOB_MODALIDADE', '01'),
-    };
-
-    // Processar boletos (gerar nosso número, código de barras, etc.) usando dados da empresa
-    const provider = this.bancoProviderFactory.getProvider();
-    
-    for (let i = 0; i < boletosFiltered.length; i++) {
-      const boleto = boletosFiltered[i];
-      const cliente = await this.cadastroContratualService.findOne(boleto.cliente_id);
-      
-      // Gerar nosso número se não existir (só deve ser gerado quando CNAB for gerado)
-      if (!boleto.nosso_numero) {
-        const nossoNumero = provider.gerarNossoNumero(boleto.id, boleto.contrato_id, {
-          codigoCooperativa: dadosEmpresa.codigoCooperativa || undefined,
-          codigoCliente: dadosEmpresa.codigoCliente || undefined,
+      // ✅ NOVO: Aplicar filtro de data de vencimento se fornecido
+      let boletosFiltered = boletos;
+      if (dataInicial || dataFinal) {
+        boletosFiltered = boletos.filter(boleto => {
+          const dataVencimento = boleto.data_vencimento;
+          
+          // Se data_inicial foi fornecida, boleto deve estar >= data_inicial
+          if (dataInicial && dataVencimento < dataInicial) {
+            return false;
+          }
+          
+          // Se data_final foi fornecida, boleto deve estar <= data_final
+          if (dataFinal && dataVencimento > dataFinal) {
+            return false;
+          }
+          
+          return true;
         });
-        // Atualizar boleto no banco com nosso número
-        const db = this.databaseService.getDb();
-        db.prepare('UPDATE boletos SET nosso_numero = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
-          .run(nossoNumero, boleto.id);
-        boleto.nosso_numero = nossoNumero;
+        
+        console.log(`[CNAB REMESSA] Filtro de data: ${dataInicial || '*'} a ${dataFinal || '*'} | ${boletos.length} → ${boletosFiltered.length} boletos`);
+        
+        // Debug: Se nenhum boleto passou no filtro, mostrar datas disponíveis
+        if (boletosFiltered.length === 0 && boletos.length > 0) {
+          const datasDisponiveis = boletos
+            .map(b => b.data_vencimento)
+            .sort();
+          console.warn(`[CNAB REMESSA] AVISO: Nenhum boleto no periodo. Datas disponiveis: ${datasDisponiveis[0]} a ${datasDisponiveis[datasDisponiveis.length - 1]}`);
+        }
+      }
+
+      // Validar boletos com status atualizado
+      // NOTA: Não validamos codigo_barras e linha_digitavel aqui, pois serão gerados automaticamente
+      
+      // ✅ NOVO: Validar que há boletos ANTES de processar filtro
+      if (!boletosFiltered || boletosFiltered.length === 0) {
+        const debugInfo = dataInicial || dataFinal 
+          ? ` após aplicar filtro de data (${dataInicial || '?'} até ${dataFinal || '?'})`
+          : '';
+        throw new BadRequestException(
+          `Nenhum boleto disponível${debugInfo}. ` +
+          `Verifique se os boletos existem e estão com status 'aberto'.`
+        );
       }
       
-      // Gerar código de barras e linha digitável se não existirem
-      if (!boleto.codigo_barras || !boleto.linha_digitavel) {
-        const dadosSicoob: { carteira?: string; codigoCooperativa?: string; modalidade?: string; codigoCliente?: string } = {};
-        if (dadosEmpresa.carteira) dadosSicoob.carteira = dadosEmpresa.carteira;
-        if (dadosEmpresa.codigoCooperativa) dadosSicoob.codigoCooperativa = dadosEmpresa.codigoCooperativa;
-        if (dadosEmpresa.modalidade) dadosSicoob.modalidade = dadosEmpresa.modalidade;
-        if (dadosEmpresa.codigoCliente) dadosSicoob.codigoCliente = dadosEmpresa.codigoCliente;
-        
-        const codigoBarras = provider.calcularCodigoBarras(boleto, dadosSicoob);
-        const linhaDigitavel = provider.calcularLinhaDigitavel(codigoBarras);
-        
-        // Atualizar boleto no banco
-        const db = this.databaseService.getDb();
-        db.prepare('UPDATE boletos SET codigo_barras = ?, linha_digitavel = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
-          .run(codigoBarras, linhaDigitavel, boleto.id);
-        boleto.codigo_barras = codigoBarras;
-        boleto.linha_digitavel = linhaDigitavel;
-      }
+      RemessaValidator.validarBoletos(boletosFiltered, codigoBancoFinal);
+
+      // Obter dados da empresa do banco de dados ANTES de processar os boletos
+      // IMPORTANTE: Dados da empresa DEVEM estar no banco (preenchidos pelo frontend)
+      // Não há fallback para .env - os dados são obrigatórios no banco
+      const dadosEmpresaDb = await this.empresaService.findOne();
       
-      boletosFiltered[i] = { ...boleto, cliente };
-    }
+      if (!dadosEmpresaDb) {
+        throw new BadRequestException(
+          'Dados da empresa não encontrados. Configure os dados da empresa no sistema antes de gerar remessas CNAB.'
+        );
+      }
 
-    // Validar campos gerados DEPOIS da geração
-    // Isso garante que todos os campos necessários foram gerados corretamente
-    RemessaValidator.validarCamposGerados(boletosFiltered);
-    RemessaValidator.validarBancoUnico(boletosFiltered, codigoBancoFinal);
+      // Validar que todos os campos obrigatórios estão preenchidos
+      if (!dadosEmpresaDb.tipo_inscricao || !dadosEmpresaDb.numero_inscricao || !dadosEmpresaDb.nome_empresa) {
+        throw new BadRequestException(
+          'Dados da empresa incompletos. Verifique se todos os campos obrigatórios estão preenchidos.'
+        );
+      }
 
-    // Gerar número de remessa único
-    const numeroRemessa = this.gerarNumeroRemessa();
+      // Converter dados do banco para formato esperado pelo gerador
+      // Dados do Sicoob: usar do banco se disponível, senão usar .env como fallback
+      const dadosEmpresa: DadosEmpresa = {
+        tipoInscricao: dadosEmpresaDb.tipo_inscricao as '1' | '2',
+        numeroInscricao: dadosEmpresaDb.numero_inscricao,
+        codigoTransmissao: dadosEmpresaDb.codigo_transmissao || '00000000000000000000',
+        nomeEmpresa: (dadosEmpresaDb.nome_empresa || 'EMPRESA LTDA').substring(0, 30),
+        agencia: dadosEmpresaDb.agencia || '00000',
+        digitoAgencia: dadosEmpresaDb.digito_agencia || '',
+        contaCorrente: dadosEmpresaDb.conta_corrente || '000000000',
+        digitoConta: dadosEmpresaDb.digito_conta || '',
+        carteira: (dadosEmpresaDb.carteira && dadosEmpresaDb.carteira.trim() !== '') 
+          ? dadosEmpresaDb.carteira 
+          : this.configService.get<string>('SICOOB_CARTEIRA', '1'),
+        // Dados do Sicoob: priorizar banco de dados, fallback para .env
+        // Se campo estiver null, undefined ou string vazia, usa fallback do .env
+        codigoCooperativa: (dadosEmpresaDb.codigo_cooperativa && dadosEmpresaDb.codigo_cooperativa.trim() !== '') 
+          ? dadosEmpresaDb.codigo_cooperativa 
+          : this.configService.get<string>('SICOOB_COOPERATIVA', '0001'),
+        codigoCliente: (dadosEmpresaDb.codigo_cliente && dadosEmpresaDb.codigo_cliente.trim() !== '') 
+          ? dadosEmpresaDb.codigo_cliente 
+          : this.configService.get<string>('SICOOB_CODIGO_CLIENTE', '0000000001'),
+        modalidade: (dadosEmpresaDb.modalidade && dadosEmpresaDb.modalidade.trim() !== '') 
+          ? dadosEmpresaDb.modalidade 
+          : this.configService.get<string>('SICOOB_MODALIDADE', '01'),
+      };
 
-    // Gerar número sequencial do arquivo
-    const numeroSequencialArquivo = await this.obterProximoNumeroSequencial();
+      // Processar boletos (gerar nosso número, código de barras, etc.) usando dados da empresa
+      const provider = this.bancoProviderFactory.getProvider();
+      
+      for (let i = 0; i < boletosFiltered.length; i++) {
+        const boleto = boletosFiltered[i];
+        const cliente = await this.cadastroContratualService.findOne(boleto.cliente_id);
+        
+        // Gerar nosso número se não existir (só deve ser gerado quando CNAB for gerado)
+        if (!boleto.nosso_numero) {
+          const nossoNumero = provider.gerarNossoNumero(boleto.id, boleto.contrato_id, {
+            codigoCooperativa: dadosEmpresa.codigoCooperativa || undefined,
+            codigoCliente: dadosEmpresa.codigoCliente || undefined,
+          });
+          // Atualizar boleto no banco com nosso número
+          const db = this.databaseService.getDb();
+          db.prepare('UPDATE boletos SET nosso_numero = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+            .run(nossoNumero, boleto.id);
+          boleto.nosso_numero = nossoNumero;
+        }
+        
+        // Gerar código de barras e linha digitável se não existirem
+        if (!boleto.codigo_barras || !boleto.linha_digitavel) {
+          const dadosSicoob: { carteira?: string; codigoCooperativa?: string; modalidade?: string; codigoCliente?: string } = {};
+          if (dadosEmpresa.carteira) dadosSicoob.carteira = dadosEmpresa.carteira;
+          if (dadosEmpresa.codigoCooperativa) dadosSicoob.codigoCooperativa = dadosEmpresa.codigoCooperativa;
+          if (dadosEmpresa.modalidade) dadosSicoob.modalidade = dadosEmpresa.modalidade;
+          if (dadosEmpresa.codigoCliente) dadosSicoob.codigoCliente = dadosEmpresa.codigoCliente;
+          
+          const codigoBarras = provider.calcularCodigoBarras(boleto, dadosSicoob);
+          const linhaDigitavel = provider.calcularLinhaDigitavel(codigoBarras);
+          
+          // Atualizar boleto no banco
+          const db = this.databaseService.getDb();
+          db.prepare('UPDATE boletos SET codigo_barras = ?, linha_digitavel = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+            .run(codigoBarras, linhaDigitavel, boleto.id);
+          boleto.codigo_barras = codigoBarras;
+          boleto.linha_digitavel = linhaDigitavel;
+        }
+        
+        boletosFiltered[i] = { ...boleto, cliente };
+      }
 
-    // Gerar linhas do arquivo
-    const linhas: string[] = [];
+      // Validar campos gerados DEPOIS da geração
+      // Isso garante que todos os campos necessários foram gerados corretamente
+      RemessaValidator.validarCamposGerados(boletosFiltered);
+      RemessaValidator.validarBancoUnico(boletosFiltered, codigoBancoFinal);
 
-    // Header do arquivo
-    const headerArquivo = gerador.gerarHeaderArquivo(dadosEmpresa, numeroSequencialArquivo);
-    linhas.push(gerador.formatarLinha(headerArquivo));
+      // Gerar número de remessa único
+      const numeroRemessa = await this.gerarNumeroRemessa();
 
-    // Header do lote
-    const headerLote = gerador.gerarHeaderLote(dadosEmpresa, 1, numeroRemessa);
-    linhas.push(gerador.formatarLinha(headerLote));
+      // Gerar número sequencial do arquivo
+      const numeroSequencialArquivo = await this.obterProximoNumeroSequencial();
 
-    // Segmentos P e Q para cada boleto
-    // IMPORTANTE: O número sequencial do registro (posições 9-13) aplica-se APENAS aos registros tipo 3 (segmentos)
-    // Deve começar em 1 para o primeiro segmento P e incrementar para cada segmento subsequente (P, Q, P, Q...)
-    // Header arquivo (tipo 0), Header lote (tipo 1), Trailer lote (tipo 5) e Trailer arquivo (tipo 9) NÃO são contados
-    let sequencialSegmento = 0; // Começar em 0, será incrementado para 1 no primeiro segmento
-    let somaValores = 0;
-    let quantidadeRegistrosLote = 2; // Header lote (1) + será incrementado para cada segmento e trailer
+      // Gerar linhas do arquivo
+      const linhas: string[] = [];
 
-    for (const boleto of boletosFiltered) {
-      // Segmento P
-      sequencialSegmento++;
-      quantidadeRegistrosLote++;
-      const segmentoP = gerador.gerarSegmentoP(boleto, sequencialSegmento, dadosEmpresa);
-      linhas.push(gerador.formatarLinha(segmentoP));
-      somaValores += boleto.valor_parcela;
+      // Header do arquivo
+      const headerArquivo = gerador.gerarHeaderArquivo(dadosEmpresa, numeroSequencialArquivo);
+      linhas.push(gerador.formatarLinha(headerArquivo));
 
-      // Segmento Q
-      sequencialSegmento++;
-      quantidadeRegistrosLote++;
-      const segmentoQ = gerador.gerarSegmentoQ(boleto, sequencialSegmento);
-      linhas.push(gerador.formatarLinha(segmentoQ));
+      // Header do lote
+      const headerLote = gerador.gerarHeaderLote(dadosEmpresa, 1, numeroRemessa);
+      linhas.push(gerador.formatarLinha(headerLote));
 
-      // Segmento R (Descontos e Multas)
-      sequencialSegmento++;
-      quantidadeRegistrosLote++;
-      const segmentoR = gerador.gerarSegmentoR(boleto, sequencialSegmento);
-      linhas.push(gerador.formatarLinha(segmentoR));
+      // Segmentos P e Q para cada boleto
+      // IMPORTANTE: O número sequencial do registro (posições 9-13) aplica-se APENAS aos registros tipo 3 (segmentos)
+      // Deve começar em 1 para o primeiro segmento P e incrementar para cada segmento subsequente (P, Q, P, Q...)
+      // Header arquivo (tipo 0), Header lote (tipo 1), Trailer lote (tipo 5) e Trailer arquivo (tipo 9) NÃO são contados
+      let sequencialSegmento = 0; // Começar em 0, será incrementado para 1 no primeiro segmento
+      let somaValores = 0;
+      let quantidadeRegistrosLote = 2; // Header lote (1) + será incrementado para cada segmento e trailer
 
-      // Segmento S (Mensagens)
-      sequencialSegmento++;
-      quantidadeRegistrosLote++;
-      const segmentoS = gerador.gerarSegmentoS(boleto, sequencialSegmento);
-      linhas.push(gerador.formatarLinha(segmentoS));
-    }
+      for (const boleto of boletosFiltered) {
+        // Segmento P
+        sequencialSegmento++;
+        quantidadeRegistrosLote++;
+        const segmentoP = gerador.gerarSegmentoP(boleto, sequencialSegmento, dadosEmpresa);
+        linhas.push(gerador.formatarLinha(segmentoP));
+        somaValores += boleto.valor_parcela;
 
-    // Trailer do lote
-    quantidadeRegistrosLote++; // Trailer lote também conta no total de registros do lote
-    const trailerLote = gerador.gerarTrailerLote(1, quantidadeRegistrosLote, somaValores, boletosFiltered.length);
-    linhas.push(gerador.formatarLinha(trailerLote));
+        // Segmento Q
+        sequencialSegmento++;
+        quantidadeRegistrosLote++;
+        const segmentoQ = gerador.gerarSegmentoQ(boleto, sequencialSegmento);
+        linhas.push(gerador.formatarLinha(segmentoQ));
 
-    // Trailer do arquivo
-    // Quantidade total de registros no arquivo: Header arquivo (1) + todos os registros do lote
-    const quantidadeRegistrosArquivo = 1 + quantidadeRegistrosLote; // Header arquivo + registros do lote
-    const trailerArquivo = gerador.gerarTrailerArquivo(1, quantidadeRegistrosArquivo);
-    linhas.push(gerador.formatarLinha(trailerArquivo));
+        // Segmento R (Descontos e Multas)
+        sequencialSegmento++;
+        quantidadeRegistrosLote++;
+        const segmentoR = gerador.gerarSegmentoR(boleto, sequencialSegmento);
+        linhas.push(gerador.formatarLinha(segmentoR));
 
-    // Salvar arquivo (usa nome fornecido ou gera automaticamente)
-    const arquivoPath = await this.salvarArquivo(linhas, numeroRemessa, nomeArquivo, extensaoArquivo);
+        // Segmento S (Mensagens)
+        sequencialSegmento++;
+        quantidadeRegistrosLote++;
+        const segmentoS = gerador.gerarSegmentoS(boleto, sequencialSegmento);
+        linhas.push(gerador.formatarLinha(segmentoS));
+      }
 
-    // Registrar remessa no banco
-    const remessaId = await this.registrarRemessa(
-      db,
-      numeroRemessa,
-      boletosFiltered.length,
-      somaValores,
-      arquivoPath,
-      boletoIds,
-      dataInicial,
-      dataFinal,
-      serieTitulos,
-    );
+      // Trailer do lote
+      quantidadeRegistrosLote++; // Trailer lote também conta no total de registros do lote
+      const trailerLote = gerador.gerarTrailerLote(1, quantidadeRegistrosLote, somaValores, boletosFiltered.length);
+      linhas.push(gerador.formatarLinha(trailerLote));
+
+      // Trailer do arquivo
+      // Quantidade total de registros no arquivo: Header arquivo (1) + todos os registros do lote
+      const quantidadeRegistrosArquivo = 1 + quantidadeRegistrosLote; // Header arquivo + registros do lote
+      const trailerArquivo = gerador.gerarTrailerArquivo(1, quantidadeRegistrosArquivo);
+      linhas.push(gerador.formatarLinha(trailerArquivo));
+
+      // Salvar arquivo (usa nome fornecido ou gera automaticamente)
+      const arquivoPath = await this.salvarArquivo(linhas, numeroRemessa, nomeArquivo, extensaoArquivo);
+
+      // Registrar remessa no banco
+      const remessaId = await this.registrarRemessa(
+        db,
+        numeroRemessa,
+        boletosFiltered.length,
+        somaValores,
+        arquivoPath,
+        boletoIds,
+        dataInicial,
+        dataFinal,
+        serieTitulos,
+      );
 
       const resultado = {
         remessaId,
@@ -408,8 +429,8 @@ export class RemessaService {
    * - Não tem risco de duplicação mesmo com múltiplas instâncias
    * - Pode ser gerado offline sem acesso ao banco
    */ 
-  private gerarNumeroRemessa(): string {
-    const uuid = this.gerarUUID();
+  private async gerarNumeroRemessa(): Promise<string> {
+    const uuid = await this.gerarUUID();
     return `REM-${uuid}`;
   }
 

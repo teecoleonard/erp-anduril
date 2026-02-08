@@ -7,7 +7,6 @@ import {
 import { DatabaseService } from '../database/database.service';
 import { CadastroContratualService } from '../clientes/cadastro-contratual.service';
 import { TerrenosService } from '../terrenos/terrenos.service';
-import { BoletosService } from '../boletos/boletos.service';
 import { StatusTerreno } from '../terrenos/dto/create-terreno.dto';
 import {
   CreateContratoDto,
@@ -33,6 +32,7 @@ export interface Contrato {
   saldo_devedor: number;
   valor_total: number;
   quantidade_parcelas: number;
+  parcelas_liquidadas?: number; // ✨ Número de parcelas liquidadas (com status 'liquidado' ou 'baixado')
   indice_de_reajuste?: number;
   data_do_ultimo_reajuste?: string;
   contrato_especial?: boolean;
@@ -49,7 +49,6 @@ export class ContratosService {
     private readonly databaseService: DatabaseService,
     private readonly cadastroContratualService: CadastroContratualService,
     private readonly terrenosService: TerrenosService,
-    private readonly boletosService: BoletosService,
   ) {}
 
   /**
@@ -89,6 +88,22 @@ export class ContratosService {
       );
     }
 
+    // ✨ NOVO: Se é pago à vista, override de campos obrigatórios
+    if (createContratoDto.pago_a_vista) {
+      console.log(`💰 [CONTRATO PAGO À VISTA] Criando contrato pago imediatamente...`);
+      // Para contrato pago à vista:
+      // - Não tem parcelas
+      // - Não tem boletos
+      // - Status nasce como FINALIZADO
+      // - Saldo devedor = 0
+      // - Valor entrada = null (não aplicável)
+      createContratoDto.quantidade_parcelas = 0;
+      createContratoDto.valor_entrada = undefined;
+      createContratoDto.dia_do_vencimento = 1; // Dia irrelevante, será ignorado
+      createContratoDto.primeira_parcela = undefined;
+      createContratoDto.status = StatusContrato.FINALIZADO;
+    }
+
     // Validar valor de entrada
     if (
       createContratoDto.valor_entrada !== undefined &&
@@ -99,21 +114,33 @@ export class ContratosService {
       );
     }
 
-    // ✅ Validar dia_do_vencimento (obrigatório)
-    if (!createContratoDto.dia_do_vencimento || createContratoDto.dia_do_vencimento < 1 || createContratoDto.dia_do_vencimento > 31) {
+    // ✅ Validar dia_do_vencimento (obrigatório - a menos que seja pago à vista)
+    if (!createContratoDto.pago_a_vista && (!createContratoDto.dia_do_vencimento || createContratoDto.dia_do_vencimento < 1 || createContratoDto.dia_do_vencimento > 31)) {
       throw new BadRequestException(
         'Dia do vencimento deve ser fornecido e estar entre 1 e 31',
+      );
+    }
+
+    // ✅ Validar quantidade_parcelas (obrigatório - a menos que seja pago à vista)
+    if (!createContratoDto.pago_a_vista && (!createContratoDto.quantidade_parcelas || createContratoDto.quantidade_parcelas < 1)) {
+      throw new BadRequestException(
+        'Quantidade de parcelas deve ser maior que zero para contratos com parcelamento',
       );
     }
 
     // Calcular valores
     const valorEntrada = createContratoDto.valor_entrada || 0;
     const saldoFinanciado = createContratoDto.valor_total - valorEntrada;
-    // Arredondar valor_parcela para 2 casas decimais (moeda)
-    const valorParcela = Math.round((saldoFinanciado / createContratoDto.quantidade_parcelas) * 100) / 100;
-    const primeiraParcela = createContratoDto.primeira_parcela ?? valorParcela;
+    
+    // ✨ Para contrato pago à vista: não há parcelas, então valor_parcela = 0
+    // Para contratos com parcelamento: calcular valor por parcela
+    const valorParcela = createContratoDto.pago_a_vista 
+      ? 0 
+      : Math.round((saldoFinanciado / (createContratoDto.quantidade_parcelas || 1)) * 100) / 100;
+    
+    const primeiraParcela = createContratoDto.pago_a_vista ? 0 : (createContratoDto.primeira_parcela ?? valorParcela);
     const taxa = createContratoDto.taxa || 0;
-    const diaDoVencimento = createContratoDto.dia_do_vencimento;
+    const diaDoVencimento = createContratoDto.dia_do_vencimento || 1;
     // data_assinatura pode ser fornecida ou usa a data atual
     const dataAssinatura = createContratoDto.data_assinatura || new Date().toISOString().split('T')[0];
 
@@ -121,7 +148,11 @@ export class ContratosService {
     let dataVencimentoCalculada: string;
     const éContratoAntigo = createContratoDto.é_contrato_antigo || false;
 
-    if (éContratoAntigo && createContratoDto.data_vencimento) {
+    if (createContratoDto.pago_a_vista) {
+      // Contrato pago à vista: data de vencimento é hoje (já vencido de imediato)
+      dataVencimentoCalculada = new Date().toISOString().split('T')[0];
+      console.log(`💰 [PAGO À VISTA] Data de vencimento definida como hoje: ${dataVencimentoCalculada}`);
+    } else if (éContratoAntigo && createContratoDto.data_vencimento) {
       // Contrato antigo: usar data informada manualmente (fixa)
       dataVencimentoCalculada = createContratoDto.data_vencimento;
       console.log(`📅 [CONTRATO ANTIGO] Data de vencimento manual (fixa): ${dataVencimentoCalculada}`);
@@ -191,13 +222,13 @@ export class ContratosService {
           valorEntrada ?? null,
           dataVencimentoCalculada, // ✅ Usa data inteligente (manual ou automática)
           primeiraParcela,
-          saldoFinanciado, // saldo_devedor inicial = saldo_financiado
+          createContratoDto.pago_a_vista ? 0 : saldoFinanciado, // ✨ Para pago à vista: saldo_devedor = 0
           createContratoDto.indice_de_reajuste ?? null, // Índice de reajuste inicial sempre é null (ele a ser aplicado depois de 1 ano)
           createContratoDto.valor_total,
           createContratoDto.quantidade_parcelas,
           createContratoDto.contrato_especial ? 1 : 0,
           éContratoAntigo ? 1 : 0, // ✨ NOVO: Flag é_contrato_antigo
-          createContratoDto.dia_do_vencimento,
+          diaDoVencimento,
           createContratoDto.status || StatusContrato.ATIVO,
         );
 
@@ -245,10 +276,24 @@ export class ContratosService {
       )
       .all() as Contrato[];
 
+    // ✨ Adicionar contagem de parcelas liquidadas para cada contrato
+    const contatosComLiquidadas = contratos.map(contrato => {
+      const result = db
+        .prepare(
+          'SELECT COUNT(*) as count FROM boletos WHERE contrato_id = ? AND status IN (?, ?)',
+        )
+        .get(contrato.id, 'liquidado', 'baixado') as { count: number };
+      
+      return {
+        ...contrato,
+        parcelas_liquidadas: result.count,
+      };
+    });
+
     // ✨ NOTA: data_vencimento já é atualizado no banco por atualizarStatusPorDataVencimento()
     // Não precisa recalcular aqui - banco está sempre sincronizado
 
-    return contratos;
+    return contatosComLiquidadas;
   }
 
   /**
@@ -315,16 +360,25 @@ export class ContratosService {
         )
         .get(contrato.id) as { count: number };
 
+      // Verificar se tem algum boleto criado
+      const temBoletoCriado = db
+        .prepare(
+          `SELECT COUNT(*) as count FROM boletos b WHERE b.contrato_id = ?`,
+        )
+        .get(contrato.id) as { count: number };
+
       // ✨ NOVO: Determinar novo status baseado em data_vencimento dinâmica
       let novoStatus: string | null = null;
 
       if (dataVencimentoEfetiva < hojeStr) {
         // Data vencimento passou
-        if (temBoletosPendentes.count === 0) {
-          // Todos boletos liquidados
+        // ✅ VENCIDO: Quando data passou, independente de ter boletos ou não
+        // ✅ FINALIZADO: Só quando data passou E tem boletos criados E todos foram liquidados
+        if (temBoletoCriado.count > 0 && temBoletosPendentes.count === 0) {
+          // Tem boletos criados e TODOS foram liquidados
           novoStatus = StatusContrato.FINALIZADO;
         } else {
-          // Tem boletos pendentes
+          // Sem boletos criados OU tem boletos pendentes
           novoStatus = StatusContrato.VENCIDO;
         }
       } else if (dataVencimentoEfetiva >= hojeStr && dataVencimentoEfetiva <= data30diasStr) {
@@ -426,6 +480,15 @@ export class ContratosService {
       throw new NotFoundException(`Contrato com ID ${id} não encontrado`);
     }
 
+    // ✨ Adicionar contagem de parcelas liquidadas
+    const result = db
+      .prepare(
+        'SELECT COUNT(*) as count FROM boletos WHERE contrato_id = ? AND status IN (?, ?)',
+      )
+      .get(id, 'liquidado', 'baixado') as { count: number };
+    
+    contrato.parcelas_liquidadas = result.count;
+
     // ✨ NOTA: data_vencimento já é atualizado no banco por atualizarStatusPorDataVencimento()
     // Não precisa recalcular aqui - banco está sempre sincronizado
 
@@ -525,27 +588,44 @@ export class ContratosService {
   }
 
   /**
-   * Recalcula o saldo_devedor de um contrato baseado na soma dos boletos abertos
-   * IMPORTANTE: Esta função sincroniza o saldo_devedor com a realidade dos boletos
+   * Recalcula o saldo_devedor de um contrato
+   * FÓRMULA: saldo_devedor = (valor_total - entrada) - SUM(valor_pago)
+   * Isso reflete o quanto ainda falta pagar do contrato
    */
   recalcularSaldoDevedor(contratoId: number): number {
     const db = this.databaseService.getDb();
     
-    // Somar todos os boletos com status 'aberto' (não liquidados, não cancelados)
+    // Buscar o contrato para obter valor_total e valor_entrada
+    const contrato = db
+      .prepare(`SELECT valor_total, valor_entrada FROM contratos WHERE id = ?`)
+      .get(contratoId) as { valor_total: number; valor_entrada: number } | undefined;
+
+    if (!contrato) {
+      console.log(`[SALDO DEVEDOR] Contrato ${contratoId} não encontrado`);
+      return 0;
+    }
+
+    // Somar todos os valores pagos (valor_pago dos boletos)
     const resultado = db
       .prepare(
-        `SELECT COALESCE(SUM(valor_parcela), 0) as soma 
+        `SELECT COALESCE(SUM(valor_pago), 0) as soma_pago 
          FROM boletos 
-         WHERE contrato_id = ? AND status = 'aberto'`,
+         WHERE contrato_id = ? AND valor_pago IS NOT NULL`,
       )
-      .get(contratoId) as { soma: number } | undefined;
+      .get(contratoId) as { soma_pago: number } | undefined;
 
-    const somaBoletosAbertos = resultado?.soma ?? 0;
+    const somaPago = resultado?.soma_pago ?? 0;
+    const saldoFinanciado = contrato.valor_total - contrato.valor_entrada;
+    const novoSaldoDevedor = saldoFinanciado - somaPago;
     
     console.log(`[SALDO DEVEDOR] Recalculando para contrato ${contratoId}`);
-    console.log(`[SALDO DEVEDOR] Soma de boletos abertos: R$ ${somaBoletosAbertos}`);
+    console.log(`[SALDO DEVEDOR] Valor total: R$ ${contrato.valor_total}`);
+    console.log(`[SALDO DEVEDOR] Valor entrada: R$ ${contrato.valor_entrada}`);
+    console.log(`[SALDO DEVEDOR] Saldo financiado: R$ ${saldoFinanciado}`);
+    console.log(`[SALDO DEVEDOR] Soma pago: R$ ${somaPago}`);
+    console.log(`[SALDO DEVEDOR] Novo saldo devedor: R$ ${novoSaldoDevedor}`);
     
-    return Math.round(somaBoletosAbertos * 100) / 100;
+    return Math.round(novoSaldoDevedor * 100) / 100;
   }
 
   /**
@@ -666,7 +746,15 @@ export class ContratosService {
       console.log(`[DEBUG REAJUSTE] 📅 [CONTRATO NOVO] Data de vencimento recalculada: ${contrato.data_vencimento} → ${novaDataVencimento}`);
     }
 
-    // Atualizar contrato com novo índice, data do reajuste, valor_parcela e data_vencimento
+    // ✨ NOVO: Resetar status para ATIVO ao aplicar reajuste
+    // Se o contrato estava VENCIDO ou A_VENCER, volta para ATIVO após recalcular data_vencimento
+    let novoStatus = contrato.status;
+    if (contrato.status === StatusContrato.VENCIDO || contrato.status === StatusContrato.A_VENCER) {
+      novoStatus = StatusContrato.ATIVO;
+      console.log(`[DEBUG REAJUSTE] 🔄 Status atualizado: ${contrato.status} → ${novoStatus}`);
+    }
+
+    // Atualizar contrato com novo índice, data do reajuste, valor_parcela, data_vencimento e status
     console.log(`[DEBUG REAJUSTE] Atualizando registro do contrato...`);
     db.prepare(
       `UPDATE contratos 
@@ -675,9 +763,10 @@ export class ContratosService {
            valor_parcela = ?,
            saldo_devedor = ?,
            data_vencimento = ?,
+           status = ?,
            updated_at = CURRENT_TIMESTAMP
        WHERE id = ?`,
-    ).run(indiceReajuste, dataReajuste, novoValorParcela, novoSaldoDevedor, novaDataVencimento, id);
+    ).run(indiceReajuste, dataReajuste, novoValorParcela, novoSaldoDevedor, novaDataVencimento, novoStatus, id);
 
     console.log(`[DEBUG REAJUSTE] ✅ Contrato atualizado com sucesso!`);
     console.log(`[DEBUG REAJUSTE] Resumo do reajuste:`);
@@ -686,8 +775,11 @@ export class ContratosService {
     console.log(`  - Novo valor_parcela (para futuros boletos): R$ ${novoValorParcela}`);
     console.log(`  - Saldo devedor recalculado: R$ ${novoSaldoDevedor}`);
     console.log(`  - ⚠️ Boletos abertos mantêm valor original`);
+    if (novoStatus !== contrato.status) {
+      console.log(`  - 🔄 Status atualizado: ${contrato.status} → ${novoStatus}`);
+    }
     if (!contrato.é_contrato_antigo) {
-      console.log(`  - 📅 Data de vencimento recalculada: ${novaDataVencimento}`);
+      console.log(`  - 📅 Data de vencimento recalculada: ${contrato.data_vencimento} → ${novaDataVencimento}`);
     } else {
       console.log(`  - 🔒 Data de vencimento mantida (contrato antigo): ${contrato.data_vencimento}`);
     }

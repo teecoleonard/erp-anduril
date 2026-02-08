@@ -97,3 +97,84 @@ export const formatBytes = (bytes: number): string => {
 
   return Math.round((bytes / Math.pow(k, safeIndex)) * 100) / 100 + ' ' + sizes[safeIndex];
 };
+
+/**
+ * Parseia valor monetário de input do usuário (aceita formato português ou americano)
+ * Exemplos:
+ * - "1500" → 1500
+ * - "1.500,00" (pt-BR) → 1500
+ * - "1,500.00" (en-US) → 1500
+ * 
+ * @param value - String com valor monetário
+ * @returns Número em reais
+ */
+export const parseCurrencyInput = (value: string | null | undefined): number | null => {
+  if (!value || typeof value !== 'string') return null;
+  
+  // Remove espaços em branco
+  let cleaned = value.trim();
+  if (!cleaned) return null;
+
+  // Remove "R$" se presente
+  cleaned = cleaned.replace(/R\$\s*/g, '').trim();
+  
+  // Se não contém separadores, assume número simples (1500)
+  if (!/[.,]/.test(cleaned)) {
+    const num = parseFloat(cleaned);
+    return isNaN(num) ? null : num;
+  }
+
+  // Detecta qual formato:
+  // - Se último separador é "," → formato pt-BR (1.500,00)
+  // - Se último separador é "." → formato en-US (1,500.00)
+  const lastDot = cleaned.lastIndexOf('.');
+  const lastComma = cleaned.lastIndexOf(',');
+  
+  let normalized = cleaned;
+  
+  if (lastDot > lastComma) {
+    // Formato: 1,500.00 (en-US) - trocar tem que remover vírgulas e manter ponto
+    normalized = cleaned.replace(/,/g, '');
+  } else {
+    // Formato: 1.500,00 (pt-BR) - remover pontos, trocar vírgula por ponto
+    normalized = cleaned.replace(/\./g, '').replace(',', '.');
+  }
+
+  const num = parseFloat(normalized);
+  return isNaN(num) || num < 0 ? null : num;
+};
+
+/**
+ * Converte reais (número decimal) para centavos (inteiro)
+ * Exemplo: 1500 → 150000
+ * 
+ * @param reais - Valor em reais
+ * @returns Valor em centavos
+ */
+export const reaisToCentavos = (reais: number | null | undefined): number => {
+  if (reais === null || reais === undefined) return 0;
+  return Math.round(reais * 100);
+};
+
+/**
+ * Converte centavos (inteiro) para reais (número decimal)
+ * Exemplo: 150000 → 1500
+ * 
+ * @param centavos - Valor em centavos
+ * @returns Valor em reais
+ */
+export const centavosToReais = (centavos: number | null | undefined): number => {
+  if (centavos === null || centavos === undefined) return 0;
+  return centavos / 100;
+};
+
+/**
+ * Constante de configuração de locale para moeda
+ */
+export const CURRENCY_LOCALE = {
+  locale: 'pt-BR',
+  currency: 'BRL',
+  decimalSeparator: ',',
+  thousandsSeparator: '.',
+  symbol: 'R$'
+} as const;

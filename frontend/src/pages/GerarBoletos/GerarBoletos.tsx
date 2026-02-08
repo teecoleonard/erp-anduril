@@ -205,11 +205,14 @@ export const GerarBoletos = () => {
       const dataFim = periodoFim ? new Date(periodoFim) : null;
       
       for (let parcela = 1; parcela <= quantidadeParcelas; parcela++) {
-        // Verificar se o boleto já existe
-        const boletoExistente = boletosExistentes.find(b => b.parcela === parcela);
+        // Verificar se o boleto já existe E NÃO está cancelado
+        // Se estiver cancelado, tratar como se não existisse para permitir regeção
+        const boletoExistente = boletosExistentes.find(
+          b => b.parcela === parcela && b.status !== 'cancelado'
+        );
         
-        // IMPORTANTE: Boletos já gerados (em qualquer status) não devem aparecer no filtro
-        // Apenas mostrar boletos virtuais (não gerados) para permitir geração
+        // IMPORTANTE: Boletos já gerados (em qualquer status EXCETO cancelado) não devem aparecer no filtro
+        // Apenas mostrar boletos virtuais (não gerados ou cancelados) para permitir geração
         if (!boletoExistente) {
           // Se não existe boleto, criar um virtual para exibição
           const valorParcelaAtual = parcela === 1 
@@ -296,9 +299,10 @@ export const GerarBoletos = () => {
           
           // Calcular todas as parcelas deste contrato
           for (let parcela = 1; parcela <= quantidadeParcelas; parcela++) {
-            // Verificar se já existe boleto em banco (qualquer status)
+            // Verificar se já existe boleto em banco (qualquer status EXCETO cancelado)
+            // Se estiver cancelado, tratar como se não existisse para permitir regeneração
             const boletoExistente = boletos.find(
-              b => b.contrato_id === contrato.id && b.parcela === parcela
+              b => b.contrato_id === contrato.id && b.parcela === parcela && b.status !== 'cancelado'
             );
             
             // Se NÃO existe boleto, criar virtual para exibição
@@ -852,6 +856,7 @@ export const GerarBoletos = () => {
                           <input
                             type="checkbox"
                             checked={isSelected}
+                            onChange={() => toggleParcelaSelecionada(boleto.id)}
                             className="parcela-checkbox"
                           />
                           <div className="parcela-content">
@@ -1012,6 +1017,7 @@ export const GerarBoletos = () => {
                                     <input 
                                       type="checkbox" 
                                       checked={isSelected}
+                                      onChange={() => toggleBoletoContratoSelecionado(boletoKey)}
                                       className="parcela-checkbox"
                                     />
                                     <div className="parcela-content">
