@@ -185,6 +185,21 @@ strong {
   gap: 8px;
 }
 
+/* Variação com 3 colunas para filtros com botões */
+.form-row-3col {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+}
+
+/* Input de data customizado - reduzido */
+.form-row-3col input[type="date"] {
+  padding: 6px 8px;
+  font-size: 11px;
+  height: 32px;
+  width: 100%;
+}
+
 /* USADO EM: Boletos, Empresa, CNAB, ContratoForm, TerrenoForm, ClienteForm, GerarBoletos */
 .form-field {
   display: flex;

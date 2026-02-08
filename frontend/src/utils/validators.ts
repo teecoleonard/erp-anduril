@@ -2,10 +2,10 @@ import { z } from 'zod';
 
 /**
  * Validação de CPF
+ * Aceita CPF com ou sem máscara: XXX.XXX.XXX-XX ou XXXXXXXXXXX
  */
 export const cpfSchema = z
   .string()
-  .regex(/^\d{3}\.\d{3}\.\d{3}-\d{2}$/, 'CPF inválido')
   .refine((cpf) => {
     const cleaned = cpf.replace(/\D/g, '');
     if (cleaned.length !== 11) return false;
@@ -33,10 +33,10 @@ export const cpfSchema = z
 
 /**
  * Validação de CNPJ
+ * Aceita CNPJ com ou sem máscara: XX.XXX.XXX/XXXX-XX ou XXXXXXXXXXXXXX
  */
 export const cnpjSchema = z
   .string()
-  .regex(/^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/, 'CNPJ inválido')
   .refine((cnpj) => {
     const cleaned = cnpj.replace(/\D/g, '');
     if (cleaned.length !== 14) return false;

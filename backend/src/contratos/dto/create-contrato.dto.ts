@@ -41,6 +41,7 @@ export class CreateContratoDto {
   valor_entrada?: number;
 
   @IsInt({ message: 'Número de parcelas é obrigatório e deve ser um número inteiro' })
+  @ValidateIf((o) => !o.pago_a_vista) // Só valida se NÃO é pago à vista
   @Min(1, { message: 'Número de parcelas deve ser maior que zero' })
   quantidade_parcelas!: number;
 
@@ -87,6 +88,10 @@ export class CreateContratoDto {
 
   @IsNumber({}, { message: 'Dia do vencimento é obrigatório' })
   dia_do_vencimento!: number; // Dia do mês escolhido para vencimento dos boletos
+
+  @IsOptional()
+  @IsBoolean({ message: 'pago_a_vista deve ser true ou false' })
+  pago_a_vista?: boolean; // Flag para contrato pago à vista (sem parcelamento, nasce finalizado)
 
   @IsOptional()
   @IsEnum(StatusContrato, {

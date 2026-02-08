@@ -62,11 +62,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   dialog: {
     showSaveDialog: (options: DialogOptions) =>
-      ipcRenderer.invoke('dialog:showSaveDialog', options),
+      ipcRenderer.invoke('dialog:show-save-dialog', options),
     showOpenDialog: (options: DialogOptions) =>
-      ipcRenderer.invoke('dialog:showOpenDialog', options),
+      ipcRenderer.invoke('dialog:show-open-dialog', options),
     showOpenDirectoryDialog: (options?: DialogOptions) =>
-      ipcRenderer.invoke('dialog:showOpenDirectoryDialog', options),
+      ipcRenderer.invoke('dialog:show-open-directory-dialog', options),
   },
   file: {
     save: (filePath: string, data: string) => ipcRenderer.invoke('file:save', { filePath, data }),
@@ -103,11 +103,11 @@ contextBridge.exposeInMainWorld('electron', {
   },
   dialog: {
     showSaveDialog: (options: DialogOptions) =>
-      ipcRenderer.invoke('dialog:showSaveDialog', options),
+      ipcRenderer.invoke('dialog:show-save-dialog', options),
     showOpenDialog: (options: DialogOptions) =>
-      ipcRenderer.invoke('dialog:showOpenDialog', options),
+      ipcRenderer.invoke('dialog:show-open-dialog', options),
     showOpenDirectoryDialog: (options?: DialogOptions) =>
-      ipcRenderer.invoke('dialog:showOpenDirectoryDialog', options),
+      ipcRenderer.invoke('dialog:show-open-directory-dialog', options),
   },
   file: {
     save: (filePath: string, data: string) => ipcRenderer.invoke('file:save', { filePath, data }),

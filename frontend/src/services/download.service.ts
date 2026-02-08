@@ -29,6 +29,15 @@ class DownloadService {
     serieTitulos?: string
   ): Promise<string> {
     try {
+      console.log('[DownloadService] ========== INICIANDO downloadRemessa ==========');
+      console.log('[DownloadService] Parâmetros:');
+      console.log('[DownloadService] - boletoIds:', boletoIds);
+      console.log('[DownloadService] - bancoCodigo:', bancoCodigo);
+      console.log('[DownloadService] - extensao:', extensao);
+      console.log('[DownloadService] - nomeArquivo:', nomeArquivo);
+      console.log('[DownloadService] - dataInicial:', dataInicial);
+      console.log('[DownloadService] - dataFinal:', dataFinal);
+
       // Gerar nome padrão se não fornecido
       const ext = extensao === 'REM' ? 'REM' : 'txt';
       const hoje = new Date();
@@ -39,7 +48,10 @@ class DownloadService {
       const nomeDefault = `CBR${ano}${mes}${dia}${hora}.${ext}`;
       const nomeArquivoFinal = nomeArquivo?.trim() || nomeDefault;
 
+      console.log('[DownloadService] - Nome arquivo final:', nomeArquivoFinal);
+
       // 1. Gerar remessa no backend
+      console.log('[DownloadService] Chamando /cnab/remessa/gerar no backend...');
       const response = await api.post('/cnab/remessa/gerar', {
         boleto_ids: boletoIds,
         banco_codigo: bancoCodigo,
@@ -50,24 +62,50 @@ class DownloadService {
         extensao_arquivo: extensao,
       });
 
+      console.log('[DownloadService] Resposta do backend recebida');
+      console.log('[DownloadService] - Response.data keys:', Object.keys(response.data));
+      console.log('[DownloadService] - Response.data completo:', JSON.stringify(response.data, null, 2));
+
       const { conteudo } = response.data;
+
+      console.log('[DownloadService] - conteudo type:', typeof conteudo);
+      console.log('[DownloadService] - conteudo length:', conteudo ? (conteudo as string).length : 'undefined');
+      console.log('[DownloadService] - conteudo value:', conteudo ? (conteudo as string).substring(0, 100) + '...' : 'UNDEFINED');
+
+      if (!conteudo) {
+        console.error('[DownloadService] ❌ ERRO: conteudo é undefined ou vazio!');
+        throw new Error('Remessa gerada mas conteúdo vazio. Verifique os logs do backend.');
+      }
 
       // 2. Se está no Electron, usa dialog nativo
       if (this.isElectron()) {
+        console.log('[DownloadService] Ambiente: Electron');
         const filePath = await electronDialogService.showSaveDialog(nomeArquivoFinal);
 
         if (!filePath) {
           throw new Error('Operação cancelada pelo usuário');
         }
 
+        console.log('[DownloadService] Salvando arquivo em:', filePath);
+        console.log('[DownloadService] Tamanho do conteúdo:', (conteudo as string).length, 'bytes');
+        
         await electronDialogService.saveFile(filePath, conteudo);
+        
+        console.log('[DownloadService] ✅ Arquivo salvo com sucesso!');
+        console.log('[DownloadService] ==================================================');
         return filePath;
       }
 
       // 3. Se está no navegador, usa download direto (Blob)
+      console.log('[DownloadService] Ambiente: Navegador');
       return this.downloadViaBrowser(conteudo, nomeArquivoFinal);
     } catch (error) {
+      console.error('[DownloadService] ❌ ERRO em downloadRemessa:');
       const apiError = error as any;
+      console.error('[DownloadService] - Tipo:', error?.constructor?.name);
+      console.error('[DownloadService] - Mensagem:', apiError?.message);
+      console.error('[DownloadService] - Erro completo:', apiError);
+      
       if (apiError.message === 'Operação cancelada pelo usuário') {
         throw error;
       }

@@ -1003,11 +1003,12 @@ export class DatabaseService implements OnModuleInit {
         .prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='boletos'")
         .get() as { sql: string } | undefined;
 
-      if (!schemaAtual || schemaAtual.sql.includes("'baixado'")) {
-        return; // Já tem 'baixado' no CHECK constraint ou não foi possível verificar
+      // Se já tem 'aberto_parcialmente' na constraint, não precisa migrar
+      if (schemaAtual && schemaAtual.sql.includes("'aberto_parcialmente'")) {
+        return; // Já tem 'aberto_parcialmente' no CHECK constraint
       }
 
-      this.logger.log('Migrando tabela boletos para incluir status "baixado" no CHECK constraint', 'DatabaseService');
+      this.logger.log('Migrando tabela boletos para incluir status "aberto_parcialmente" no CHECK constraint', 'DatabaseService');
 
       // Usar transação para garantir atomicidade da migração
       // Se qualquer operação falhar, todas serão revertidas automaticamente
@@ -1026,7 +1027,7 @@ export class DatabaseService implements OnModuleInit {
             data_vencimento DATE NOT NULL,
             data_pagamento DATE,
             valor_pago REAL,
-            status TEXT DEFAULT 'aberto' CHECK(status IN ('aberto', 'liquidado', 'baixado', 'cancelado', 'vencido', 'rejeitado')),
+            status TEXT DEFAULT 'aberto' CHECK(status IN ('aberto', 'aberto_parcialmente', 'liquidado', 'baixado', 'cancelado', 'vencido', 'rejeitado')),
             codigo_barras TEXT,
             linha_digitavel TEXT,
             observacoes TEXT,

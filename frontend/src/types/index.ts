@@ -78,6 +78,7 @@ export interface Contrato {
   saldo_devedor: number;
   valor_total: number;
   quantidade_parcelas: number;
+  parcelas_liquidadas?: number; // ✨ Número de parcelas liquidadas (status 'liquidado' ou 'baixado')
   dia_do_vencimento?: number; // Dia do mês para vencimento de boletos
   indice_de_reajuste?: number;
   data_do_ultimo_reajuste?: string;

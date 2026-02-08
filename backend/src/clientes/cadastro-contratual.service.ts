@@ -75,6 +75,10 @@ export class CadastroContratualService {
 
   async create(createDto: CreateCadastroContratualDto): Promise<CadastroContratual> {
     const db = this.databaseService.getDb();
+    
+    console.log('[DEBUG] Criando novo cadastro contratual');
+    console.log('[DEBUG] Nome:', createDto.nome_completo);
+    console.log('[DEBUG] CPF/CNPJ:', createDto.cpf_cnpj);
 
     // Nota: A validação de CPF/CNPJ é feita pelo ValidationPipe através do decorator @IsCPFouCNPJ()
     // no DTO. O ValidationPipe sempre valida antes de chamar o serviço e lança BadRequestException
@@ -88,6 +92,7 @@ export class CadastroContratualService {
         : documentoLimpo.length === 14
         ? 'CNPJ inválido. Verifique os dígitos verificadores.'
         : 'CPF ou CNPJ inválido. Verifique os dígitos verificadores.';
+      console.log('[DEBUG] CPF/CNPJ inválido na criação');
       throw new BadRequestException(mensagemErro);
     }
 
@@ -97,6 +102,7 @@ export class CadastroContratualService {
       .get(createDto.cpf_cnpj);
 
     if (exists) {
+      console.log('[DEBUG] CPF/CNPJ duplicado encontrado na criação');
       throw new ConflictException('CPF/CNPJ já cadastrado');
     }
 
@@ -212,21 +218,21 @@ export class CadastroContratualService {
       campos.push('cartorio_do_casamento');
       valores.push(createDto.cartorio_do_casamento);
     }
-    if (createDto.regime_diferente_de_comunhao_parcial) {
+    if (createDto.regime_diferente_de_comunhao_parcial !== undefined) {
       campos.push('regime_diferente_de_comunhao_parcial');
-      valores.push(createDto.regime_diferente_de_comunhao_parcial);
+      valores.push(createDto.regime_diferente_de_comunhao_parcial ? 'sim' : 'nao');
     }
-    if (createDto.escritura_de_pacto_antenupcial) {
+    if (createDto.escritura_de_pacto_antenupcial !== undefined) {
       campos.push('escritura_de_pacto_antenupcial');
-      valores.push(createDto.escritura_de_pacto_antenupcial);
+      valores.push(createDto.escritura_de_pacto_antenupcial ? 'sim' : 'nao');
     }
     if (createDto.dados_de_registro_do_pacto) {
       campos.push('dados_de_registro_do_pacto');
       valores.push(createDto.dados_de_registro_do_pacto);
     }
-    if (createDto.uniao_estavel) {
+    if (createDto.uniao_estavel !== undefined) {
       campos.push('uniao_estavel');
-      valores.push(createDto.uniao_estavel);
+      valores.push(createDto.uniao_estavel ? 'sim' : 'nao');
     }
     if (createDto.dados_da_escritura_publica_de_uniao_estavel) {
       campos.push('dados_da_escritura_publica_de_uniao_estavel');
@@ -284,7 +290,7 @@ export class CadastroContratualService {
       .prepare('SELECT * FROM cadastro_contratual ORDER BY nome_completo ASC')
       .all() as CadastroContratual[];
 
-    return cadastros;
+    return cadastros.map(c => this.convertStringBooleansToBoolean(c));
   }
 
   async findOne(id: number): Promise<CadastroContratual> {
@@ -297,7 +303,28 @@ export class CadastroContratualService {
       throw new NotFoundException(`Cadastro contratual com ID ${id} não encontrado`);
     }
 
-    return cadastro;
+    // Converter campos de 'sim'/'nao' para boolean
+    return this.convertStringBooleansToBoolean(cadastro);
+  }
+
+  private convertStringBooleansToBoolean(cadastro: any): CadastroContratual {
+    console.log('[DEBUG] Convertendo strings booleanas para boolean');
+    console.log('[DEBUG]   regime_diferente_de_comunhao_parcial (raw):', cadastro.regime_diferente_de_comunhao_parcial);
+    console.log('[DEBUG]   escritura_de_pacto_antenupcial (raw):', cadastro.escritura_de_pacto_antenupcial);
+    console.log('[DEBUG]   uniao_estavel (raw):', cadastro.uniao_estavel);
+    
+    const converted = {
+      ...cadastro,
+      regime_diferente_de_comunhao_parcial: cadastro.regime_diferente_de_comunhao_parcial === 'sim',
+      escritura_de_pacto_antenupcial: cadastro.escritura_de_pacto_antenupcial === 'sim',
+      uniao_estavel: cadastro.uniao_estavel === 'sim',
+    };
+    
+    console.log('[DEBUG]   regime_diferente_de_comunhao_parcial (convertido):', converted.regime_diferente_de_comunhao_parcial);
+    console.log('[DEBUG]   escritura_de_pacto_antenupcial (convertido):', converted.escritura_de_pacto_antenupcial);
+    console.log('[DEBUG]   uniao_estavel (convertido):', converted.uniao_estavel);
+    
+    return converted;
   }
 
   async update(id: number, updateDto: UpdateCadastroContratualDto): Promise<CadastroContratual> {
@@ -307,13 +334,11 @@ export class CadastroContratualService {
     const db = this.databaseService.getDb();
 
     // Se CPF/CNPJ está sendo atualizado, validar
-    // Nota: A validação de CPF/CNPJ é feita pelo ValidationPipe através do decorator @IsCPFouCNPJ()
-    // no DTO. O ValidationPipe sempre valida antes de chamar o serviço e lança BadRequestException
-    // automaticamente se a validação falhar. Em uso normal da API, CPF/CNPJ inválido nunca chegará
-    // aqui. A validação abaixo é mantida apenas como segurança adicional caso o serviço seja
-    // chamado diretamente (bypassing o ValidationPipe), mas em produção isso não deve acontecer.
     if (updateDto.cpf_cnpj) {
+      console.log('\n🔍 [CPF] Recebido:', updateDto.cpf_cnpj);
+      
       if (!validarCPFouCNPJ(updateDto.cpf_cnpj)) {
+        console.log('❌ [CPF] FALHOU na validação de dígitos');
         const documentoLimpo = updateDto.cpf_cnpj.replace(/\D/g, '');
         const mensagemErro = documentoLimpo.length === 11
           ? 'CPF inválido. Verifique os dígitos verificadores.'
@@ -322,14 +347,29 @@ export class CadastroContratualService {
           : 'CPF ou CNPJ inválido. Verifique os dígitos verificadores.';
         throw new BadRequestException(mensagemErro);
       }
+      console.log('✅ [CPF] Validação de dígitos OK');
 
-      // Validar CPF/CNPJ duplicado
-      const exists = db
-        .prepare('SELECT id FROM cadastro_contratual WHERE cpf_cnpj = ? AND id != ?')
-        .get(updateDto.cpf_cnpj, id);
+      // Validar CPF/CNPJ duplicado (comparar sem formatação para evitar problemas)
+      const documentoNovoLimpo = updateDto.cpf_cnpj.replace(/\D/g, '');
+      const cadastroAtual = await this.findOne(id);
+      const documentoAtualLimpo = cadastroAtual.cpf_cnpj.replace(/\D/g, '');
+      
+      console.log('📊 [CPF] Novo:', documentoNovoLimpo, '| Antigo:', documentoAtualLimpo);
+      
+      // Se o CPF mudou, verificar se já existe outro registro com esse CPF
+      if (documentoNovoLimpo !== documentoAtualLimpo) {
+        console.log('⚠️  [CPF] Alterado - checando duplicata...');
+        const exists = db
+          .prepare('SELECT id FROM cadastro_contratual WHERE cpf_cnpj = ? AND id != ?')
+          .get(updateDto.cpf_cnpj, id);
 
-      if (exists) {
-        throw new ConflictException('CPF/CNPJ já cadastrado para outro cadastro');
+        if (exists) {
+          console.log('❌ [CPF] Duplicado encontrado!');
+          throw new ConflictException('CPF/CNPJ já cadastrado para outro cadastro');
+        }
+        console.log('✅ [CPF] Sem duplicatas');
+      } else {
+        console.log('✅ [CPF] Não alterado - permitindo edição');
       }
     }
 
@@ -364,10 +404,17 @@ export class CadastroContratualService {
       folhas: updateDto.folhas,
       termo_matricula: updateDto.termo_matricula,
       cartorio_do_casamento: updateDto.cartorio_do_casamento,
-      regime_diferente_de_comunhao_parcial: updateDto.regime_diferente_de_comunhao_parcial,
-      escritura_de_pacto_antenupcial: updateDto.escritura_de_pacto_antenupcial,
+      // Converter booleans para 'sim'/'nao' pois o banco espera TEXT
+      regime_diferente_de_comunhao_parcial: updateDto.regime_diferente_de_comunhao_parcial !== undefined
+        ? (updateDto.regime_diferente_de_comunhao_parcial ? 'sim' : 'nao')
+        : undefined,
+      escritura_de_pacto_antenupcial: updateDto.escritura_de_pacto_antenupcial !== undefined
+        ? (updateDto.escritura_de_pacto_antenupcial ? 'sim' : 'nao')
+        : undefined,
       dados_de_registro_do_pacto: updateDto.dados_de_registro_do_pacto,
-      uniao_estavel: updateDto.uniao_estavel,
+      uniao_estavel: updateDto.uniao_estavel !== undefined
+        ? (updateDto.uniao_estavel ? 'sim' : 'nao')
+        : undefined,
       dados_da_escritura_publica_de_uniao_estavel: updateDto.dados_da_escritura_publica_de_uniao_estavel,
       cpf_do_conjuge_companheiro: updateDto.cpf_do_conjuge_companheiro,
       rg_do_conjuge_companheiro: updateDto.rg_do_conjuge_companheiro,
@@ -395,10 +442,16 @@ export class CadastroContratualService {
     fields.push('updated_at = CURRENT_TIMESTAMP');
 
     // Executar atualização (id é passado separadamente para o WHERE)
+    console.log('[DEBUG] Executando UPDATE no cadastro ID:', id);
+    console.log('[DEBUG] Campos a atualizar:', fields);
+    console.log('[DEBUG] Valores:', values);
+    
     db.prepare(`UPDATE cadastro_contratual SET ${fields.join(', ')} WHERE id = ?`).run(
       ...values,
       id,
     );
+    
+    console.log('[DEBUG] UPDATE executado com sucesso');
 
     // Atualizar cadastro simplificado se campos relevantes mudaram
     await this.atualizarCadastroSimplificado(id);
@@ -469,6 +522,8 @@ export class CadastroContratualService {
    */
   private async atualizarCadastroSimplificado(cadastroContratualId: number): Promise<void> {
     const db = this.databaseService.getDb();
+    console.log('[DEBUG] Atualizando cadastro simplificado para ID:', cadastroContratualId);
+    
     const cadastro = await this.findOne(cadastroContratualId);
 
     // Verificar se existe cadastro simplificado
@@ -477,6 +532,7 @@ export class CadastroContratualService {
       .get(cadastroContratualId) as { id: number } | undefined;
 
     if (simplificado) {
+      console.log('[DEBUG] Cadastro simplificado encontrado (ID:', simplificado.id, ') - atualizando');
       // Atualizar campos que são copiados do cadastro contratual
       db.prepare(
         `UPDATE cadastro_simplificado 
@@ -496,9 +552,12 @@ export class CadastroContratualService {
         cadastro.telefone ?? null,
         cadastroContratualId,
       );
+      console.log('[DEBUG] Cadastro simplificado atualizado com sucesso');
     } else {
+      console.log('[DEBUG] Cadastro simplificado NÃO encontrado - criando novo');
       // Criar se não existir
       await this.criarCadastroSimplificado(cadastroContratualId);
+      console.log('[DEBUG] Novo cadastro simplificado criado');
     }
   }
 }

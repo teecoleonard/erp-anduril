@@ -448,3 +448,11 @@
   font-family: 'Roboto', sans-serif;
   font-size: 11px;
 }
+
+/* Estilo para o campo de filtro com botões */
+
+
+.filter-buttons small {
+  color: #7f8c8d;
+  font-weight: normal;
+}

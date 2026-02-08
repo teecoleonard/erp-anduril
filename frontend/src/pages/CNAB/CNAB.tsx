@@ -43,11 +43,31 @@ export const CNAB = () => {
   });
 
   // Filtrar apenas boletos SEM remessa (numero_remessa vazio)
-  const boletos = (listQuery.data || []).filter(b => !b.numero_remessa);
+  const todosBoletos = (listQuery.data || []).filter(b => !b.numero_remessa);
+  
+  // Aplicar filtro de data - mostra vazio se não houver datas
+  const boletos = (dataInicial || dataFinal)
+    ? todosBoletos.filter(boleto => {
+        const dataVencimento = boleto.data_vencimento;
+        
+        // Se data_inicial foi fornecida, boleto deve estar >= data_inicial
+        if (dataInicial && dataVencimento < dataInicial) {
+          return false;
+        }
+        
+        // Se data_final foi fornecida, boleto deve estar <= data_final
+        if (dataFinal && dataVencimento > dataFinal) {
+          return false;
+        }
+        
+        return true;
+      })
+    : [];
+
   const isLoading = listQuery.isLoading;
 
   // Verificar se dados da empresa estão configurados
-  const dadosEmpresaConfigurados = empresa && 
+  const dadosEmpresaConfigurados = empresa &&
     empresa.tipo_inscricao && 
     empresa.numero_inscricao && 
     empresa.nome_empresa;
@@ -59,6 +79,31 @@ export const CNAB = () => {
         : [...prev, boletoId];
       return newSelection;
     });
+  };
+
+  const handleApplyFilter = () => {
+    // Validar datas
+    if (dataInicial && dataFinal && dataInicial > dataFinal) {
+      notificationService.error(
+        'Datas inválidas',
+        'A data inicial deve ser anterior ou igual à data final.'
+      );
+      return;
+    }
+
+    // Limpar seleção anterior se o filtro mudou
+    setSelectedBoletos([]);
+    
+    notificationService.info(
+      'Filtro aplicado',
+      `${boletos.length} boleto(s) encontrado(s) no período`
+    );
+  };
+
+  const handleClearFilter = () => {
+    setDataInicial('');
+    setDataFinal('');
+    setSelectedBoletos([]);
   };
 
   const handleSelectAll = () => {
@@ -143,6 +188,16 @@ export const CNAB = () => {
     }
 
     try {
+      console.log('[CNAB] ========== INICIANDO GERAÇÃO DE REMESSA ==========');
+      console.log('[CNAB] Parâmetros:');
+      console.log('[CNAB] - Boletos selecionados:', selectedBoletos.length, 'IDs:', selectedBoletos);
+      console.log('[CNAB] - Banco código:', bancoCodigo);
+      console.log('[CNAB] - Extensão:', extensaoArquivo);
+      console.log('[CNAB] - Nome arquivo:', nomeArquivo);
+      console.log('[CNAB] - Data inicial:', dataInicial);
+      console.log('[CNAB] - Data final:', dataFinal);
+      console.log('[CNAB] - Série títulos:', serieTitulos);
+
       const filePath = await downloadService.downloadRemessa(
         selectedBoletos,
         bancoCodigo,
@@ -153,6 +208,9 @@ export const CNAB = () => {
         serieTitulos?.trim() || undefined
       );
 
+      console.log('[CNAB] ✅ Remessa gerada com sucesso!');
+      console.log('[CNAB] - Arquivo salvo em:', filePath);
+      console.log('[CNAB] ==============================================');
 
       notificationService.success(
         'Remessa gerada e salva com sucesso!',
@@ -171,8 +229,15 @@ export const CNAB = () => {
       setNomeArquivo('');
       setExtensaoArquivo('txt');
     } catch (error: any) {
+      console.error('[CNAB] ❌ ERRO ao gerar remessa:');
+      console.error('[CNAB] - Tipo de erro:', error?.name);
+      console.error('[CNAB] - Mensagem:', error?.message);
+      console.error('[CNAB] - Detalhes completos:', error);
+      console.error('[CNAB] - Stack:', error?.stack);
+      
       // Se o usuário cancelou o dialog de save, não mostra erro
       if (error.message === 'Operação cancelada pelo usuário') {
+        console.log('[CNAB] - Operação cancelada pelo usuário');
         return;
       }
 
@@ -507,37 +572,6 @@ export const CNAB = () => {
                 <small>Versão do layout CNAB 240 implementada</small>
               </div>
             </div>
-
-            <div className="form-row">
-              <div className="form-field">
-                <label>
-                  <p>Data Inicial</p>
-                </label>
-                <input
-                  type="date"
-                  value={dataInicial}
-                  onChange={(e) => {
-                    setDataInicial(e.target.value);
-                  }}
-                />
-                <small>Data inicial para filtrar boletos (opcional)</small>
-              </div>
-
-              <div className="form-field">
-                <label>
-                  <p>Data Final</p>
-                </label>
-                <input
-                  type="date"
-                  value={dataFinal}
-                  onChange={(e) => {
-                    setDataFinal(e.target.value);
-                  }}
-                />
-                <small>Data final para filtrar boletos (opcional)</small>
-              </div>
-            </div>
-
             <div className="form-row">
               <div className="form-field">
                 <label>
@@ -618,62 +652,135 @@ export const CNAB = () => {
               </div>
             </div>
           </div>
+          {/* Aviso sobre datas obrigatórias */}
+          <div style={{ padding: '12px', backgroundColor: '#fff3cd', border: '1px solid #ffeaa7', borderRadius: '4px', margin: '10px', color: '#856404' }}>
+            <strong>⚠️ Atenção:</strong> Preencha as datas inicial e final para filtrar e selecionar os boletos da remessa.
+          </div>
+          {/* Layout em 2 colunas: Filtro à esquerda, Boletos à direita */}
+          <div style={{ display: 'grid', gridTemplateColumns: '300px 1fr', gap: '20px', marginTop: '10px', paddingLeft: '10px' }}>
+            {/* Coluna Esquerda - Filtros */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '16px', backgroundColor: '#f8f9fa', borderRadius: '6px', border: '1px solid #dee2e6', height: 'fit-content' }}>
+              <div style={{ marginBottom: '8px' }}>
+                <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: '#2c3e50', marginBottom: '6px' }}>
+                  Data Inicial
+                </label>
+                <input
+                  type="date"
+                  value={dataInicial}
+                  onChange={(e) => setDataInicial(e.target.value)}
+                  style={{ width: '100%', padding: '6px 8px', fontSize: '11px', height: '32px', borderRadius: '3px', border: '1px solid #dee2e6' }}
+                />
+                <small style={{ display: 'block', marginTop: '4px', color: '#7f8c8d' }}>Obrigatório</small>
+              </div>
 
-          <div className="form-section-cnab">
-            <div className="boletos-header">
-              <h3>Selecionar Boletos</h3>
-              <button
-                type="button"
-                className="btn-secondary btn-sm"
-                onClick={handleSelectAll}
-              >
-                {selectedBoletos.length === boletos.length ? 'Desmarcar Todos' : 'Selecionar Todos'}
-              </button>
-            </div>
-            <p className="selected-count">
-              {selectedBoletos.length} de {boletos.length} boletos selecionados
-              {selectedBoletos.length > 10000 && (
-                <span className="warning-text">
-                  ⚠️ Limite de 10.000 boletos excedido!
-                </span>
-              )}
-            </p>
+              <div style={{ marginBottom: '8px' }}>
+                <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: '#2c3e50', marginBottom: '6px' }}>
+                  Data Final
+                </label>
+                <input
+                  type="date"
+                  value={dataFinal}
+                  onChange={(e) => setDataFinal(e.target.value)}
+                  style={{ width: '100%', padding: '6px 8px', fontSize: '11px', height: '32px', borderRadius: '3px', border: '1px solid #dee2e6' }}
+                />
+                <small style={{ display: 'block', marginTop: '4px', color: '#7f8c8d' }}>Obrigatório</small>
+              </div>
 
-            {isLoading ? (
-              <LoadingSpinner message="Carregando boletos..." size="small" />
-            ) : boletos.length === 0 ? (
-              <div className="empty-state">Nenhum boleto pendente encontrado</div>
-            ) : (
-              <div className="boletos-list">
-                {boletos.map((boleto) => (
-                  <div
-                    key={boleto.id}
-                    className={`boleto-item ${selectedBoletos.includes(boleto.id) ? 'selected' : ''}`}
-                    onClick={() => handleToggleBoleto(boleto.id)}
+              <div style={{ display: 'flex', gap: '6px', flexDirection: 'column' }}>
+                <button
+                  type="button"
+                  className="btn-cancel"
+                  onClick={handleApplyFilter}
+                  disabled={!dataInicial && !dataFinal}
+                  style={{ width: '100%' }}
+                >
+                  Filtrar
+                </button>
+                {(dataInicial || dataFinal) && (
+                  <button
+                    type="button"
+                    className="btn-cancel"
+                    onClick={handleClearFilter}
+                    style={{ width: '100%', opacity: 0.8 }}
                   >
-                    <input
-                      type="checkbox"
-                      checked={selectedBoletos.includes(boleto.id)}
-                      onChange={() => handleToggleBoleto(boleto.id)}
-                      onClick={(e) => e.stopPropagation()}
-                    />
-                    <div className="boleto-info">
-                      <div className="boleto-main">
-                        <strong>{boleto.numero_boleto}</strong>
-                        <span className="boleto-value">{formatCurrency(boleto.valor_parcela)}</span>
-                      </div>
-                      <div className="boleto-details">
-                        <span>Vencimento: {formatDate(boleto.data_vencimento)}</span>
-                        <span>Parcela: {boleto.parcela}</span>
-                        {boleto.nosso_numero && (
-                          <span>Nosso Número: {boleto.nosso_numero}</span>
-                        )}
+                    Limpar
+                  </button>
+                )}
+              </div>
+
+              <div style={{ padding: '8px', backgroundColor: '#e8f4f8', borderRadius: '3px', borderLeft: '3px solid #3498db' }}>
+                <small style={{ color: '#2c3e50', fontWeight: 500 }}>
+                  {(dataInicial || dataFinal) ? '✓ Filtro ativo' : '⏱️ Aguardando filtro'}
+                </small>
+              </div>
+            </div>
+
+            {/* Coluna Direita - Boletos */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '8px', borderBottom: '2px solid #dee2e6' }}>
+                <h3 style={{ margin: 0, color: '#2c3e50', fontSize: '13px', fontWeight: 600 }}>Selecionar Boletos</h3>
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  onClick={handleSelectAll}
+                >
+                  {selectedBoletos.length === boletos.length ? 'Desmarcar Todos' : 'Selecionar Todos'}
+                </button>
+              </div>
+
+              <p style={{ margin: '8px 0', fontSize: '11px', color: '#495057', fontWeight: 500 }}>
+                {selectedBoletos.length} de {boletos.length} selecionados
+                {selectedBoletos.length > 10000 && (
+                  <span style={{ color: '#e74c3c', display: 'block', marginTop: '4px' }}>
+                    ⚠️ Limite de 10.000 excedido
+                  </span>
+                )}
+              </p>
+
+              {/* Lista de boletos */}
+              {isLoading ? (
+                <LoadingSpinner message="Carregando..." size="small" />
+              ) : boletos.length === 0 ? (
+                <div style={{ padding: '40px 20px', textAlign: 'center', backgroundColor: '#f8f9fa', borderRadius: '6px' }}>
+                  <p style={{ margin: '0 0 4px 0', fontSize: '12px', color: '#495057' }}>
+                    {dataInicial || dataFinal ? 'Nenhum boleto neste período' : 'Nenhum boleto para exibir'}
+                  </p>
+                  <small style={{ color: '#7f8c8d' }}>
+                    {dataInicial || dataFinal ? 'Ajuste as datas e tente novamente' : 'Preencha os filtros acima'}
+                  </small>
+                </div>
+              ) : (
+                <div style={{ maxHeight: '400px', overflowY: 'auto', border: '1px solid #dee2e6', borderRadius: '4px' }}>
+                  {boletos.map((boleto) => (
+                    <div
+                      key={boleto.id}
+                      className={`boleto-item ${selectedBoletos.includes(boleto.id) ? 'selected' : ''}`}
+                      onClick={() => handleToggleBoleto(boleto.id)}
+                      style={{ cursor: 'pointer', padding: '12px', borderBottom: '1px solid #f0f0f0', backgroundColor: selectedBoletos.includes(boleto.id) ? '#d4edda' : 'white' }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedBoletos.includes(boleto.id)}
+                        onChange={() => handleToggleBoleto(boleto.id)}
+                        onClick={(e) => e.stopPropagation()}
+                        style={{ marginRight: '8px', cursor: 'pointer' }}
+                      />
+                      <div style={{ display: 'inline-block', width: 'calc(100% - 28px)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                          <strong style={{ fontSize: '11px', color: '#2c3e50' }}>{boleto.numero_boleto}</strong>
+                          <span style={{ fontSize: '11px', fontWeight: 600, color: '#27ae60' }}>{formatCurrency(boleto.valor_parcela)}</span>
+                        </div>
+                        <div style={{ fontSize: '10px', color: '#7f8c8d', display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
+                          <span>📅 {formatDate(boleto.data_vencimento)}</span>
+                          <span>📦 Parc. {boleto.parcela}</span>
+                          {boleto.nosso_numero && <span>🔢 {boleto.nosso_numero}</span>}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            )}
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="form-actions-footer">

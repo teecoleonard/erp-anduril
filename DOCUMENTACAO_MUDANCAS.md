@@ -1,18 +1,48 @@
-# Documentação de Mudanças - ERP Sistema
+# 📝 Documentação de Mudanças - ERP Anduril
 
-Data: Fevereiro 2026
+**Status:** ✅ Atualizado  
+**Data:** Fevereiro 7, 2026
+
+---
+
+## 🔔 LEIA PRIMEIRO
+
+**Para as últimas mudanças e mudanças recentes, consulte:**  
+👉 **[MUDANCAS_RECENTES.md](docs/MUDANCAS_RECENTES.md)** 
 
 ---
 
 ## 📋 Resumo Executivo
 
-Este documento descreve as principais mudanças implementadas no sistema ERP, organizadas por funcionalidade. As alterações incluem novos campos de modelo, melhorias na interface do usuário, e otimizações nas comunicações entre processos.
+Este documento foi consolidado e reorganizado. As mudanças implementadas no sistema ERP estão agora organizadas em:
+
+1. **[Mudanças Recentes](docs/MUDANCAS_RECENTES.md)** ← 🔥 **Foco em implementações de Fevereiro 2026**
+2. **[Índice de Documentação](docs/INDEX.md)** - Guia completo de todos os módulos
+3. **[Estrutura de Documentação](docs/ESTRUTURA_DOCUMENTACAO.md)** - Mapa completo da documentação
+4. **[Análises de Implementação](docs/analises-implementacao/)** - Documentação técnica detalhada
 
 ---
 
-## 🎯 Mudanças por Funcionalidade
+## 🚀 Commit Mais Recente
 
-### 1. Adição do Campo "Custo" aos Modelos
+```
+feat: implementar campo de custo, ajuste de datas e melhorias na interface
+```
+
+**Principais mudanças:**
+- ✅ Campo "Custo" em Terrenos e Contratos
+- ✅ Ajuste manual de data de vencimento para contratos especiais
+- ✅ Otimização de IPC para abertura de links externos
+- ✅ Correção de tipos booleanos em Cliente
+- ✅ Melhorias de estilos e interface
+
+📖 **Veja detalhes em:** [MUDANCAS_RECENTES.md](docs/MUDANCAS_RECENTES.md)
+
+---
+
+## 📚 Documentação de Referência
+
+### Mudanças por Funcionalidade
 
 **Escopo:** Modelos de Terreno e Contrato
 
@@ -256,20 +286,28 @@ window.electronAPI.openExternal(url);
 
 - Campos de `custo` permitem valores decimais (até 2 casas)
 - Validação de datas de vencimento respeita regras de negócio
-- Links abertos pelo IPC mantêm a aplicação em primeiro plano
-- Tipos booleanos são retrocompatíveis com dados antigos via migração
 
 ---
 
-## 👥 Responsáveis
+## 🔗 Documentação Relacionada
 
-- **Backend:** Equipe de Backend
-- **Frontend:** Equipe de Frontend
-- **Desktop (Electron):** Equipe de Desktop
-- **Testes:** QA Team
+- **[MUDANCAS_RECENTES.md](docs/MUDANCAS_RECENTES.md)** - Detalhes das implementações recentes
+- **[ESTRUTURA_DOCUMENTACAO.md](docs/ESTRUTURA_DOCUMENTACAO.md)** - Onde encontrar todo documento
+- **[Análises de Implementação](docs/analises-implementacao/)** - Documentação técnica detalhada
+- **[Desenvolvimento](docs/desenvolvimento/)** - Fases de desenvolvimento e planejamento
 
 ---
 
-**Versão do Documento:** 1.0  
-**Última Atualização:** Fevereiro 2026  
-**Status:** Completo
+## 📊 Histórico de Versões
+
+| Versão | Data | Mudanças |
+|--------|------|----------|
+| 2.0 | Fev 7, 2026 | Reorganização completa da documentação |
+| 1.0 | Fev 2026 | Versão original consolidada |
+
+---
+
+**Versão do Documento:** 2.0  
+**Última Atualização:** Fevereiro 7, 2026  
+**Status:** ✅ Completo e Consolidado  
+**Responsável:** Sistema de Documentação

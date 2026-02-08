@@ -108,10 +108,34 @@ class ElectronDialogService {
     }
 
     try {
+      console.log('[ElectronDialogService] ========== saveFile ==========');
+      console.log('[ElectronDialogService] filePath:', filePath);
+      console.log('[ElectronDialogService] data type:', typeof data);
+      console.log('[ElectronDialogService] data length:', data ? data.length : 'undefined');
+      console.log('[ElectronDialogService] data is null:', data === null);
+      console.log('[ElectronDialogService] data is undefined:', data === undefined);
+      console.log('[ElectronDialogService] data first 100 chars:', data ? data.substring(0, 100) : 'N/A');
+
       const electronAPI = window.electronAPI!;
+      
+      // DEBUG: Construir o payload exatamente como será enviado
+      const payload = { filePath, data };
+      console.log('[ElectronDialogService] Payload a enviar:');
+      console.log('[ElectronDialogService] - keys:', Object.keys(payload));
+      console.log('[ElectronDialogService] - filePath value:', payload.filePath);
+      console.log('[ElectronDialogService] - data value sample:', payload.data ? (payload.data as string).substring(0, 50) : 'UNDEFINED');
+      
+      console.log('[ElectronDialogService] Chamando electronAPI.file.save()...');
       await electronAPI.file.save(filePath, data);
+      
+      console.log('[ElectronDialogService] ✅ Arquivo salvo com sucesso!');
+      console.log('[ElectronDialogService] =============================');
     } catch (error) {
-      console.error('Erro ao salvar arquivo:', error);
+      console.error('[ElectronDialogService] ❌ ERRO em saveFile:');
+      console.error('[ElectronDialogService] - Tipo:', error?.constructor?.name);
+      console.error('[ElectronDialogService] - Mensagem:', (error as any)?.message);
+      console.error('[ElectronDialogService] - Erro completo:', error);
+      console.error('[ElectronDialogService] - Stack:', (error as any)?.stack);
       throw error;
     }
   }
