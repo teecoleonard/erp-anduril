@@ -27,6 +27,12 @@ Gestão completa de contratos e sua relação com clientes.
 - Datas de vencimento e reajustes
 - Relação contrato-cliente
 
+**🔸 [Sub-módulo: Reajustes](./contratos/reajustes/)**
+- Solução de sincronização de saldo devedor
+- Arquitetura do sistema de reajustes
+- Guia de testes completo
+- Análise de reajustes a longo prazo (30+ anos)
+
 ---
 
 ### 3️⃣ [Terrenos](./terrenos/README.md)
@@ -37,6 +43,8 @@ Cadastro, gerenciamento e alertas de terrenos disponíveis.
 - Status dos terrenos
 - Sistema de alertas para terrenos reservados
 - Validação de dados
+
+**📁 [Guias Práticos](./terrenos/guias/)** - Passo-a-passo de operações comuns
 
 ---
 
@@ -51,6 +59,8 @@ Criação, gestão e liquidação de boletos bancários.
 - Status dos boletos
 - Liquidação manual
 
+**📁 [Guias Práticos](./boletos/guias/)** - Instruções passo-a-passo
+
 ---
 
 ### 5️⃣ [CNAB](./cnab/README.md)
@@ -63,6 +73,10 @@ Integração bancária com padrão CNAB 240 para remessas e retornos.
 - Diagnóstico de problemas
 - Vinculação remessa-retorno
 
+**📁 Organização por Tipo:**
+- **[Guias Práticos](./cnab/guias/)** - Como fazer (geração, importação)
+- **[Análises Técnicas](./cnab/analises/)** - Documentação de implementação e diagnóstico
+
 ---
 
 ### 6️⃣ [Empresa](./empresa/README.md)
@@ -72,6 +86,8 @@ Dados e configuração da empresa para operações bancárias.
 - Como configurar dados da empresa
 - Dados bancários necessários
 - CNPJ e informações legais
+
+**📁 [Configuração](./empresa/configuracao/)** - Guias de setup
 
 ---
 
@@ -93,6 +109,8 @@ Funcionalidades gerais de sistema, backup e gerenciamento de banco de dados.
 - Gerenciamento de banco de dados
 - Restauração de backups
 - Visualização de informações
+
+**📁 [Backup e Restauração](./sistema/backup/)** - Guias de operação
 
 ---
 
