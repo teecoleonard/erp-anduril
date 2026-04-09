@@ -424,7 +424,7 @@ export class ContratosService {
     db.prepare(
       `UPDATE boletos 
        SET status = 'vencido', updated_at = CURRENT_TIMESTAMP 
-       WHERE status = 'aberto' 
+       WHERE status IN ('aberto', 'aberto_parcialmente') 
          AND data_vencimento < ?`,
     ).run(hojeStr);
 
@@ -437,7 +437,6 @@ export class ContratosService {
         INNER JOIN boletos b ON c.id = b.contrato_id
         WHERE b.data_vencimento < ?
           AND b.status IN ('aberto', 'aberto_parcialmente', 'vencido')
-          AND b.status IN ('aberto', 'vencido', 'aberto_parcialmente')
           AND c.status != 'inadimplente'
           AND c.status != 'cancelado'
           AND c.status != 'finalizado'`,

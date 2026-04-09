@@ -494,6 +494,9 @@ export class BoletosService {
           const dataVencimento = new Date(anoBase, mesBase + parcela, 1);
           
           // Ajustar para o dia_do_vencimento, respeitando limites do mês
+          const ultimoDiaDoMes = new Date(dataVencimento.getFullYear(), dataVencimento.getMonth() + 1, 0).getDate();
+          const diaFinal = Math.min(Number(contrato.dia_do_vencimento || 1), ultimoDiaDoMes);
+          dataVencimento.setDate(diaFinal);
 
           const dataVencimentoStr = dataVencimento.toISOString().split('T')[0];
           console.log(`  📅 Data vencimento calculada: ${dataVencimentoStr}`);
@@ -587,22 +590,8 @@ export class BoletosService {
           
           // Ajustar para o dia_do_vencimento, respeitando limites do mês
           const ultimoDiaDoMes = new Date(dataVencimento.getFullYear(), dataVencimento.getMonth() + 1, 0).getDate();
-          const diaFinal = Math.min(
-            Number(contrato.dia_do_vencimento || dataBase.getDate()),
-            ultimoDiaDoMesAjustado,
-          );
+          const diaFinal = Math.min(Number(contrato.dia_do_vencimento || 1), ultimoDiaDoMes);
           dataVencimento.setDate(diaFinal);
-
-          // Verificar se a data de vencimento corresponde ao mês/ano filtrado
-          const ultimoDiaDoMesAjustado = new Date(
-            dataVencimento.getFullYear(),
-            dataVencimento.getMonth() + 1,
-            0,
-          ).getDate();
-          const diaVencimento = Number(
-            contrato.dia_do_vencimento ?? dataVencimento.getDate(),
-          );
-          dataVencimento.setDate(Math.min(diaVencimento, ultimoDiaDoMes));
 
           if (dataVencimento.getMonth() + 1 === filtros.mes && dataVencimento.getFullYear() === filtros.ano) {
             const valorParcelaAtual = parcela === 1 
