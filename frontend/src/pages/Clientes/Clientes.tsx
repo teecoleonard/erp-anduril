@@ -158,6 +158,7 @@ export const Clientes = () => {
           <button
             className="btn-primary"
             onClick={() => setIsCreateModalOpen(true)}
+            data-testid="novo-cliente-btn"
           >
             Novo Cliente
           </button>
@@ -249,7 +250,7 @@ export const Clientes = () => {
               </tr>
             ) : (
               paginatedItems.map((cliente) => (
-                <tr key={cliente.id}>
+                <tr key={cliente.id} data-testid={`cliente-row-${cliente.id}`}>
                   <td>{cliente.id}</td>
                   <td>{cliente.nome_completo}</td>
                   <td>{formatCPFCNPJ(cliente.cpf_cnpj)}</td>
@@ -263,6 +264,7 @@ export const Clientes = () => {
                       <button
                         className="btn-edit"
                         onClick={() => setEditingId(cliente.id)}
+                        data-testid={`cliente-editar-${cliente.id}`}
                       >
                         Editar
                       </button>
@@ -270,6 +272,7 @@ export const Clientes = () => {
                         className="btn-delete"
                         onClick={() => setDeleteId(cliente.id)}
                         disabled={removeMutation.isPending}
+                        data-testid={`cliente-excluir-${cliente.id}`}
                       >
                         Excluir
                       </button>

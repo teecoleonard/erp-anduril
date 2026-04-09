@@ -17,10 +17,14 @@ export class DatabaseService implements OnModuleInit {
   ) {}
 
   onModuleInit() {
-    // Define localização do banco (AppData no Windows)
-    this.dbPath = process.env.NODE_ENV === 'production'
-      ? path.join(os.homedir(), 'AppData', 'Roaming', 'erp-anduril', 'database.sqlite')
-      : path.join(process.cwd(), 'database.sqlite');
+    // DB_PATH via env (Docker) → AppData (Windows prod) → cwd (dev)
+    if (process.env.DB_PATH) {
+      this.dbPath = process.env.DB_PATH;
+    } else if (process.env.NODE_ENV === 'production') {
+      this.dbPath = path.join(os.homedir(), 'AppData', 'Roaming', 'erp-anduril', 'database.sqlite');
+    } else {
+      this.dbPath = path.join(process.cwd(), 'database.sqlite');
+    }
 
     // Garante que diretório existe
     const dbDir = path.dirname(this.dbPath);

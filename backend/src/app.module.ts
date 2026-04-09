@@ -11,6 +11,7 @@ import { LoggerModule } from './common/logger/logger.module';
 import { BackupModule } from './backup/backup.module';
 import { EmpresaModule } from './empresa/empresa.module';
 import { ConfigModule } from './config/config.module';
+import { HealthModule } from './health/health.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { ConfigModule } from './config/config.module';
     ExportacaoModule,
     BackupModule,
     EmpresaModule,
+    HealthModule,
   ],
 })
 export class AppModule {}

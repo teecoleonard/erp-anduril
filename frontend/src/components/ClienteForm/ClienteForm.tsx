@@ -148,13 +148,14 @@ export const ClienteForm = ({ cliente, onSubmit, onCancel, isLoading, onHasChang
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="form-section">
+    <form onSubmit={handleSubmit(onSubmit)} className="form-section" data-testid="cliente-form">
       <h3>Dados Pessoais</h3>
         <FormField label="Nome Completo" error={errors.nome_completo?.message} required>
           <input
             type="text"
             {...register('nome_completo')}
             className={errors.nome_completo ? 'error' : ''}
+            data-testid="cliente-nome-input"
           />
         </FormField>
 
@@ -169,6 +170,7 @@ export const ClienteForm = ({ cliente, onSubmit, onCancel, isLoading, onHasChang
                   {...field}
                   className={errors.cpf_cnpj ? 'error' : ''}
                   placeholder="000.000.000-00 ou 00.000.000/0000-00"
+                  data-testid="cliente-cpf-input"
                 />
               )}
             />
@@ -391,7 +393,7 @@ export const ClienteForm = ({ cliente, onSubmit, onCancel, isLoading, onHasChang
         <button type="button" className="btn-secondary" onClick={onCancel} disabled={isLoading}>
           Cancelar
         </button>
-        <button type="submit" className="btn-primary" disabled={isLoading}>
+        <button type="submit" className="btn-primary" disabled={isLoading} data-testid="cliente-submit-btn">
           {isLoading ? 'Salvando...' : cliente ? 'Atualizar' : 'Criar'}
         </button>
       </div>

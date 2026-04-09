@@ -9,6 +9,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import * as fs from 'fs';
+import * as path from 'path';
 import { CnabService } from './cnab.service';
 import { GerarRemessaDto } from './dto/gerar-remessa.dto';
 import { ImportarRetornoDto } from './dto/importar-retorno.dto';
@@ -124,23 +125,29 @@ export class CnabController {
   @HttpCode(HttpStatus.OK)
   async testeDiscoDireto() {
     try {
-      const caminhoArquivo = 'E:\\coisas\\SI\\projets\\erp\\backend\\json\\retorno_perfeito.txt';
-      
-      // Ler como UTF-8
+      const caminhosCandidatos = [
+        process.env.CNAB_TESTE_DISCO_PATH,
+        'backend/json/retorno_perfeito.txt',
+        'json/retorno_perfeito.txt',
+      ].filter((caminho): caminho is string => Boolean(caminho));
+
+      const caminhoArquivo = caminhosCandidatos.find((caminho) =>
+        fs.existsSync(caminho),
+      );
+
+      if (!caminhoArquivo) {
+        throw new BadRequestException(
+          'Arquivo de teste não encontrado. Defina CNAB_TESTE_DISCO_PATH ou use backend/json/retorno_perfeito.txt.',
+        );
+      }
+
       const conteudo = fs.readFileSync(caminhoArquivo, 'utf-8');
-      
-      console.log('[TESTE DISCO] Arquivo lido do disco');
-      console.log('[TESTE DISCO] Total chars:', conteudo.length);
-      console.log('[TESTE DISCO] CharCode[0]:', conteudo.charCodeAt(0), "=", conteudo.charAt(0));
-      console.log('[TESTE DISCO] CharCode[140]:', conteudo.charCodeAt(140), "=", conteudo.charAt(140));
-      console.log('[TESTE DISCO] CharCode[141]:', conteudo.charCodeAt(141), "=", conteudo.charAt(141));
-      console.log('[TESTE DISCO] CharCode[142]:', conteudo.charCodeAt(142), "=", conteudo.charAt(142));
-      console.log('[TESTE DISCO] CharCode[143]:', conteudo.charCodeAt(143), "=", conteudo.charAt(143));
-      
-      // Processar como retorno
-      return await this.cnabService.processarRetornoConteudo(conteudo, 'retorno_perfeito.txt');
+
+      return await this.cnabService.processarRetornoConteudo(
+        conteudo,
+        'retorno_perfeito.txt',
+      );
     } catch (error: any) {
-      console.error('[TESTE DISCO] Erro:', error.message);
       throw new BadRequestException(`Erro ao ler arquivo: ${error.message}`);
     }
   }

@@ -15,7 +15,7 @@ export const Layout = ({ children }: LayoutProps) => {
 
   return (
     <div className="layout">
-      <nav className="layout-nav">
+      <nav className="layout-nav" data-testid="main-nav">
         <div className="layout-nav-container">
           <div className="layout-nav-header">
             <img src={logoPlaceholder} alt="ERP Anduril Logo" className="layout-logo" />
@@ -26,6 +26,7 @@ export const Layout = ({ children }: LayoutProps) => {
               <Link
                 to="/"
                 className={isActive('/') ? 'active' : ''}
+                data-testid="nav-dashboard"
               >
                 Dashboard
               </Link>
@@ -34,6 +35,7 @@ export const Layout = ({ children }: LayoutProps) => {
               <Link
                 to="/clientes"
                 className={isActive('/clientes') ? 'active' : ''}
+                data-testid="nav-clientes"
               >
                 Clientes
               </Link>
@@ -42,6 +44,7 @@ export const Layout = ({ children }: LayoutProps) => {
               <Link
                 to="/terrenos"
                 className={isActive('/terrenos') ? 'active' : ''}
+                data-testid="nav-terrenos"
               >
                 Terrenos
               </Link>
@@ -50,6 +53,7 @@ export const Layout = ({ children }: LayoutProps) => {
               <Link
                 to="/contratos"
                 className={isActive('/contratos') ? 'active' : ''}
+                data-testid="nav-contratos"
               >
                 Contratos
               </Link>
@@ -58,6 +62,7 @@ export const Layout = ({ children }: LayoutProps) => {
               <Link
                 to="/boletos"
                 className={isActive('/boletos') ? 'active' : ''}
+                data-testid="nav-boletos"
               >
                 Boletos
               </Link>
@@ -66,6 +71,7 @@ export const Layout = ({ children }: LayoutProps) => {
               <Link
                 to="/cnab"
                 className={isActive('/cnab') ? 'active' : ''}
+                data-testid="nav-cnab"
               >
                 CNAB
               </Link>
@@ -74,6 +80,7 @@ export const Layout = ({ children }: LayoutProps) => {
               <Link
                 to="/empresa"
                 className={isActive('/empresa') ? 'active' : ''}
+                data-testid="nav-empresa"
               >
                 Empresa
               </Link>
@@ -84,6 +91,7 @@ export const Layout = ({ children }: LayoutProps) => {
               to="/admin"
               className={`admin-link ${isActive('/admin') ? 'active' : ''}`}
               title="Painel de Administração"
+              data-testid="nav-admin"
             >
               <FaCog size={24} />
             </Link>

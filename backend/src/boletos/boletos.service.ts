@@ -494,9 +494,6 @@ export class BoletosService {
           const dataVencimento = new Date(anoBase, mesBase + parcela, 1);
           
           // Ajustar para o dia_do_vencimento, respeitando limites do mês
-          const ultimoDiaDoMes = new Date(dataVencimento.getFullYear(), dataVencimento.getMonth() + 1, 0).getDate();
-          const diaFinal = Math.min(diaVencimento, ultimoDiaDoMes);
-          dataVencimento.setDate(diaFinal);
 
           const dataVencimentoStr = dataVencimento.toISOString().split('T')[0];
           console.log(`  📅 Data vencimento calculada: ${dataVencimentoStr}`);
@@ -561,8 +558,12 @@ export class BoletosService {
         .all() as any[];
 
       for (const contrato of contratos) {
-        const dataBase = new Date(contrato.data_assinatura);
-        const diaBase = dataBase.getDate();
+        // CORREÇÃO: usar dia_do_vencimento em vez do dia da data de assinatura
+        // (consistente com os modos de geração por contrato_id e por intervalo de datas)
+        const [anoStr, mesStr] = contrato.data_assinatura.split('-');
+        const anoBase = parseInt(anoStr, 10);
+        const mesBase = parseInt(mesStr, 10) - 1; // 0-indexed
+        const diaVencimento = contrato.dia_do_vencimento;
 
         for (let parcela = 1; parcela <= contrato.quantidade_parcelas; parcela++) {
           // Verificar se o boleto para esta parcela específica já existe
@@ -580,25 +581,29 @@ export class BoletosService {
             console.log(`  🔄 [MÊS/ANO] Boleto cancelado ID ${boletoExistente.id} - Gerando novo número`);
           }
 
-          const dataVencimento = new Date(dataBase);
-          const mesBase = dataVencimento.getMonth(); // 0-11 (Janeiro = 0, Dezembro = 11)
-          const anoBase = dataVencimento.getFullYear();
-          const mesAlvo = mesBase + parcela;
+          // Criar data baseada na assinatura, mas sempre a partir do próximo mês
+          // Para parcela 1: mesBase + 1 (próximo mês), para parcela 2: mesBase + 2, etc.
+          const dataVencimento = new Date(anoBase, mesBase + parcela, 1);
           
-          // Calcular mês final (0-11) e ano final
-          // CORREÇÃO: A primeira parcela (parcela = 1) deve ser no mesmo mês da data base
-          // Então subtraímos 1 de mesAlvo antes de calcular o módulo
-          // Exemplo: mesBase = 0 (Janeiro), parcela = 1, mesAlvo = 1 -> mesFinal = 0 (Janeiro)
-          // Exemplo: mesBase = 0 (Janeiro), parcela = 12, mesAlvo = 12 -> mesFinal = 11 (Dezembro)
-          const mesFinal = (mesAlvo - 1) % 12;
-          const anoFinal = anoBase + Math.floor((mesAlvo - 1) / 12);
-          
-          dataVencimento.setFullYear(anoFinal, mesFinal, 1);
-          const ultimoDiaDoMes = new Date(anoFinal, mesFinal + 1, 0).getDate();
-          const diaFinal = Math.min(diaBase, ultimoDiaDoMes);
+          // Ajustar para o dia_do_vencimento, respeitando limites do mês
+          const ultimoDiaDoMes = new Date(dataVencimento.getFullYear(), dataVencimento.getMonth() + 1, 0).getDate();
+          const diaFinal = Math.min(
+            Number(contrato.dia_do_vencimento || dataBase.getDate()),
+            ultimoDiaDoMesAjustado,
+          );
           dataVencimento.setDate(diaFinal);
 
           // Verificar se a data de vencimento corresponde ao mês/ano filtrado
+          const ultimoDiaDoMesAjustado = new Date(
+            dataVencimento.getFullYear(),
+            dataVencimento.getMonth() + 1,
+            0,
+          ).getDate();
+          const diaVencimento = Number(
+            contrato.dia_do_vencimento ?? dataVencimento.getDate(),
+          );
+          dataVencimento.setDate(Math.min(diaVencimento, ultimoDiaDoMes));
+
           if (dataVencimento.getMonth() + 1 === filtros.mes && dataVencimento.getFullYear() === filtros.ano) {
             const valorParcelaAtual = parcela === 1 
               ? (contrato.primeira_parcela ?? contrato.valor_parcela) 
@@ -847,8 +852,9 @@ export class BoletosService {
         StatusBoleto.VENCIDO,
       ],
       [StatusBoleto.ABERTO_PARCIALMENTE]: [
-        StatusBoleto.BAIXADO, // Completar pagamento
+        StatusBoleto.BAIXADO,         // Completar pagamento
         StatusBoleto.ABERTO_PARCIALMENTE, // Atualizar valor pago
+        StatusBoleto.ABERTO,          // Reverter pagamento parcial (admin)
         StatusBoleto.CANCELADO,
       ],
       [StatusBoleto.LIQUIDADO]: [], // ✅ Não pode cancelar boletos liquidados por CNAB
@@ -857,9 +863,11 @@ export class BoletosService {
       [StatusBoleto.VENCIDO]: [
         StatusBoleto.BAIXADO,
         StatusBoleto.ABERTO_PARCIALMENTE,
+        StatusBoleto.ABERTO,          // Reabrir boleto vencido (admin correção)
         StatusBoleto.CANCELADO,
       ], // Vencido pode ser baixado manualmente ou pago parcialmente
     };
+
 
     if (!transicoesPermitidas[statusAtual]?.includes(novoStatus)) {
       throw new BadRequestException(

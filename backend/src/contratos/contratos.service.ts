@@ -436,12 +436,14 @@ export class ContratosService {
         FROM contratos c
         INNER JOIN boletos b ON c.id = b.contrato_id
         WHERE b.data_vencimento < ?
-          AND b.status IN ('aberto', 'vencido')
+          AND b.status IN ('aberto', 'aberto_parcialmente', 'vencido')
+          AND b.status IN ('aberto', 'vencido', 'aberto_parcialmente')
           AND c.status != 'inadimplente'
           AND c.status != 'cancelado'
           AND c.status != 'finalizado'`,
       )
       .all(dataLimiteStr) as { id: number }[];
+
 
     // Atualizar status para inadimplente
     for (const contrato of contratosInadimplentes) {

@@ -1,0 +1,15 @@
+# Dockerfile para desenvolvimento com Vite HMR
+FROM node:20-alpine
+
+WORKDIR /app
+
+COPY package.json package-lock.json* ./
+RUN npm install
+
+# Source é montado como volume no docker-compose.dev.yml
+COPY . .
+
+EXPOSE 5173
+
+# Vite deve escutar em 0.0.0.0 para ser acessível fora do container
+CMD ["npx", "vite", "--host", "0.0.0.0", "--port", "5173"]

@@ -350,6 +350,7 @@ export const CNAB = () => {
             className="btn-primary"
             onClick={() => setIsRemessaModalOpen(true)}
             disabled={isLoading}
+            data-testid="nova-remessa-btn"
           >
             Nova Remessa
           </button>
@@ -362,6 +363,7 @@ export const CNAB = () => {
             className="btn-primary"
             onClick={() => setIsRetornoModalOpen(true)}
             disabled={importarRetornoMutation.isPending}
+            data-testid="processar-retorno-btn"
           >
             Processar Retorno
           </button>
@@ -669,6 +671,7 @@ export const CNAB = () => {
                   value={dataInicial}
                   onChange={(e) => setDataInicial(e.target.value)}
                   style={{ width: '100%', padding: '6px 8px', fontSize: '11px', height: '32px', borderRadius: '3px', border: '1px solid #dee2e6' }}
+                  data-testid="remessa-data-inicial"
                 />
                 <small style={{ display: 'block', marginTop: '4px', color: '#7f8c8d' }}>Obrigatório</small>
               </div>
@@ -682,6 +685,7 @@ export const CNAB = () => {
                   value={dataFinal}
                   onChange={(e) => setDataFinal(e.target.value)}
                   style={{ width: '100%', padding: '6px 8px', fontSize: '11px', height: '32px', borderRadius: '3px', border: '1px solid #dee2e6' }}
+                  data-testid="remessa-data-final"
                 />
                 <small style={{ display: 'block', marginTop: '4px', color: '#7f8c8d' }}>Obrigatório</small>
               </div>
@@ -805,6 +809,7 @@ export const CNAB = () => {
               className="btn-primary"
               onClick={handleGerarRemessa}
               disabled={gerarRemessaMutation.isPending || selectedBoletos.length === 0}
+              data-testid="gerar-remessa-confirmar-btn"
             >
               {gerarRemessaMutation.isPending ? 'Gerando...' : 'Gerar Remessa'}
             </button>
@@ -842,6 +847,7 @@ export const CNAB = () => {
                   type="file"
                   accept=".txt,.REM,.ret"
                   style={{ display: 'none' }}
+                  data-testid="cnab-retorno-input"
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     if (file) {
@@ -855,6 +861,7 @@ export const CNAB = () => {
                   onClick={() => fileInputRef.current?.click()}
                   disabled={importarRetornoMutation.isPending}
                   style={{ whiteSpace: 'nowrap' }}
+                  data-testid="cnab-retorno-procurar-btn"
                 >
                   Procurar
                 </button>
@@ -898,6 +905,7 @@ export const CNAB = () => {
               className="btn-primary"
               onClick={handleImportarRetorno}
               disabled={importarRetornoMutation.isPending || !arquivoSelecionado}
+              data-testid="cnab-retorno-confirmar-btn"
             >
               {importarRetornoMutation.isPending ? 'Processando...' : 'Processar Retorno'}
             </button>

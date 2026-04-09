@@ -1,0 +1,87 @@
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › e2e\02-contratos.spec.ts:8:3 › Jornada Contratos › cria cliente, terreno e contrato; valida status e gera boletos (16.7s)
+  ✘  2 [chromium] › e2e\02-contratos.spec.ts:8:3 › Jornada Contratos › cria cliente, terreno e contrato; valida status e gera boletos (retry #1) (16.9s)
+
+
+  1) [chromium] › e2e\02-contratos.spec.ts:8:3 › Jornada Contratos › cria cliente, terreno e contrato; valida status e gera boletos 
+
+    Error: [2mexpect([22m[31mlocator[39m[2m).[22mtoContainText[2m([22m[32mexpected[39m[2m)[22m failed
+
+    Locator: locator('tr').filter({ hasText: 'PW-CON-1775739263247-2056' }).first()
+    Expected pattern: [32m/ATIVO/i[39m
+    Received string:  [31m"3PW-CON-1775739263247-2056Playwright Cliente 1775739263247-205610/01/2025R$ 0,0010/01/2026R$ 100.000,00R$ 100.000,006 / 6VENCIDOEditarExcluirReajustar"[39m
+    Timeout: 15000ms
+
+    Call log:
+    [2m  - Expect "toContainText" with timeout 15000ms[22m
+    [2m  - waiting for locator('tr').filter({ hasText: 'PW-CON-1775739263247-2056' }).first()[22m
+    [2m    18 × locator resolved to <tr data-testid="contrato-row-3">…</tr>[22m
+    [2m       - unexpected value "3PW-CON-1775739263247-2056Playwright Cliente 1775739263247-205610/01/2025R$ 0,0010/01/2026R$ 100.000,00R$ 100.000,006 / 6VENCIDOEditarExcluirReajustar"[22m
+
+
+      53 |     const contratoRow = page.locator('tr', { hasText: data.contratoNumero }).first();
+      54 |     await expect(contratoRow).toBeVisible();
+    > 55 |     await expect(contratoRow).toContainText(/ATIVO/i);
+         |                               ^
+      56 |
+      57 |     await page.goto('/#/terrenos');
+      58 |     await page.getByPlaceholder('Buscar por matrícula ou descrição...').fill(data.terrenoMatricula);
+        at E:\coisas\SI\projets\erp\frontend\e2e\02-contratos.spec.ts:55:31
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\02-contratos-Jornada-Contr-0e341-alida-status-e-gera-boletos-chromium\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results\02-contratos-Jornada-Contr-0e341-alida-status-e-gera-boletos-chromium\video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\02-contratos-Jornada-Contr-0e341-alida-status-e-gera-boletos-chromium\error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: [2mexpect([22m[31mlocator[39m[2m).[22mtoContainText[2m([22m[32mexpected[39m[2m)[22m failed
+
+    Locator: locator('tr').filter({ hasText: 'PW-CON-1775739280892-5907' }).first()
+    Expected pattern: [32m/ATIVO/i[39m
+    Received string:  [31m"4PW-CON-1775739280892-5907Playwright Cliente 1775739280892-590710/01/2025R$ 0,0010/01/2026R$ 100.000,00R$ 100.000,006 / 6VENCIDOEditarExcluirReajustar"[39m
+    Timeout: 15000ms
+
+    Call log:
+    [2m  - Expect "toContainText" with timeout 15000ms[22m
+    [2m  - waiting for locator('tr').filter({ hasText: 'PW-CON-1775739280892-5907' }).first()[22m
+    [2m    18 × locator resolved to <tr data-testid="contrato-row-4">…</tr>[22m
+    [2m       - unexpected value "4PW-CON-1775739280892-5907Playwright Cliente 1775739280892-590710/01/2025R$ 0,0010/01/2026R$ 100.000,00R$ 100.000,006 / 6VENCIDOEditarExcluirReajustar"[22m
+
+
+      53 |     const contratoRow = page.locator('tr', { hasText: data.contratoNumero }).first();
+      54 |     await expect(contratoRow).toBeVisible();
+    > 55 |     await expect(contratoRow).toContainText(/ATIVO/i);
+         |                               ^
+      56 |
+      57 |     await page.goto('/#/terrenos');
+      58 |     await page.getByPlaceholder('Buscar por matrícula ou descrição...').fill(data.terrenoMatricula);
+        at E:\coisas\SI\projets\erp\frontend\e2e\02-contratos.spec.ts:55:31
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\02-contratos-Jornada-Contr-0e341-alida-status-e-gera-boletos-chromium-retry1\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results\02-contratos-Jornada-Contr-0e341-alida-status-e-gera-boletos-chromium-retry1\video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\02-contratos-Jornada-Contr-0e341-alida-status-e-gera-boletos-chromium-retry1\error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\02-contratos-Jornada-Contr-0e341-alida-status-e-gera-boletos-chromium-retry1\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\02-contratos-Jornada-Contr-0e341-alida-status-e-gera-boletos-chromium-retry1\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [chromium] › e2e\02-contratos.spec.ts:8:3 › Jornada Contratos › cria cliente, terreno e contrato; valida status e gera boletos 

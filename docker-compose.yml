@@ -1,0 +1,83 @@
+services:
+  # ─── Backend NestJS ─────────────────────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: production
+    container_name: anduril-backend
+    restart: unless-stopped
+    env_file:
+      - .env.docker
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - DB_PATH=/app/data/database.sqlite
+      - CNAB_DIR=/app/cnab
+    volumes:
+      # Banco de dados SQLite persistente
+      - db_data:/app/data
+      # Arquivos CNAB (remessas e retornos) persistentes
+      - cnab_files:/app/cnab
+      # Logs do backend
+      - backend_logs:/app/logs
+    ports:
+      # Expõe o backend diretamente (útil para Playwright e ferramentas de teste)
+      - "3000:3000"
+    networks:
+      - anduril_net
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+  # ─── Frontend Nginx ──────────────────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: production
+    container_name: anduril-frontend
+    restart: unless-stopped
+    ports:
+      - "8088:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - anduril_net
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:80/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+# ─── Volumes ──────────────────────────────────────────────────────────────────
+volumes:
+  # Banco de dados SQLite - principal fonte de verdade
+  db_data:
+    driver: local
+    labels:
+      com.anduril.description: "SQLite database persistence"
+
+  # Arquivos CNAB gerados e processados
+  cnab_files:
+    driver: local
+    labels:
+      com.anduril.description: "CNAB remessa and retorno files"
+
+  # Logs do backend
+  backend_logs:
+    driver: local
+    labels:
+      com.anduril.description: "Backend application logs"
+
+# ─── Redes ────────────────────────────────────────────────────────────────────
+networks:
+  anduril_net:
+    driver: bridge
+    labels:
+      com.anduril.description: "Internal network for Anduril ERP services"

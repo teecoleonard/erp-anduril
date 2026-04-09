@@ -133,6 +133,7 @@ export const Terrenos = () => {
           <button
             className="btn-primary"
             onClick={() => setIsCreateModalOpen(true)}
+            data-testid="novo-terreno-btn"
           >
             Novo Terreno
           </button>
@@ -191,7 +192,7 @@ export const Terrenos = () => {
               </tr>
             ) : (
               paginatedItems.map((terreno) => (
-                <tr key={terreno.id}>
+                <tr key={terreno.id} data-testid={`terreno-row-${terreno.id}`}>
                   <td>{terreno.id}</td>
                   <td>{terreno.matricula || '-'}</td>
                   <td>{terreno.descricao || '-'}</td>
@@ -201,7 +202,10 @@ export const Terrenos = () => {
                   <td>{terreno.logradouro || '-'}</td>
                   <td>{formatCurrency(terreno.preco)}</td>
                   <td>
-                    <span className={`status-badge status-${terreno.status}`}>
+                    <span
+                      className={`status-badge status-${terreno.status}`}
+                      data-testid={`terreno-status-${terreno.id}`}
+                    >
                       {terreno.status}
                     </span>
                   </td>

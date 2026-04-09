@@ -1,0 +1,26 @@
+services:
+  backend-test:
+    container_name: erp-backend-test
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    environment:
+      NODE_ENV: production
+      DB_PATH: /app/data/database.sqlite
+    volumes:
+      - ./backend/.e2e/database.sqlite:/app/data/database.sqlite
+      - ./backend/.e2e/cnab:/app/cnab
+    ports:
+      - "3300:3000"
+
+  frontend-test:
+    container_name: erp-frontend-test
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /api
+    depends_on:
+      - backend-test
+    ports:
+      - "8080:80"

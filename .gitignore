@@ -70,3 +70,6 @@ backend/logs/
 backend/backend/
 frontend/frontend/
 electron/electron/
+frontend/playwright-report/
+frontend/test-results/
+backend/.e2e/

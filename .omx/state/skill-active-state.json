@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "active": true,
+  "skill": "cancel",
+  "keyword": "stop",
+  "phase": "reviewing",
+  "activated_at": "2026-04-07T20:34:43.768Z",
+  "updated_at": "2026-04-09T11:40:48.246Z",
+  "source": "keyword-detector",
+  "input_lock": null
+}

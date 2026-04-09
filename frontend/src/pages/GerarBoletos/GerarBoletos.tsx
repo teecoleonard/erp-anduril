@@ -495,6 +495,7 @@ export const GerarBoletos = () => {
             className="btn-gerar-header"
             onClick={handleGerarBoletos}
             disabled={isGerando || (modoSelecaoContrato === 'unico' ? previewData.contratos.length === 0 : boletosParcelasSelecionadas.size === 0)}
+            data-testid="confirmar-geracao-boletos-btn"
           >
             {isGerando ? 'Gerando...' : 'Gerar'}
           </button>

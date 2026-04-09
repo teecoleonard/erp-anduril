@@ -60,12 +60,13 @@ export const TerrenoForm = ({ terreno, onSubmit, onCancel, isLoading, onHasChang
   }, [isDirty, onHasChangesChange]);
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="form-section">
+    <form onSubmit={handleSubmit(onSubmit)} className="form-section" data-testid="terreno-form">
       <FormField label="Matrícula" error={errors.matricula?.message}>
         <input
           type="text"
           {...register('matricula')}
           className={errors.matricula ? 'error' : ''}
+          data-testid="terreno-matricula-input"
         />
       </FormField>
 
@@ -123,6 +124,7 @@ export const TerrenoForm = ({ terreno, onSubmit, onCancel, isLoading, onHasChang
             min="0"
             {...register('preco', { valueAsNumber: true })}
             className={errors.preco ? 'error' : ''}
+            data-testid="terreno-preco-input"
           />
         </FormField>
 
@@ -144,7 +146,7 @@ export const TerrenoForm = ({ terreno, onSubmit, onCancel, isLoading, onHasChang
         <button type="button" className="btn-secondary" onClick={onCancel} disabled={isLoading}>
           Cancelar
         </button>
-        <button type="submit" className="btn-primary" disabled={isLoading}>
+        <button type="submit" className="btn-primary" disabled={isLoading} data-testid="terreno-submit-btn">
           {isLoading ? 'Salvando...' : terreno ? 'Atualizar' : 'Criar'}
         </button>
       </div>

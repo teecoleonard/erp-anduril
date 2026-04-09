@@ -1,0 +1,87 @@
+
+Running 1 test using 1 worker
+
+  ✘  1 [chromium] › e2e\02-contratos.spec.ts:8:3 › Jornada Contratos › cria cliente, terreno e contrato; valida status e gera boletos (15.9s)
+  ✘  2 [chromium] › e2e\02-contratos.spec.ts:8:3 › Jornada Contratos › cria cliente, terreno e contrato; valida status e gera boletos (retry #1) (16.1s)
+
+
+  1) [chromium] › e2e\02-contratos.spec.ts:8:3 › Jornada Contratos › cria cliente, terreno e contrato; valida status e gera boletos 
+
+    Error: [2mexpect([22m[31mlocator[39m[2m).[22mtoBeVisible[2m([22m[2m)[22m failed
+
+    Locator: getByRole('alert').filter({ hasText: 'Terreno criado com sucesso' }).first()
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+    [2m  - Expect "toBeVisible" with timeout 15000ms[22m
+    [2m  - waiting for getByRole('alert').filter({ hasText: 'Terreno criado com sucesso' }).first()[22m
+
+
+       at helpers\ui.ts:4
+
+      2 |
+      3 | export async function expectToast(page: Page, text: string) {
+    > 4 |   await expect(page.getByRole('alert').filter({ hasText: text }).first()).toBeVisible();
+        |                                                                           ^
+      5 | }
+      6 |
+        at expectToast (E:\coisas\SI\projets\erp\frontend\e2e\helpers\ui.ts:4:75)
+        at E:\coisas\SI\projets\erp\frontend\e2e\02-contratos.spec.ts:23:11
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\02-contratos-Jornada-Contr-0e341-alida-status-e-gera-boletos-chromium\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results\02-contratos-Jornada-Contr-0e341-alida-status-e-gera-boletos-chromium\video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\02-contratos-Jornada-Contr-0e341-alida-status-e-gera-boletos-chromium\error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: [2mexpect([22m[31mlocator[39m[2m).[22mtoBeVisible[2m([22m[2m)[22m failed
+
+    Locator: getByRole('alert').filter({ hasText: 'Terreno criado com sucesso' }).first()
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+    [2m  - Expect "toBeVisible" with timeout 15000ms[22m
+    [2m  - waiting for getByRole('alert').filter({ hasText: 'Terreno criado com sucesso' }).first()[22m
+
+
+       at helpers\ui.ts:4
+
+      2 |
+      3 | export async function expectToast(page: Page, text: string) {
+    > 4 |   await expect(page.getByRole('alert').filter({ hasText: text }).first()).toBeVisible();
+        |                                                                           ^
+      5 | }
+      6 |
+        at expectToast (E:\coisas\SI\projets\erp\frontend\e2e\helpers\ui.ts:4:75)
+        at E:\coisas\SI\projets\erp\frontend\e2e\02-contratos.spec.ts:23:11
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\02-contratos-Jornada-Contr-0e341-alida-status-e-gera-boletos-chromium-retry1\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results\02-contratos-Jornada-Contr-0e341-alida-status-e-gera-boletos-chromium-retry1\video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\02-contratos-Jornada-Contr-0e341-alida-status-e-gera-boletos-chromium-retry1\error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\02-contratos-Jornada-Contr-0e341-alida-status-e-gera-boletos-chromium-retry1\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\02-contratos-Jornada-Contr-0e341-alida-status-e-gera-boletos-chromium-retry1\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [chromium] › e2e\02-contratos.spec.ts:8:3 › Jornada Contratos › cria cliente, terreno e contrato; valida status e gera boletos 

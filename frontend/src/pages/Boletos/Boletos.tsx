@@ -263,7 +263,7 @@ export const Boletos = () => {
       <div className="page-header">
         <h1>Boletos</h1>
         <div className="page-header-actions">
-          <button className="btn-primary" onClick={() => navigate('/boletos/gerar')}>
+          <button className="btn-primary" onClick={() => navigate('/boletos/gerar')} data-testid="gerar-boletos-btn">
             Gerar Boletos
           </button>
           <button className="btn-danger" onClick={() => setIsCancelarModalOpen(true)}>
@@ -389,7 +389,7 @@ export const Boletos = () => {
               </tr>
             ) : (
               paginatedItems.map((boleto) => (
-                <tr key={boleto.id}>
+                <tr key={boleto.id} data-testid={`boleto-row-${boleto.id}`}>
                   <td>{boleto.id}</td>
                   <td>{boleto.numero_boleto}</td>
                   <td>{boleto.cliente_nome || '-'}</td>
@@ -400,7 +400,10 @@ export const Boletos = () => {
                   <td>{formatDate(boleto.data_pagamento)}</td>
                   <td>{boleto.valor_pago !== null && boleto.valor_pago !== undefined ? formatCurrency(boleto.valor_pago) : '-'}</td>
                   <td>
-                    <span className={`status-badge status-${boleto.status}`}>
+                    <span
+                      className={`status-badge status-${boleto.status}`}
+                      data-testid={`boleto-status-${boleto.id}`}
+                    >
                       {getStatusLabel(boleto.status)}
                     </span>
                   </td>
@@ -411,6 +414,7 @@ export const Boletos = () => {
                           className="btn-action btn-primary"
                           onClick={() => handleOpenLiquidarModal(boleto)}
                           title="Liquidar boleto"
+                          data-testid={`liquidar-boleto-${boleto.id}`}
                         >
                           Liquidar
                         </button>
@@ -515,6 +519,7 @@ export const Boletos = () => {
                   style={{ flex: 1 }}
                   className="form-input"
                   placeholder="1500"
+                  data-testid="liquidacao-valor-input"
                 />
               </div>
               <small>Digite o valor (ex: 1500)</small>
@@ -567,6 +572,7 @@ export const Boletos = () => {
                 className="btn-secondary"
                 onClick={handleLiquidarBoleto}
                 disabled={isLiquidando || !dataPagamento}
+                data-testid="liquidacao-confirmar-btn"
               >
                 {isLiquidando ? 'Liquidando...' : 'Confirmar Liquidação'}
               </button>

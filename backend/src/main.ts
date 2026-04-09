@@ -36,17 +36,15 @@ async function bootstrap() {
         // Em desenvolvimento, aceita qualquer origem
         callback(null, true);
       } else {
-        // Em produção, aceita apenas:
-        // - null (Electron com file://)
-        // - undefined (requisições sem origem)
-        // - localhost/127.0.0.1 na porta 3000
-        const allowedOrigins = [
-          'http://localhost:3000',
-          'http://127.0.0.1:3000',
+        // Em produção, aceita:
+        // - null/undefined  → Electron (file://) ou requisição direta
+        // - localhost/*     → Nginx do Docker ou acesso local
+        const allowedPatterns = [
+          'http://localhost',       // qualquer porta localhost
+          'http://127.0.0.1',
         ];
-        
-        // Permite null/undefined (Electron file://) ou origens na whitelist
-        if (!origin || allowedOrigins.includes(origin)) {
+
+        if (!origin || allowedPatterns.some(p => origin.startsWith(p))) {
           callback(null, true);
         } else {
           callback(new Error('Not allowed by CORS'));
@@ -57,6 +55,7 @@ async function bootstrap() {
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
   };
+
   
   app.enableCors(corsOptions);
 

@@ -161,7 +161,7 @@ export const ContratoForm = ({
   }, [valorParcelaCalculado, setValue]);
 
   return (
-    <form onSubmit={handleSubmit(onSubmit as any)} className="form-section">
+    <form onSubmit={handleSubmit(onSubmit as any)} className="form-section" data-testid="contrato-form">
       <div className="form-row">
         <FormField label="Número do Contrato" error={errors.numero_contrato?.message} required>
           <input
@@ -170,6 +170,7 @@ export const ContratoForm = ({
             className={errors.numero_contrato ? 'error' : ''}
             disabled={!!contrato}
             placeholder="Ex: 2025-001"
+            data-testid="contrato-numero-input"
           />
         </FormField>
 
@@ -178,6 +179,7 @@ export const ContratoForm = ({
             {...register('cliente_id', { valueAsNumber: true })}
             className={errors.cliente_id ? 'error' : ''}
             disabled={!!contrato}
+            data-testid="contrato-cliente-select"
           >
             <option value="">Selecione um cliente</option>
             {clientes.map((cliente) => (
@@ -195,6 +197,7 @@ export const ContratoForm = ({
             {...register('terreno_id', { valueAsNumber: true })}
             className={errors.terreno_id ? 'error' : ''}
             disabled={!!contrato}
+            data-testid="contrato-terreno-select"
           >
             <option value="">Selecione um terreno</option>
             {terrenos
@@ -229,6 +232,7 @@ export const ContratoForm = ({
                 setValue('dia_do_vencimento', 15);
               }
             }}
+            data-testid="contrato-pago-vista-toggle"
             style={{
               padding: '0.75rem',
               backgroundColor: isPagoAVista ? '#28a745' : '#e9ecef',
@@ -325,6 +329,7 @@ export const ContratoForm = ({
             {...register('dia_do_vencimento', { valueAsNumber: true })}
             placeholder="Ex: 15"
             disabled={isPagoAVista}
+            data-testid="contrato-dia-vencimento-input"
           />
         </FormField>
       </div>
@@ -585,7 +590,7 @@ export const ContratoForm = ({
         <button type="button" className="btn-cancel" onClick={onCancel} disabled={isLoading}>
           Cancelar
         </button>
-        <button type="submit" className="btn-primary" disabled={isLoading}>
+        <button type="submit" className="btn-primary" disabled={isLoading} data-testid="contrato-submit-btn">
           {isLoading ? 'Salvando...' : contrato ? 'Atualizar' : isPagoAVista ? 'Finalizar Contrato' : 'Criar'}
         </button>
       </div>

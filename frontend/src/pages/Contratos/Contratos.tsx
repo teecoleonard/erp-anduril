@@ -261,6 +261,7 @@ export const Contratos = () => {
           <button
             className="btn-primary"
             onClick={() => setIsCreateModalOpen(true)}
+            data-testid="novo-contrato-btn"
           >
             Novo Contrato
           </button>
@@ -355,7 +356,7 @@ export const Contratos = () => {
               </tr>
             ) : (
               paginatedItems.map((contrato) => (
-                <tr key={contrato.id}>
+                <tr key={contrato.id} data-testid={`contrato-row-${contrato.id}`}>
                   <td>{contrato.id}</td>
                   <td>{contrato.numero_contrato}</td>
                   <td>{contrato.cliente_nome || '-'}</td>
@@ -371,7 +372,10 @@ export const Contratos = () => {
                     })()}
                   </td>
                   <td>
-                    <span className={`status-badge contrato-status status-${contrato.status}`}>
+                    <span
+                      className={`status-badge contrato-status status-${contrato.status}`}
+                      data-testid={`contrato-status-${contrato.id}`}
+                    >
                       {contrato.status.replace('_', ' ').toUpperCase()}
                     </span>
                   </td>
@@ -396,6 +400,7 @@ export const Contratos = () => {
                             className="btn-reajustar"
                             onClick={() => setReajusteId(contrato.id)}
                             title="Reajustar contrato"
+                            data-testid={`contrato-reajustar-${contrato.id}`}
                           >
                             Reajustar
                           </button>

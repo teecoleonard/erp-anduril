@@ -1,0 +1,43 @@
+services:
+  # ─── Modo desenvolvimento: backend com hot-reload ──────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      # Override: usa o stage builder (tem devDependencies)
+      target: builder
+    command: ["npx", "nest", "start", "--watch"]
+    env_file:
+      - ./backend/.env
+    environment:
+      - NODE_ENV=development
+      - DB_PATH=/app/data/database.sqlite
+      - CNAB_DIR=/app/cnab
+    volumes:
+      # Source montado para hot-reload
+      - ./backend/src:/app/src
+      # Banco persiste entre restarts
+      - db_data:/app/data
+      - cnab_files:/app/cnab
+      - ./backend/logs:/app/logs
+    # Remove o health check para não bloquear no start lento do watch
+    healthcheck:
+      disable: true
+
+  # ─── Modo desenvolvimento: frontend Vite com HMR ──────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/index.html:/app/index.html
+    environment:
+      - VITE_API_URL=http://localhost:3000
+    # Não depende do healthcheck do backend em dev
+    depends_on:
+      - backend
+    healthcheck:
+      disable: true

@@ -84,10 +84,10 @@ export const Dashboard = () => {
   const reajustesPendentes = calcularReajustesPendentes();
 
   return (
-    <div className="dashboard">
+    <div className="dashboard" data-testid="dashboard-page">
       <div className="page-header">
         <div className="page-header-content">
-          <h1>Dashboard</h1>
+          <h1 data-testid="dashboard-title">Dashboard</h1>
           <p>Visão geral do sistema e estatísticas gerais</p>
         </div>
       </div>
