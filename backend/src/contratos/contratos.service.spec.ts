@@ -466,24 +466,48 @@ describe('ContratosService', () => {
       const dto = buildCreateDto({ cliente_id: clienteId, terreno_id: terrenoId });
       const contrato = await service.create(dto);
 
-      // Primeiro reajuste (1 year in future)
-      const primeiroReajuste = futureDate(1);
+      // Primeiro reajuste (hoje)
+      const hoje = new Date().toISOString().split('T')[0];
       await service.aplicarReajuste(contrato.id, {
         indice_de_reajuste: 5,
-        data_do_reajuste: primeiroReajuste,
+        data_do_reajuste: hoje,
       });
 
-      // Segundo reajuste 5 meses depois do primeiro (< 365 dias)
-      const proximoReajusteData = new Date(primeiroReajuste);
-      proximoReajusteData.setMonth(proximoReajusteData.getMonth() + 5);
-      const segundoReajuste = proximoReajusteData.toISOString().split('T')[0];
+      // Segundo reajuste amanhã (< 365 dias)
+      const amanhaDate = new Date();
+      amanhaDate.setDate(amanhaDate.getDate() + 1);
+      const amanha = amanhaDate.toISOString().split('T')[0];
 
       await expect(
         service.aplicarReajuste(contrato.id, {
           indice_de_reajuste: 3,
-          data_do_reajuste: segundoReajuste,
+          data_do_reajuste: amanha,
         }),
       ).rejects.toThrow(BadRequestException);
+    });
+
+    it('deve permitir reajuste se passados exatamente 365 dias', async () => {
+      const clienteId = seedCliente(db);
+      const terrenoId = seedTerreno(db, 'disponivel');
+
+      const dto = buildCreateDto({ cliente_id: clienteId, terreno_id: terrenoId });
+      const contrato = await service.create(dto);
+
+      // Primeiro reajuste há 365 dias
+      const dataAntiga = new Date();
+      dataAntiga.setFullYear(dataAntiga.getFullYear() - 1);
+      const dataAntigaStr = dataAntiga.toISOString().split('T')[0];
+
+      db.prepare(`UPDATE contratos SET data_do_ultimo_reajuste = ? WHERE id = ?`).run(dataAntigaStr, contrato.id);
+
+      // Reajuste hoje (passou 1 ano)
+      const hoje = new Date().toISOString().split('T')[0];
+      const atualizado = await service.aplicarReajuste(contrato.id, {
+        indice_de_reajuste: 5,
+        data_do_reajuste: hoje,
+      });
+
+      expect(atualizado.indice_de_reajuste).toBe(5);
     });
 
     it('deve resetar status para ATIVO se contrato estava VENCIDO', async () => {
@@ -611,16 +635,25 @@ describe('ContratosService', () => {
       dataVencimento: string,
       status = 'ativo',
       isAntigo = 0,
+      quantidadeParcelas = 12,
     ) {
       const result = db
         .prepare(
           `INSERT INTO contratos
-           (cliente_id, terreno_id, numero_contrato, data_assinatura, valor_total, valor_entrada,
-            saldo_financiado, valor_parcela, quantidade_parcelas, saldo_devedor, status,
-            data_vencimento, é_contrato_antigo, dia_do_vencimento)
-           VALUES (?, ?, ?, '2023-01-01', 60000, 10000, 50000, 4166, 12, 50000, ?, ?, ?, 15)`,
+            (cliente_id, terreno_id, numero_contrato, data_assinatura, valor_total, valor_entrada,
+             saldo_financiado, valor_parcela, quantidade_parcelas, saldo_devedor, status,
+             data_vencimento, é_contrato_antigo, dia_do_vencimento)
+           VALUES (?, ?, ?, '2023-01-01', 60000, 10000, 50000, 4166, ?, 50000, ?, ?, ?, 15)`,
         )
-        .run(clienteId, terrenoId, `CONT-RAW-${Date.now()}-${Math.random()}`, status, dataVencimento, isAntigo);
+        .run(
+          clienteId,
+          terrenoId,
+          `CONT-RAW-${Date.now()}-${Math.random()}`,
+          quantidadeParcelas,
+          status,
+          dataVencimento,
+          isAntigo,
+        );
       return result.lastInsertRowid as number;
     }
 
@@ -648,7 +681,7 @@ describe('ContratosService', () => {
       const clienteId = seedCliente(db);
       const terrenoId = seedTerreno(db, 'vendido');
 
-      const contratoId = insertContratoRaw(clienteId, terrenoId, '2020-01-01');
+      const contratoId = insertContratoRaw(clienteId, terrenoId, '2020-01-01', 'ativo', 0, 1);
 
       // Todos os boletos liquidados
       db.prepare(

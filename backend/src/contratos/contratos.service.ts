@@ -320,7 +320,8 @@ export class ContratosService {
     const contratos = db
       .prepare(
         `SELECT 
-          c.id, c.status, c.data_assinatura, c.data_do_ultimo_reajuste, c.é_contrato_antigo, c.contrato_especial, c.data_vencimento
+          c.id, c.status, c.data_assinatura, c.data_do_ultimo_reajuste, c.é_contrato_antigo, c.contrato_especial, c.data_vencimento,
+          c.quantidade_parcelas
         FROM contratos c
         WHERE c.status NOT IN (?, ?)`,
       )
@@ -332,6 +333,7 @@ export class ContratosService {
       é_contrato_antigo: number;
       contrato_especial: number;
       data_vencimento: string;
+      quantidade_parcelas: number;
     }>;
 
     // Processar cada contrato e atualizar status
@@ -356,7 +358,15 @@ export class ContratosService {
       const temBoletosPendentes = db
         .prepare(
           `SELECT COUNT(*) as count FROM boletos b 
-           WHERE b.contrato_id = ? AND b.status IN ('emitido', 'aberto', 'vencido', 'pendente')`,
+           WHERE b.contrato_id = ? AND b.status IN ('emitido', 'aberto', 'aberto_parcialmente', 'vencido', 'pendente')`,
+        )
+        .get(contrato.id) as { count: number };
+
+      // Verificar parcelas liquidadas para garantir que todas do contrato foram pagas
+      const parcelasLiquidadas = db
+        .prepare(
+          `SELECT COUNT(*) as count FROM boletos b 
+           WHERE b.contrato_id = ? AND b.status IN ('liquidado', 'baixado')`,
         )
         .get(contrato.id) as { count: number };
 
@@ -372,18 +382,29 @@ export class ContratosService {
 
       if (dataVencimentoEfetiva < hojeStr) {
         // Data vencimento passou
-        // ✅ VENCIDO: Quando data passou, independente de ter boletos ou não
-        // ✅ FINALIZADO: Só quando data passou E tem boletos criados E todos foram liquidados
-        if (temBoletoCriado.count > 0 && temBoletosPendentes.count === 0) {
-          // Tem boletos criados e TODOS foram liquidados
+        // ✅ FINALIZADO: Só quando (data passou) E (TODAS as parcelas do contrato foram liquidadas)
+        if (parcelasLiquidadas.count >= (contrato.quantidade_parcelas || 0) && temBoletosPendentes.count === 0) {
           novoStatus = StatusContrato.FINALIZADO;
         } else {
-          // Sem boletos criados OU tem boletos pendentes
+          // Ainda tem boletos pendentes OU ainda não chegou na última parcela do contrato
           novoStatus = StatusContrato.VENCIDO;
         }
       } else if (dataVencimentoEfetiva >= hojeStr && dataVencimentoEfetiva <= data30diasStr) {
         // Faltam ≤30 dias
         novoStatus = StatusContrato.A_VENCER;
+      } else {
+        // Data no futuro (>30 dias)
+        // ✅ ATIVO: Fallback caso não esteja em nenhum outro estado temporal
+        novoStatus = StatusContrato.ATIVO;
+      }
+
+      // 🚨 CRÍTICO: Precedência de INADIMPLENTE
+      // Se houver boletos vencidos (ou abertos parcialmente vencidos), o status INADIMPLENTE 
+      // deve prevalecer sobre ATIVO, A_VENCER ou VENCIDO se já estiver assim ou se detectado.
+      // A função atualizarStatusInadimplente() rodará logo após esta, mas aqui evitamos 
+      // "limpar" o status inadimplente se as pendências ainda existirem.
+      if (contrato.status === StatusContrato.INADIMPLENTE && temBoletosPendentes.count > 0) {
+        novoStatus = StatusContrato.INADIMPLENTE;
       }
 
       // ✨ NOVO: Atualizar data_vencimento E status no banco
@@ -424,7 +445,7 @@ export class ContratosService {
     db.prepare(
       `UPDATE boletos 
        SET status = 'vencido', updated_at = CURRENT_TIMESTAMP 
-       WHERE status IN ('aberto', 'aberto_parcialmente') 
+       WHERE status IN ('emitido', 'pendente', 'aberto', 'aberto_parcialmente') 
          AND data_vencimento < ?`,
     ).run(hojeStr);
 
@@ -436,7 +457,7 @@ export class ContratosService {
         FROM contratos c
         INNER JOIN boletos b ON c.id = b.contrato_id
         WHERE b.data_vencimento < ?
-          AND b.status IN ('aberto', 'aberto_parcialmente', 'vencido')
+          AND b.status IN ('emitido', 'pendente', 'aberto', 'aberto_parcialmente', 'vencido')
           AND c.status != 'inadimplente'
           AND c.status != 'cancelado'
           AND c.status != 'finalizado'`,
@@ -728,35 +749,26 @@ export class ContratosService {
     
     console.log(`[DEBUG REAJUSTE] Recalculando saldo_devedor (soma dos boletos existentes):`);
     console.log(`  Saldo anterior: R$ ${contrato.saldo_devedor}`);
-    console.log(`  Saldo novo (SUM dos boletos abertos): R$ ${novoSaldoDevedor}`);
-    console.log(`  Diferença: R$ ${novoSaldoDevedor - contrato.saldo_devedor}`);
-    console.log(`  ℹ️ Nota: Boletos já criados mantêm seu valor original`);
-
-    // ✨ NOVO: Proteger data_vencimento se for contrato antigo
-    if (contrato.é_contrato_antigo) {
-      console.log(`[DEBUG REAJUSTE] 🔒 [CONTRATO ANTIGO] Data de vencimento está protegida: ${contrato.data_vencimento}`);
-      console.log(`[DEBUG REAJUSTE]     A data não será alterada durante o reajuste`);
-    }
 
     // ✨ NOVO: Calcular nova data_vencimento para contratos novos
     // Para contratos antigos, mantém a data fixa
     let novaDataVencimento = contrato.data_vencimento;
-    if (!contrato.é_contrato_antigo) {
+    if (contrato.é_contrato_antigo) {
+      console.log(`[DEBUG REAJUSTE] 🔒 [CONTRATO ANTIGO] Data de vencimento está protegida: ${contrato.data_vencimento}`);
+    } else {
       // Contrato novo: recalcular data_vencimento = data_reajuste + 1 ano
       novaDataVencimento = this.calcularDataVencimentoDinamica(contrato.data_assinatura, dataReajuste);
       console.log(`[DEBUG REAJUSTE] 📅 [CONTRATO NOVO] Data de vencimento recalculada: ${contrato.data_vencimento} → ${novaDataVencimento}`);
     }
 
     // ✨ NOVO: Resetar status para ATIVO ao aplicar reajuste
-    // Se o contrato estava VENCIDO ou A_VENCER, volta para ATIVO após recalcular data_vencimento
     let novoStatus = contrato.status;
     if (contrato.status === StatusContrato.VENCIDO || contrato.status === StatusContrato.A_VENCER) {
       novoStatus = StatusContrato.ATIVO;
       console.log(`[DEBUG REAJUSTE] 🔄 Status atualizado: ${contrato.status} → ${novoStatus}`);
     }
 
-    // Atualizar contrato com novo índice, data do reajuste, valor_parcela, data_vencimento e status
-    console.log(`[DEBUG REAJUSTE] Atualizando registro do contrato...`);
+    // Atualizar contrato
     db.prepare(
       `UPDATE contratos 
        SET indice_de_reajuste = ?, 
@@ -770,24 +782,8 @@ export class ContratosService {
     ).run(indiceReajuste, dataReajuste, novoValorParcela, novoSaldoDevedor, novaDataVencimento, novoStatus, id);
 
     console.log(`[DEBUG REAJUSTE] ✅ Contrato atualizado com sucesso!`);
-    console.log(`[DEBUG REAJUSTE] Resumo do reajuste:`);
-    console.log(`  - Índice aplicado: ${indiceReajuste}%`);
-    console.log(`  - Data do reajuste: ${dataReajuste}`);
-    console.log(`  - Novo valor_parcela (para futuros boletos): R$ ${novoValorParcela}`);
-    console.log(`  - Saldo devedor recalculado: R$ ${novoSaldoDevedor}`);
-    console.log(`  - ⚠️ Boletos abertos mantêm valor original`);
-    if (novoStatus !== contrato.status) {
-      console.log(`  - 🔄 Status atualizado: ${contrato.status} → ${novoStatus}`);
-    }
-    if (!contrato.é_contrato_antigo) {
-      console.log(`  - 📅 Data de vencimento recalculada: ${contrato.data_vencimento} → ${novaDataVencimento}`);
-    } else {
-      console.log(`  - 🔒 Data de vencimento mantida (contrato antigo): ${contrato.data_vencimento}`);
-    }
-
-    // Retornar contrato atualizado
+    
     const contratoAtualizado = await this.findOne(id);
-    console.log(`[DEBUG REAJUSTE] Contrato atualizado retornado com sucesso\n`);
     return contratoAtualizado;
   }
 

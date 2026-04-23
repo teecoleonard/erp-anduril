@@ -29,13 +29,13 @@ export class SicoobProvider implements BancoProvider {
    * Conforme especificação do Sicoob:
    * - Número da Cooperativa: 4 dígitos
    * - Código do Cliente: 10 dígitos
-   * - Nosso Número: 7 dígitos (iniciado em 1)
+   * - Nosso Número: 7 dígitos sequenciais
    * - DV: Calculado com constante 3197 e módulo 11
    * 
    * Formato final: NNNN-D (onde NNNN é o nosso número e D é o DV)
    * Para uso no código de barras: apenas os 8 dígitos (7 do número + 1 do DV)
    */
-  gerarNossoNumero(boletoId: number, contratoId: number, dadosEmpresa?: { codigoCooperativa?: string; codigoCliente?: string }): string {
+  gerarNossoNumero(sequencialNossoNumero: number, _contratoId: number, dadosEmpresa?: { codigoCooperativa?: string; codigoCliente?: string }): string {
     // Usar dados da empresa do banco, com fallback para .env
     // Se campo estiver vazio ou null, usa fallback do .env
     const cooperativa = ((dadosEmpresa?.codigoCooperativa && dadosEmpresa.codigoCooperativa.trim() !== '') 
@@ -45,9 +45,9 @@ export class SicoobProvider implements BancoProvider {
       ? dadosEmpresa.codigoCliente 
       : this.configService.get<string>('SICOOB_CODIGO_CLIENTE', '0000000001')).padStart(10, '0');
     
-    // Gerar nosso número sequencial (7 dígitos, iniciado em 1)
-    // Usar boletoId como base, garantindo que seja >= 1
-    const nossoNumeroSequencial = Math.max(1, boletoId).toString().padStart(7, '0').slice(0, 7);
+    // Gerar nosso número sequencial (7 dígitos)
+    // O piso mínimo e a concorrência são controlados no serviço de remessa.
+    const nossoNumeroSequencial = Math.max(1, sequencialNossoNumero).toString().padStart(7, '0').slice(0, 7);
 
     // Concatenar: Cooperativa (4) + Cliente (10) + Nosso Número (7) = 21 dígitos
     const sequencia = `${cooperativa}${codigoCliente}${nossoNumeroSequencial}`;

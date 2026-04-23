@@ -22,6 +22,8 @@ export const CNAB = () => {
   const [serieTitulos, setSerieTitulos] = useState<string>('');
   const [nomeArquivo, setNomeArquivo] = useState<string>('');
   const [extensaoArquivo, setExtensaoArquivo] = useState<'txt' | 'REM'>('txt');
+  const [downloadingRemessaId, setDownloadingRemessaId] = useState<number | null>(null);
+  const [downloadingRetornoId, setDownloadingRetornoId] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { gerarRemessaMutation, importarRetornoMutation } = useCNAB();
@@ -39,7 +41,7 @@ export const CNAB = () => {
 
   const { data: retornosHistorico = [], refetch: refetchRetornos } = useQuery({
     queryKey: ['cnab-retornos-historico'],
-    queryFn: () => cnabService.listarRetornos(10),
+    queryFn: () => cnabService.listarRetornos(100),
   });
 
   // Filtrar apenas boletos SEM remessa (numero_remessa vazio)
@@ -294,7 +296,7 @@ export const CNAB = () => {
       const response = await importarRetornoMutation.mutateAsync({
         arquivo_conteudo_base64: base64,
         arquivo_nome: arquivoSelecionado.name,
-      } as any);
+      });
 
       notificationService.success(
         '✓ Retorno processado com sucesso!',
@@ -321,6 +323,71 @@ export const CNAB = () => {
         errorMessage = error.message;
       }
       notificationService.error('Erro ao importar retorno', errorMessage);
+    }
+  };
+
+  const extrairNomeArquivo = (caminhoArquivo?: string | null): string => {
+    if (!caminhoArquivo) {
+      return 'Arquivo não informado';
+    }
+
+    const partes = caminhoArquivo.split(/[\\/]/);
+    return partes[partes.length - 1] || caminhoArquivo;
+  };
+
+  const handleDownloadRemessaHistorico = async (remessa: RemessaHistorico) => {
+    setDownloadingRemessaId(remessa.id);
+    try {
+      const { nomeArquivo, conteudo } = await cnabService.downloadRemessaHistorico(remessa.id);
+      const filePath = await downloadService.salvarConteudoArquivo(conteudo, nomeArquivo);
+      notificationService.success('Remessa baixada novamente com sucesso!', `Arquivo salvo em: ${filePath}`);
+    } catch (error: any) {
+      if (typeof error?.message === 'string' && error.message.toLowerCase().includes('cancelad')) {
+        return;
+      }
+
+      let errorMessage = 'Não foi possível baixar esta remessa do histórico.';
+      if (error?.response?.data?.message) {
+        if (Array.isArray(error.response.data.message)) {
+          errorMessage = error.response.data.message.join(', ');
+        } else {
+          errorMessage = error.response.data.message;
+        }
+      } else if (error?.message) {
+        errorMessage = error.message;
+      }
+
+      notificationService.error('Remessa indisponível', errorMessage);
+    } finally {
+      setDownloadingRemessaId(null);
+    }
+  };
+
+  const handleDownloadRetornoHistorico = async (retorno: RetornoHistorico) => {
+    setDownloadingRetornoId(retorno.id);
+    try {
+      const { nomeArquivo, conteudo } = await cnabService.downloadRetornoHistorico(retorno.id);
+      const filePath = await downloadService.salvarConteudoArquivo(conteudo, nomeArquivo);
+      notificationService.success('Retorno baixado novamente com sucesso!', `Arquivo salvo em: ${filePath}`);
+    } catch (error: any) {
+      if (typeof error?.message === 'string' && error.message.toLowerCase().includes('cancelad')) {
+        return;
+      }
+
+      let errorMessage = 'Não foi possível baixar este retorno do histórico.';
+      if (error?.response?.data?.message) {
+        if (Array.isArray(error.response.data.message)) {
+          errorMessage = error.response.data.message.join(', ');
+        } else {
+          errorMessage = error.response.data.message;
+        }
+      } else if (error?.message) {
+        errorMessage = error.message;
+      }
+
+      notificationService.error('Retorno indisponível', errorMessage);
+    } finally {
+      setDownloadingRetornoId(null);
     }
   };
 
@@ -401,6 +468,16 @@ export const CNAB = () => {
                       <small>{remessa.observacoes}</small>
                     </div>
                   )}
+                  <div className="historico-actions">
+                    <button
+                      type="button"
+                      className="btn-secondary btn-sm"
+                      onClick={() => handleDownloadRemessaHistorico(remessa)}
+                      disabled={downloadingRemessaId === remessa.id}
+                    >
+                      {downloadingRemessaId === remessa.id ? 'Baixando...' : 'Baixar novamente'}
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -421,46 +498,56 @@ export const CNAB = () => {
                     </div>
                     <div className="historico-date">{formatDate(retorno.dataProcessamento)}</div>
                   </div>
-                  <div className="historico-details" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div className="historico-details">
                     <span>{retorno.quantidadeRegistros} registros</span>
-                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                      {retorno.quantidadeConfirmados > 0 && (
-                        <span className="historico-item-counter confirmado">
-                          {retorno.quantidadeConfirmados} confirmados
-                        </span>
-                      )}
-                      {retorno.quantidadeAceitos > 0 && (
-                        <span className="historico-item-counter aceitos">
-                          {retorno.quantidadeAceitos} aceitos
-                        </span>
-                      )}
-                      {retorno.quantidadeAposBaixa > 0 && (
-                        <span className="historico-item-counter apos-baixa">
-                          {retorno.quantidadeAposBaixa} após baixa
-                        </span>
-                      )}
-                      {retorno.quantidadeBaixados > 0 && (
-                        <span className="historico-item-counter baixados">
-                          {retorno.quantidadeBaixados} baixados
-                        </span>
-                      )}
-                      {retorno.quantidadeEmCarteira > 0 && (
-                        <span className="historico-item-counter em-carteira">
-                          {retorno.quantidadeEmCarteira} em carteira
-                        </span>
-                      )}
-                      {retorno.quantidadeRejeitados > 0 && (
-                        <span className="historico-item-counter rejeitados">
-                          {retorno.quantidadeRejeitados} rejeitados
-                        </span>
-                      )}
-                    </div>
+                    <span className="historico-retorno-arquivo">
+                      Arquivo: {extrairNomeArquivo(retorno.arquivoProcessado)}
+                    </span>
+                  </div>
+                  <div className="historico-retorno-metricas">
+                    <span className="historico-item-counter confirmado">
+                      {retorno.quantidadeConfirmados ?? 0} confirmados
+                    </span>
+                    <span className="historico-item-counter aceitos">
+                      {retorno.quantidadeAceitos ?? 0} liquidados
+                    </span>
+                    <span className="historico-item-counter apos-baixa">
+                      {retorno.quantidadeAposBaixa ?? 0} após baixa
+                    </span>
+                    <span className="historico-item-counter baixados">
+                      {retorno.quantidadeBaixados ?? 0} baixados
+                    </span>
+                    <span className="historico-item-counter em-carteira">
+                      {retorno.quantidadeEmCarteira ?? 0} em carteira
+                    </span>
+                    <span className="historico-item-counter rejeitados">
+                      {retorno.quantidadeRejeitados ?? 0} rejeitados
+                    </span>
+                    <span className="historico-item-counter atualizados">
+                      {retorno.quantidadeAtualizados ?? 0} atualizados
+                    </span>
+                    <span className="historico-item-counter nao-encontrados">
+                      {retorno.quantidadeNaoEncontrados ?? 0} não encontrados
+                    </span>
+                    <span className="historico-item-counter erros">
+                      {retorno.quantidadeErros ?? 0} erros
+                    </span>
                   </div>
                   {retorno.observacoes && (
                     <div className="historico-observacoes">
                       <small>{retorno.observacoes}</small>
                     </div>
                   )}
+                  <div className="historico-actions">
+                    <button
+                      type="button"
+                      className="btn-secondary btn-sm"
+                      onClick={() => handleDownloadRetornoHistorico(retorno)}
+                      disabled={downloadingRetornoId === retorno.id}
+                    >
+                      {downloadingRetornoId === retorno.id ? 'Baixando...' : 'Baixar novamente'}
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

@@ -556,8 +556,14 @@ export class BackupService {
         );
       }
 
+      // ✨ NOVO: Fechar conexão com banco de dados antes de copiar (libera lock do arquivo no Windows)
+      this.databaseService.close();
+
       // Restaurar o backup (copiar arquivo de backup para o lugar do banco)
       await fsPromises.copyFile(backupPath, dbPath);
+
+      // ✨ NOVO: Reinicializar o banco para rodar as migrações e restabelecer a conexão
+      this.databaseService.reinicializarAposRestauracao();
 
       const stats = await fsPromises.stat(backupPath);
       const fileSizeMB = (stats.size / (1024 * 1024)).toFixed(2);

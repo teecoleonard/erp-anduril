@@ -469,6 +469,31 @@ describe('BoletosService', () => {
       // Deve ser dia 25 de fevereiro/2024
       expect(boletoFev?.data_vencimento).toBe('2024-02-25');
     });
+
+    it('deve respeitar limite de dias do mês (ex: dia 31 vira dia 29 em fev bissexto)', async () => {
+      const clienteId = seedCliente(db);
+      const contratoId = seedContrato(db, clienteId, {
+        quantidade_parcelas: 12,
+        dia_do_vencimento: 31,       // ← dia de vencimento = 31
+        data_assinatura: '2024-01-05',
+      });
+
+      // Fevereiro de 2024 (bissexto) tem 29 dias
+      await service.gerarBoletosManualmente({ mes: 2, ano: 2024 });
+
+      const boletoFev = db
+        .prepare('SELECT data_vencimento FROM boletos WHERE contrato_id = ? AND parcela = 1')
+        .get(contratoId) as any;
+
+      expect(boletoFev?.data_vencimento).toBe('2024-02-29');
+
+      // Novembro de 2024 tem 30 dias
+      await service.gerarBoletosManualmente({ mes: 11, ano: 2024 });
+      const boletoNov = db
+        .prepare("SELECT data_vencimento FROM boletos WHERE contrato_id = ? AND data_vencimento LIKE '2024-11-%'")
+        .get(contratoId) as any;
+      expect(boletoNov?.data_vencimento).toBe('2024-11-30');
+    });
   });
 
   // ── findByIds ─────────────────────────────────────────────────────────────

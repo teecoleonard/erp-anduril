@@ -25,10 +25,19 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
   constructor(private readonly configService: ConfigService) {}
 
   /**
+   * Normaliza campo CNAB para ASCII seguro.
+   * Remove diacríticos e troca caracteres fora da faixa ASCII imprimível por espaço.
+   */
+  private normalizeCnabField(valor: string): string {
+    const semAcentos = valor.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return semAcentos.replace(/[^\x20-\x7E]/g, ' ');
+  }
+
+  /**
    * Formata string para tamanho fixo (preenche ou corta)
    */
   private formatarCampo(valor: string | number, tamanho: number, alinhamento: 'left' | 'right' = 'left', preenchimento: string = ' '): string {
-    const str = String(valor || '');
+    const str = this.normalizeCnabField(String(valor || ''));
     if (str.length > tamanho) {
       return str.substring(0, tamanho);
     }

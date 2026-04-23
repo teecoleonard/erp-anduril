@@ -8,6 +8,7 @@ import { SicoobGeradorRemessa } from './geradores/sicoob-gerador';
 import { RemessaValidator } from './validators/remessa.validator';
 import { validarCPF, validarCNPJ } from '../../common/validators/cpf-cnpj.validator';
 import { BancoProviderFactory } from '../../boletos/providers/banco-provider.factory';
+import { BancoProvider } from '../../boletos/providers/banco-provider.interface';
 import { EmpresaService } from '../../empresa/empresa.service';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -29,6 +30,7 @@ import { randomUUID } from 'crypto';
 @Injectable()
 export class RemessaService {
   private geradores: Map<string, BaseGeradorRemessa>;
+  private readonly NOSSO_NUMERO_SEQUENCIAL_MINIMO = 262;
 
   constructor(
     private readonly databaseService: DatabaseService,
@@ -40,7 +42,7 @@ export class RemessaService {
     @Inject(forwardRef(() => EmpresaService))
     private readonly empresaService: EmpresaService,
   ) {
-    // Registrar geradores disponíveis
+    // Registrar geradores disponÃ­veis
     this.geradores = new Map();
     this.geradores.set('756', sicoobGerador);
 
@@ -55,11 +57,11 @@ export class RemessaService {
   /**
    * Gera arquivo de remessa CNAB 240
    * @param boletoIds Lista de IDs de boletos
-   * @param codigoBanco Código do banco (opcional, usa env se não fornecido)
-   * @param dataInicial Data inicial para documentação (opcional)
-   * @param dataFinal Data final para documentação (opcional)
-   * @param serieTitulos Série dos títulos para identificação (opcional)
-   * @param nomeArquivo Nome sugerido para o arquivo (opcional, será usado se fornecido)
+   * @param codigoBanco CÃ³digo do banco (opcional, usa env se nÃ£o fornecido)
+   * @param dataInicial Data inicial para documentaÃ§Ã£o (opcional)
+   * @param dataFinal Data final para documentaÃ§Ã£o (opcional)
+   * @param serieTitulos SÃ©rie dos tÃ­tulos para identificaÃ§Ã£o (opcional)
+   * @param nomeArquivo Nome sugerido para o arquivo (opcional, serÃ¡ usado se fornecido)
    * @returns Caminho do arquivo gerado e dados da remessa
    */
   private async gerarUUID(): Promise<string> {
@@ -69,11 +71,11 @@ export class RemessaService {
   /**
    * Gera arquivo de remessa CNAB 240
    * @param boletoIds Lista de IDs de boletos
-   * @param codigoBanco Código do banco (opcional, usa env se não fornecido)
-   * @param dataInicial Data inicial para documentação (opcional)
-   * @param dataFinal Data final para documentação (opcional)
-   * @param serieTitulos Série dos títulos para identificação (opcional)
-   * @param nomeArquivo Nome sugerido para o arquivo (opcional, será usado se fornecido)
+   * @param codigoBanco CÃ³digo do banco (opcional, usa env se nÃ£o fornecido)
+   * @param dataInicial Data inicial para documentaÃ§Ã£o (opcional)
+   * @param dataFinal Data final para documentaÃ§Ã£o (opcional)
+   * @param serieTitulos SÃ©rie dos tÃ­tulos para identificaÃ§Ã£o (opcional)
+   * @param nomeArquivo Nome sugerido para o arquivo (opcional, serÃ¡ usado se fornecido)
    * @returns Caminho do arquivo gerado e dados da remessa
    */
   async gerarRemessa(
@@ -103,7 +105,7 @@ export class RemessaService {
       if (!gerador) {
         const bancosDisponiveis = Array.from(this.geradores.keys()).join(', ');
         throw new BadRequestException(
-          `Gerador de remessa não encontrado para o banco ${codigoBancoFinal}. Bancos disponíveis: ${bancosDisponiveis}`,
+          `Gerador de remessa nÃ£o encontrado para o banco ${codigoBancoFinal}. Bancos disponÃ­veis: ${bancosDisponiveis}`,
         );
       }
 
@@ -117,7 +119,7 @@ export class RemessaService {
       }
 
       // IMPORTANTE: Atualizar boletos vencidos ANTES da validação
-      // Isso garante que o status está correto no momento da validação
+      // Isso garante que o status estÃ¡ correto no momento da validação
       // Evita race condition onde boletos selecionados como 'aberto' são marcados como 'vencido'
       // durante o processamento e então falham na validação
       await this.boletosService.atualizarBoletosVencidos();
@@ -126,7 +128,7 @@ export class RemessaService {
       const boletos: (Boleto & { cliente?: CadastroContratual })[] = 
         await this.boletosService.findByIds(boletoIdsUnicos);
 
-      // ✅ NOVO: Aplicar filtro de data de vencimento se fornecido
+      // NOVO: Aplicar filtro de data de vencimento se fornecido
       let boletosFiltered = boletos;
       if (dataInicial || dataFinal) {
         boletosFiltered = boletos.filter(boleto => {
@@ -145,9 +147,9 @@ export class RemessaService {
           return true;
         });
         
-        console.log(`[CNAB REMESSA] Filtro de data: ${dataInicial || '*'} a ${dataFinal || '*'} | ${boletos.length} → ${boletosFiltered.length} boletos`);
+        console.log(`[CNAB REMESSA] Filtro de data: ${dataInicial || '*'} a ${dataFinal || '*'} | ${boletos.length} â†’ ${boletosFiltered.length} boletos`);
         
-        // Debug: Se nenhum boleto passou no filtro, mostrar datas disponíveis
+        // Debug: Se nenhum boleto passou no filtro, mostrar datas disponÃ­veis
         if (boletosFiltered.length === 0 && boletos.length > 0) {
           const datasDisponiveis = boletos
             .map(b => b.data_vencimento)
@@ -159,14 +161,14 @@ export class RemessaService {
       // Validar boletos com status atualizado
       // NOTA: Não validamos codigo_barras e linha_digitavel aqui, pois serão gerados automaticamente
       
-      // ✅ NOVO: Validar que há boletos ANTES de processar filtro
+      // NOVO: Validar que há boletos ANTES de processar filtro
       if (!boletosFiltered || boletosFiltered.length === 0) {
         const debugInfo = dataInicial || dataFinal 
-          ? ` após aplicar filtro de data (${dataInicial || '?'} até ${dataFinal || '?'})`
+          ? ` apÃ³s aplicar filtro de data (${dataInicial || '?'} atÃ© ${dataFinal || '?'})`
           : '';
         throw new BadRequestException(
-          `Nenhum boleto disponível${debugInfo}. ` +
-          `Verifique se os boletos existem e estão com status 'aberto'.`
+          `Nenhum boleto disponÃ­vel${debugInfo}. ` +
+          `Verifique se os boletos existem e estÃ£o com status 'aberto'.`
         );
       }
       
@@ -191,7 +193,7 @@ export class RemessaService {
       }
 
       // Converter dados do banco para formato esperado pelo gerador
-      // Dados do Sicoob: usar do banco se disponível, senão usar .env como fallback
+      // Dados do Sicoob: usar do banco se disponÃ­vel, serão usar .env como fallback
       const dadosEmpresa: DadosEmpresa = {
         tipoInscricao: dadosEmpresaDb.tipo_inscricao as '1' | '2',
         numeroInscricao: dadosEmpresaDb.numero_inscricao,
@@ -219,6 +221,7 @@ export class RemessaService {
 
       // Processar boletos (gerar nosso número, código de barras, etc.) usando dados da empresa
       const provider = this.bancoProviderFactory.getProvider();
+      let proximoSequencialNossoNumero = this.obterProximoSequencialNossoNumero(db, provider, dadosEmpresa);
       
       for (let i = 0; i < boletosFiltered.length; i++) {
         const boleto = boletosFiltered[i];
@@ -226,15 +229,16 @@ export class RemessaService {
         
         // Gerar nosso número se não existir (só deve ser gerado quando CNAB for gerado)
         if (!boleto.nosso_numero) {
-          const nossoNumero = provider.gerarNossoNumero(boleto.id, boleto.contrato_id, {
+          const nossoNumero = provider.gerarNossoNumero(proximoSequencialNossoNumero, boleto.contrato_id, {
             codigoCooperativa: dadosEmpresa.codigoCooperativa || undefined,
             codigoCliente: dadosEmpresa.codigoCliente || undefined,
           });
-          // Atualizar boleto no banco com nosso número
+          // Atualizar boleto no banco com nosso número gerado
           const db = this.databaseService.getDb();
           db.prepare('UPDATE boletos SET nosso_numero = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
             .run(nossoNumero, boleto.id);
           boleto.nosso_numero = nossoNumero;
+          proximoSequencialNossoNumero++;
         }
         
         // Gerar código de barras e linha digitável se não existirem
@@ -328,7 +332,12 @@ export class RemessaService {
       linhas.push(gerador.formatarLinha(trailerArquivo));
 
       // Salvar arquivo (usa nome fornecido ou gera automaticamente)
-      const arquivoPath = await this.salvarArquivo(linhas, numeroRemessa, nomeArquivo, extensaoArquivo);
+      const { arquivoPath, conteudo } = await this.salvarArquivo(
+        linhas,
+        numeroRemessa,
+        nomeArquivo,
+        extensaoArquivo,
+      );
 
       // Registrar remessa no banco
       const remessaId = await this.registrarRemessa(
@@ -337,6 +346,7 @@ export class RemessaService {
         boletosFiltered.length,
         somaValores,
         arquivoPath,
+        conteudo,
         boletoIds,
         dataInicial,
         dataFinal,
@@ -456,13 +466,87 @@ export class RemessaService {
   }
 
   /**
+   * Obtém o próximo sequencial do nosso número aplicando piso mínimo para homologação.
+   * Regra: max(ultimoSequencial + 1, 262)
+   */
+  private obterProximoSequencialNossoNumero(
+    db: ReturnType<typeof this.databaseService.getDb>,
+    provider: BancoProvider,
+    dadosEmpresa: DadosEmpresa,
+  ): number {
+    const ultimoNossoNumero = db
+      .prepare(
+        `SELECT nosso_numero
+           FROM boletos
+          WHERE nosso_numero IS NOT NULL
+            AND TRIM(nosso_numero) != ''
+          ORDER BY id DESC`,
+      )
+      .all() as { nosso_numero: string }[];
+
+    let ultimoSequencial = 0;
+
+    for (const registro of ultimoNossoNumero) {
+      const sequencial = this.extrairSequencialNossoNumero(registro.nosso_numero, provider, dadosEmpresa);
+      if (sequencial > ultimoSequencial) {
+        ultimoSequencial = sequencial;
+      }
+    }
+
+    return Math.max(ultimoSequencial + 1, this.NOSSO_NUMERO_SEQUENCIAL_MINIMO);
+  }
+
+
+  /**
+   * Extrai parte sequencial considerando formatos legados e padrÃ£o atual do Sicoob.
+   */
+  private extrairSequencialNossoNumero(
+    nossoNumero: string,
+    provider: BancoProvider,
+    dadosEmpresa: DadosEmpresa,
+  ): number {
+    if (!nossoNumero) {
+      return 0;
+    }
+
+    const numeroLimpo = nossoNumero.replace(/\D/g, '');
+    if (numeroLimpo.length === 0) {
+      return 0;
+    }
+
+    if (numeroLimpo.length >= 8) {
+      const sequencialComDv = Number(numeroLimpo.slice(0, 7)) || 0;
+      const numeroGeradoNoPadraoAtual = provider
+        .gerarNossoNumero(sequencialComDv, 0, {
+          codigoCooperativa: dadosEmpresa.codigoCooperativa || undefined,
+          codigoCliente: dadosEmpresa.codigoCliente || undefined,
+        })
+        .replace(/\D/g, '')
+        .slice(0, 8);
+
+      if (numeroGeradoNoPadraoAtual === numeroLimpo.slice(0, 8)) {
+        return sequencialComDv;
+      }
+
+      return Number(numeroLimpo) || 0;
+    }
+
+    return Number(numeroLimpo) || 0;
+  }
+
+  /**
    * Salva arquivo de remessa no sistema de arquivos
    * @param linhas Linhas do arquivo CNAB
-   * @param numeroRemessa Número da remessa
-   * @param nomeArquivoSugerido Nome sugerido pelo usuário (opcional)
-   * @param extensaoArquivo Extensão do arquivo: 'txt' ou 'REM' (padrão: 'txt')
+   * @param numeroRemessa NÃºmero da remessa
+   * @param nomeArquivoSugerido Nome sugerido pelo usuÃ¡rio (opcional)
+   * @param extensaoArquivo ExtensÃ£o do arquivo: 'txt' ou 'REM' (padrÃ£o: 'txt')
    */
-  private async salvarArquivo(linhas: string[], numeroRemessa: string, nomeArquivoSugerido?: string, extensaoArquivo?: 'txt' | 'REM'): Promise<string> {
+  private async salvarArquivo(
+    linhas: string[],
+    numeroRemessa: string,
+    nomeArquivoSugerido?: string,
+    extensaoArquivo?: 'txt' | 'REM',
+  ): Promise<{ arquivoPath: string; conteudo: string }> {
     const data = new Date();
     const ano = data.getFullYear();
     const mes = String(data.getMonth() + 1).padStart(2, '0');
@@ -508,30 +592,56 @@ export class RemessaService {
     const resolvedSubDir = path.resolve(subDir);
     const relativePath = path.relative(resolvedSubDir, resolvedPath);
     
-    // Verificar se o caminho relativo não contém path traversal (..) ou está fora do diretório
-    // Se começar com .. ou contiver .., significa que está tentando sair do diretório permitido
+    // Verificar se o caminho relativo não contÃ©m path traversal (..) ou estÃ¡ fora do diretÃ³rio
+    // Se comeÃ§ar com .. ou contiver .., significa que estÃ¡ tentando sair do diretÃ³rio permitido
     if (relativePath.startsWith('..') || relativePath.includes('..')) {
-      throw new BadRequestException('Nome do arquivo inválido: tentativa de path traversal detectada');
+      throw new BadRequestException('Nome do arquivo invÃ¡lido: tentativa de path traversal detectada');
     }
     
-    // Verificar também que o caminho não está vazio (caso edge onde resolvedPath === resolvedSubDir)
-    // Isso indicaria que não há nome de arquivo válido
+    // Verificar tambÃ©m que o caminho nÃ£o estÃ¡ vazio (caso edge onde resolvedPath === resolvedSubDir)
+    // Isso indicaria que nÃ£o hÃ¡ nome de arquivo vÃ¡lido
     if (relativePath === '') {
-      throw new BadRequestException('Nome do arquivo inválido: caminho inválido detectado');
+      throw new BadRequestException('Nome do arquivo invÃ¡lido: caminho invÃ¡lido detectado');
     }
     
-    // Proteção adicional contra double extensions: validar extensão final
+    // ProteÃ§Ã£o adicional contra double extensions: validar extensÃ£o final
     const fileExtension = path.extname(nomeArquivo).toLowerCase();
     const validExtensions = ['.txt', '.rem'];
     if (!validExtensions.includes(fileExtension)) {
-      throw new BadRequestException(`Extensão de arquivo inválida: ${fileExtension}. Use apenas .txt ou .rem`);
+      throw new BadRequestException(`ExtensÃ£o de arquivo invÃ¡lida: ${fileExtension}. Use apenas .txt ou .rem`);
     }
 
-    // Salvar arquivo
-    const conteudo = linhas.join('\r\n'); // CNAB usa CRLF
-    fs.writeFileSync(arquivoPath, conteudo, 'utf8');
+    // Salvar arquivo em ASCII (CNAB bancÃ¡rio usa bytes de largura fixa)
+    // Normaliza acentuaÃ§Ã£o e garante 240 bytes ASCII por linha antes de gravar.
+    const linhasAscii = linhas.map((linha) => this.normalizarLinhaParaAscii(linha));
+    this.validarLinhasCnab240(linhasAscii);
+    const conteudo = linhasAscii.join('\r\n'); // CNAB usa CRLF
+    fs.writeFileSync(arquivoPath, conteudo, { encoding: 'ascii' });
 
-    return arquivoPath;
+    return { arquivoPath, conteudo };
+  }
+
+  /**
+   * Normaliza uma linha CNAB para ASCII puro e garante tamanho fixo de 240 posiÃ§Ãµes.
+   * Remove diacrÃ­ticos (ex: "Ã§" -> "c") e substitui caracteres nÃ£o ASCII por espaÃ§o.
+   */
+  private normalizarLinhaParaAscii(linha: string): string {
+    const semAcentos = linha.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const asciiSeguro = semAcentos.replace(/[^\x20-\x7E]/g, ' ');
+    return asciiSeguro.padEnd(240, ' ').slice(0, 240);
+  }
+
+  /**
+   * Valida que todas as linhas CNAB possuem exatamente 240 caracteres.
+   */
+  private validarLinhasCnab240(linhas: string[]): void {
+    for (let i = 0; i < linhas.length; i++) {
+      if (linhas[i].length !== 240) {
+        throw new BadRequestException(
+          `Linha CNAB invÃ¡lida na posiÃ§Ã£o ${i + 1}: esperado 240 caracteres, recebido ${linhas[i].length}`,
+        );
+      }
+    }
   }
 
   /**
@@ -543,6 +653,7 @@ export class RemessaService {
     quantidadeBoletos: number,
     valorTotal: number,
     arquivoPath: string,
+    conteudoGerado: string,
     boletoIds: number[],
     dataInicial?: string,
     dataFinal?: string,
@@ -550,7 +661,7 @@ export class RemessaService {
   ): Promise<number> {
     const dataGeracao = new Date().toISOString().split('T')[0];
 
-    // Preparar observações com dados adicionais (data_inicial, data_final, serie_titulos)
+    // Preparar observaÃ§Ãµes com dados adicionais (data_inicial, data_final, serie_titulos)
     const observacoes: string[] = [];
     if (dataInicial) {
       observacoes.push(`Data Inicial: ${dataInicial}`);
@@ -559,7 +670,7 @@ export class RemessaService {
       observacoes.push(`Data Final: ${dataFinal}`);
     }
     if (serieTitulos) {
-      observacoes.push(`Série dos Títulos: ${serieTitulos}`);
+      observacoes.push(`SÃ©rie dos TÃ­tulos: ${serieTitulos}`);
     }
     const observacoesStr = observacoes.length > 0 ? observacoes.join(' | ') : null;
 
@@ -575,27 +686,28 @@ export class RemessaService {
         `INSERT INTO remessas_cnab (
           numero_remessa, numero_remessa_original, codigo_empresa, agencia,
           conta_corrente, data_remessa, data_geracao, quantidade_boletos,
-          valor_total, arquivo_gerado, status, observacoes
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          valor_total, arquivo_gerado, conteudo_gerado, status, observacoes
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         numeroRemessa,
-        numeroRemessa, // numero_remessa_original = número único gerado
+        numeroRemessa, // numero_remessa_original = nÃºmero Ãºnico gerado
         codigoEmpresa,
         agencia,
         contaCorrente,
-        dataGeracao, // data_remessa = data de geração
+        dataGeracao, // data_remessa = data de geraÃ§Ã£o
         dataGeracao,
         quantidadeBoletos,
         valorTotal,
         arquivoPath,
+        conteudoGerado,
         'pendente',
         observacoesStr,
       );
 
     const remessaId = result.lastInsertRowid as number;
 
-    // Inserir relação remessa-boleto
+    // Inserir relaÃ§Ã£o remessa-boleto
     const insertRemessaBoleto = db.prepare(
       'INSERT INTO remessa_boletos (remessa_id, boleto_id) VALUES (?, ?)',
     );

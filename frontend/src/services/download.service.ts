@@ -76,29 +76,7 @@ class DownloadService {
         console.error('[DownloadService] ❌ ERRO: conteudo é undefined ou vazio!');
         throw new Error('Remessa gerada mas conteúdo vazio. Verifique os logs do backend.');
       }
-
-      // 2. Se está no Electron, usa dialog nativo
-      if (this.isElectron()) {
-        console.log('[DownloadService] Ambiente: Electron');
-        const filePath = await electronDialogService.showSaveDialog(nomeArquivoFinal);
-
-        if (!filePath) {
-          throw new Error('Operação cancelada pelo usuário');
-        }
-
-        console.log('[DownloadService] Salvando arquivo em:', filePath);
-        console.log('[DownloadService] Tamanho do conteúdo:', (conteudo as string).length, 'bytes');
-        
-        await electronDialogService.saveFile(filePath, conteudo);
-        
-        console.log('[DownloadService] ✅ Arquivo salvo com sucesso!');
-        console.log('[DownloadService] ==================================================');
-        return filePath;
-      }
-
-      // 3. Se está no navegador, usa download direto (Blob)
-      console.log('[DownloadService] Ambiente: Navegador');
-      return this.downloadViaBrowser(conteudo, nomeArquivoFinal);
+      return await this.salvarConteudoArquivo(conteudo, nomeArquivoFinal);
     } catch (error) {
       console.error('[DownloadService] ❌ ERRO em downloadRemessa:');
       const apiError = error as any;
@@ -114,6 +92,40 @@ class DownloadService {
       }
       throw error;
     }
+  }
+
+  /**
+   * Salva um conteúdo de texto usando o fluxo padrão (Electron ou navegador)
+   *
+   * @param conteudo - Conteúdo do arquivo
+   * @param nomeArquivo - Nome sugerido do arquivo
+   * @returns Caminho/nome do arquivo salvo
+   */
+  async salvarConteudoArquivo(conteudo: string, nomeArquivo: string): Promise<string> {
+    if (!conteudo) {
+      throw new Error('Conteúdo de arquivo vazio para download.');
+    }
+
+    if (this.isElectron()) {
+      console.log('[DownloadService] Ambiente: Electron');
+      const filePath = await electronDialogService.showSaveDialog(nomeArquivo);
+
+      if (!filePath) {
+        throw new Error('Operação cancelada pelo usuário');
+      }
+
+      console.log('[DownloadService] Salvando arquivo em:', filePath);
+      console.log('[DownloadService] Tamanho do conteúdo:', conteudo.length, 'bytes');
+
+      await electronDialogService.saveFile(filePath, conteudo);
+
+      console.log('[DownloadService] ✅ Arquivo salvo com sucesso!');
+      console.log('[DownloadService] ==================================================');
+      return filePath;
+    }
+
+    console.log('[DownloadService] Ambiente: Navegador');
+    return this.downloadViaBrowser(conteudo, nomeArquivo);
   }
 
   /**
@@ -200,3 +212,4 @@ class DownloadService {
 }
 
 export default new DownloadService();
+

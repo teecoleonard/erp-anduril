@@ -195,9 +195,16 @@ export class SicoobProcessadorRetorno implements BaseProcessadorRetorno {
       );
     }
     const trailerArquivo = this.processarTrailerArquivo(linhaTrailerArquivo);
+    const numeroRemessaRetornoValido = this.extrairNumeroRetornoValido(headerLote.numeroRemessaRetorno);
+    const numeroSequencialArquivoValido = this.extrairNumeroRetornoValido(
+      headerArquivo.numeroSequencialArquivo,
+    );
 
     return {
-      numeroRetorno: headerLote.numeroRemessaRetorno || headerArquivo.numeroSequencialArquivo || `RET${Date.now()}`,
+      numeroRetorno:
+        numeroRemessaRetornoValido ||
+        numeroSequencialArquivoValido ||
+        `RET${Date.now()}`,
       dataRetorno: this.formatarData(headerArquivo.dataGeracao),
       quantidadeBoletos,
       boletosConfirmados,
@@ -517,6 +524,17 @@ export class SicoobProcessadorRetorno implements BaseProcessadorRetorno {
     const ano = dataStr.substring(4, 8);
 
     return `${ano}-${mes}-${dia}`;
+  }
+
+  /**
+   * Considera inválidos campos vazios ou preenchidos apenas com zeros.
+   */
+  private extrairNumeroRetornoValido(valor?: string): string | null {
+    const valorLimpo = (valor || '').trim();
+    if (!valorLimpo || /^0+$/.test(valorLimpo)) {
+      return null;
+    }
+    return valorLimpo;
   }
 
   /**

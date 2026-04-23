@@ -60,7 +60,9 @@ export class RetornoService {
     console.log('[RETORNO CONTEUDO] Primeiros 100 chars:', conteudo.substring(0, 100));
     console.log('[RETORNO CONTEUDO] Contém \\n?', conteudo.includes('\n'));
     console.log('[RETORNO CONTEUDO] Contém \\r\\n?', conteudo.includes('\r\n'));
-    
+
+    // Auditoria: preservar exatamente o conteúdo recebido pelo sistema
+    const conteudoOriginal = conteudo;
     const db = this.databaseService.getDb();
     
     // Iniciar transação com lock exclusivo para evitar race conditions
@@ -78,35 +80,20 @@ export class RetornoService {
       console.log('[RETORNO CONTEUDO] CharCode[142]:', conteudo.charCodeAt(142), "=", conteudo.charAt(142));
       console.log('[RETORNO CONTEUDO] CharCode[143]:', conteudo.charCodeAt(143), "=", conteudo.charAt(143));
 
-      // Tentar split por \n, \r\n ou mesmo por espaços se não houver quebras
-      let linhas = conteudo.split(/\r?\n/).filter(linha => linha.trim().length > 0);
-      
-      // Se houver apenas 1 linha, tentar split por espaços duplos
-      if (linhas.length === 1 && conteudo.length > 300) {
-        console.log('[RETORNO CONTEUDO] Detectado arquivo sem quebras de linha, tentando separar por posições');
-        // Separar manualmente a cada 240 caracteres (CNAB 240)
-        const linhasManual: string[] = [];
-        for (let i = 0; i < conteudo.length; i += 240) {
-          const linha = conteudo.substring(i, i + 240);
-          linhasManual.push(linha);
-          // Debug da primeira linha após divisão
-          if (linhasManual.length === 1) {
-            console.log(`[RETORNO CONTEUDO] Primeira linha após divisão - Pos 142: '${linha.charAt(142)}' (charCode ${linha.charCodeAt(142)})`);
-          }
-        }
-        linhas = linhasManual;
-      }
-      
-      console.log('[RETORNO CONTEUDO] Total de linhas:', linhas.length);
+      const linhasOriginais = this.extrairLinhasCnab(conteudoOriginal);
+      console.log('[RETORNO CONTEUDO] Total de linhas:', linhasOriginais.length);
 
-      if (linhas.length === 0) {
+      if (linhasOriginais.length === 0) {
         console.log('[RETORNO CONTEUDO] Erro: arquivo vazio');
         throw new BadRequestException('Arquivo de retorno vazio');
       }
 
+      const linhasNormalizadas = this.normalizarLinhasCnab240(linhasOriginais);
+      const conteudoNormalizado = linhasNormalizadas.join('\r\n');
+
       // Detectar banco pela primeira linha
       console.log('[RETORNO CONTEUDO] Detectando banco...');
-      const processador = this.detectarProcessador(linhas[0]);
+      const processador = this.detectarProcessador(linhasOriginais[0]);
       if (!processador) {
         console.log('[RETORNO CONTEUDO] Erro: banco não detectado');
         throw new BadRequestException(
@@ -115,8 +102,8 @@ export class RetornoService {
       }
 
       // Processar arquivo
-      console.log('[RETORNO CONTEUDO] Processando arquivo com', linhas.length, 'linhas');
-      const resultado = processador.processarArquivo(linhas);
+      console.log('[RETORNO CONTEUDO] Processando arquivo com', linhasOriginais.length, 'linhas');
+      const resultado = processador.processarArquivo(linhasOriginais);
       console.log('[RETORNO CONTEUDO] Resultado do processamento:', {
         numeroRetorno: resultado.numeroRetorno,
         boletosConfirmados: resultado.boletosConfirmados,
@@ -130,7 +117,7 @@ export class RetornoService {
       const atualizacao = await this.boletoAtualizador.atualizarBoletos(resultado.detalhes, false);
       console.log('[RETORNO CONTEUDO] Resultado da atualização:', atualizacao);
 
-      const quantidadeRegistros = linhas.length;
+      const quantidadeRegistros = linhasOriginais.length;
       const dataProcessamento = new Date().toISOString().split('T')[0];
 
       // Registrar retorno no banco
@@ -146,7 +133,12 @@ export class RetornoService {
         resultado.boletosBaixados,
         resultado.boletosEmCarteira,
         resultado.boletosRejeitados,
+        atualizacao.atualizados,
+        atualizacao.naoEncontrados,
+        atualizacao.erros,
         resultado.headerRetorno,
+        conteudoOriginal,
+        conteudoNormalizado,
       );
 
       // Atualizar status da remessa relacionada
@@ -211,16 +203,19 @@ export class RetornoService {
         throw new NotFoundException(`Arquivo de retorno não encontrado: ${arquivoPath}`);
       }
 
-      // Ler arquivo
-      const conteudo = fs.readFileSync(arquivoPath, 'utf8');
-      const linhas = conteudo.split(/\r?\n/).filter(linha => linha.trim().length > 0);
+      // Ler arquivo preservando bytes originais para auditoria
+      const conteudoBuffer = fs.readFileSync(arquivoPath);
+      const conteudoOriginal = conteudoBuffer.toString('latin1');
+      const linhasOriginais = this.extrairLinhasCnab(conteudoOriginal);
+      const linhasNormalizadas = this.normalizarLinhasCnab240(linhasOriginais);
+      const conteudoNormalizado = linhasNormalizadas.join('\r\n');
 
-      if (linhas.length === 0) {
+      if (linhasOriginais.length === 0) {
         throw new BadRequestException('Arquivo de retorno vazio');
       }
 
       // Detectar banco pela primeira linha
-      const processador = this.detectarProcessador(linhas[0]);
+      const processador = this.detectarProcessador(linhasOriginais[0]);
       if (!processador) {
         throw new BadRequestException(
           'Não foi possível detectar o banco do arquivo de retorno. Bancos suportados: 756 (Sicoob)',
@@ -228,7 +223,7 @@ export class RetornoService {
       }
 
       // Processar arquivo
-      const resultado = processador.processarArquivo(linhas);
+      const resultado = processador.processarArquivo(linhasOriginais);
 
       // Atualizar boletos
       const atualizacao = await this.boletoAtualizador.atualizarBoletos(resultado.detalhes);
@@ -236,7 +231,7 @@ export class RetornoService {
       // Calcular quantidade de registros no arquivo (total de linhas processadas)
       // quantidade_registros representa o total de registros/linhas no arquivo CNAB,
       // não a quantidade de boletos (que são itens de cobrança)
-      const quantidadeRegistros = linhas.length;
+      const quantidadeRegistros = linhasOriginais.length;
 
       // data_processamento deve ser a data em que o sistema processou o arquivo (hoje),
       // não a data que o banco gerou o arquivo de retorno (resultado.dataRetorno)
@@ -255,7 +250,12 @@ export class RetornoService {
         resultado.boletosBaixados,
         resultado.boletosEmCarteira,
         resultado.boletosRejeitados,
+        atualizacao.atualizados,
+        atualizacao.naoEncontrados,
+        atualizacao.erros,
         resultado.headerRetorno,
+        conteudoOriginal,
+        conteudoNormalizado,
       );
 
       // NOVO (FASE 4): Validar integridade - boletos do retorno estão na remessa original
@@ -289,6 +289,35 @@ export class RetornoService {
       db.exec('ROLLBACK');
       throw error;
     }
+  }
+
+  /**
+   * Extrai linhas do conteúdo CNAB preservando dados de origem.
+   * Se o arquivo vier sem quebra de linha, divide por blocos de 240 posições.
+   */
+  private extrairLinhasCnab(conteudo: string): string[] {
+    let linhas = conteudo.split(/\r?\n/).filter((linha) => linha.trim().length > 0);
+
+    if (linhas.length === 1 && conteudo.length > 300) {
+      const linhasManual: string[] = [];
+      for (let i = 0; i < conteudo.length; i += 240) {
+        const linha = conteudo.substring(i, i + 240);
+        if (linha.trim().length > 0) {
+          linhasManual.push(linha);
+        }
+      }
+      linhas = linhasManual;
+    }
+
+    return linhas;
+  }
+
+  /**
+   * Normaliza linhas CNAB para processamento garantindo tamanho fixo de 240 posições.
+   * Não altera semântica de conteúdo (não remove acentos), apenas corrige largura da linha.
+   */
+  private normalizarLinhasCnab240(linhas: string[]): string[] {
+    return linhas.map((linha) => linha.padEnd(240, ' ').slice(0, 240));
   }
 
   /**
@@ -493,7 +522,12 @@ export class RetornoService {
     boletosBaixados: number,
     boletosEmCarteira: number,
     boletosRejeitados: number,
+    quantidadeAtualizados: number,
+    quantidadeNaoEncontrados: number,
+    quantidadeErros: number,
     headerRetorno?: any,
+    conteudoOriginal?: string,
+    conteudoNormalizado?: string,
   ): Promise<{ retornoId: number; remessaId: number | null }> {
     const db = this.databaseService.getDb();
 
@@ -505,8 +539,10 @@ export class RetornoService {
         `INSERT INTO retornos_cnab (
           remessa_id, numero_retorno, data_processamento, quantidade_registros,
           quantidade_confirmados, quantidade_aceitos, quantidade_apos_baixa,
-          quantidade_baixados, quantidade_em_carteira, quantidade_rejeitados, arquivo_processado
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          quantidade_baixados, quantidade_em_carteira, quantidade_rejeitados,
+          quantidade_atualizados, quantidade_nao_encontrados, quantidade_erros,
+          arquivo_processado, conteudo_original, conteudo_normalizado
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         remessaId,
@@ -519,7 +555,12 @@ export class RetornoService {
         boletosBaixados,
         boletosEmCarteira,
         boletosRejeitados,
+        quantidadeAtualizados,
+        quantidadeNaoEncontrados,
+        quantidadeErros,
         arquivoPath,
+        conteudoOriginal ?? null,
+        conteudoNormalizado ?? null,
       );
 
     return {

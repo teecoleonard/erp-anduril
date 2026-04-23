@@ -17,12 +17,12 @@ export interface BancoProvider {
 
   /**
    * Gera nosso número único seguindo o padrão do banco
-   * @param boletoId ID do boleto no sistema
+   * @param sequencialNossoNumero Sequencial já calculado no serviço de remessa
    * @param contratoId ID do contrato associado
    * @param dadosEmpresa Dados opcionais da empresa (cooperativa, código do cliente, etc.)
    * @returns Nosso número formatado conforme padrão do banco
    */
-  gerarNossoNumero(boletoId: number, contratoId: number, dadosEmpresa?: { codigoCooperativa?: string; codigoCliente?: string }): string;
+  gerarNossoNumero(sequencialNossoNumero: number, contratoId: number, dadosEmpresa?: { codigoCooperativa?: string; codigoCliente?: string }): string;
 
   /**
    * Calcula código de barras seguindo o padrão do banco

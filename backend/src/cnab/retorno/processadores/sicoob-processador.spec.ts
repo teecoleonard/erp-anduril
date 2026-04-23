@@ -87,7 +87,7 @@ function makeHeaderArquivo(override: Partial<{ codigoBanco: string; remessaRetor
  * Gera header de lote de retorno CNAB 240 Sicoob
  * tipo registro pos 7 = 1
  */
-function makeHeaderLote(): string {
+function makeHeaderLote(override: Partial<{ numeroRemessaRetorno: string }> = {}): string {
   const banco = '756';
   const lote = '0001';
   const tipo = '1';
@@ -107,7 +107,7 @@ function makeHeaderLote(): string {
   const nomeEmpresa = ' '.repeat(30);
   const mensagem1 = ' '.repeat(40);
   const mensagem2 = ' '.repeat(40);
-  const numeroRemessaRetorno = '00000001';
+  const numeroRemessaRetorno = (override.numeroRemessaRetorno ?? '00000001').padEnd(8, ' ');
   const dataGravacao = '07042026';
   const dataCredito = '07042026';
   const filler3 = ' '.repeat(33);
@@ -335,6 +335,20 @@ describe('SicoobProcessadorRetorno', () => {
         makeHeaderArquivo(), // tipo 0 no lugar do trailer arquivo
       ];
       expect(() => processador.processarArquivo(linhas)).toThrow('Trailer de Arquivo');
+    });
+
+    it('deve usar numero sequencial do header de arquivo quando numero remessa retorno vier 00000000', () => {
+      const linhas = [
+        makeHeaderArquivo(),
+        makeHeaderLote({ numeroRemessaRetorno: '00000000' }),
+        makeSegmentoT('00000061', '06'),
+        makeSegmentoU('000000000500000', '000000000500000'),
+        makeTrailerLote(),
+        makeTrailerArquivo(),
+      ];
+
+      const resultado = processador.processarArquivo(linhas);
+      expect(resultado.numeroRetorno).toBe('000001');
     });
   });
 

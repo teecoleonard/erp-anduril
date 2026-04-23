@@ -3,13 +3,14 @@ import {
   Post,
   Get,
   Body,
+  Param,
+  ParseIntPipe,
   Query,
   HttpCode,
   HttpStatus,
   BadRequestException,
 } from '@nestjs/common';
 import * as fs from 'fs';
-import * as path from 'path';
 import { CnabService } from './cnab.service';
 import { GerarRemessaDto } from './dto/gerar-remessa.dto';
 import { ImportarRetornoDto } from './dto/importar-retorno.dto';
@@ -88,16 +89,26 @@ export class CnabController {
   async importarRetorno(@Body() importarRetornoDto: ImportarRetornoDto) {
     // Se houver conteúdo Base64, decodificar primeiro
     if (importarRetornoDto.arquivo_conteudo_base64) {
+      let conteudoDecodificado: string;
       try {
-        const conteudoDecodificado = Buffer.from(importarRetornoDto.arquivo_conteudo_base64, 'base64').toString('binary');
-        console.log('[CNAB CONTROLLER] Base64 decodificado - tamanho:', conteudoDecodificado.length);
-        return await this.cnabService.processarRetornoConteudo(
-          conteudoDecodificado,
-          importarRetornoDto.arquivo_nome || 'retorno.txt'
-        );
+        conteudoDecodificado = Buffer.from(
+          importarRetornoDto.arquivo_conteudo_base64,
+          'base64',
+        ).toString('binary');
       } catch (error) {
-        throw new BadRequestException('Erro ao decodificar Base64: ' + String(error));
+        throw new BadRequestException(
+          'Erro ao decodificar Base64: ' + String(error),
+        );
       }
+
+      console.log(
+        '[CNAB CONTROLLER] Base64 decodificado - tamanho:',
+        conteudoDecodificado.length,
+      );
+      return await this.cnabService.processarRetornoConteudo(
+        conteudoDecodificado,
+        importarRetornoDto.arquivo_nome || 'retorno.txt',
+      );
     }
 
     // Se houver conteúdo do arquivo, processar diretamente
@@ -178,6 +189,25 @@ export class CnabController {
       throw new BadRequestException('Limit deve ser um número entre 1 e 100');
     }
     return await this.cnabService.listarRetornos(limitNum);
+  }
+  /**
+   * Download de remessa hist�rica
+   * GET /cnab/remessas/:id/download
+   */
+  @Get('remessas/:id/download')
+  @HttpCode(HttpStatus.OK)
+  async downloadRemessaHistorico(@Param('id', ParseIntPipe) id: number) {
+    return await this.cnabService.downloadRemessaHistorico(id);
+  }
+
+  /**
+   * Download de retorno hist�rico (conte�do original de auditoria)
+   * GET /cnab/retornos/:id/download
+   */
+  @Get('retornos/:id/download')
+  @HttpCode(HttpStatus.OK)
+  async downloadRetornoHistorico(@Param('id', ParseIntPipe) id: number) {
+    return await this.cnabService.downloadRetornoHistorico(id);
   }
 }
 

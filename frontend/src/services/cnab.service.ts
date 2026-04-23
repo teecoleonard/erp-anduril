@@ -20,6 +20,7 @@ export interface GerarRemessaResponse {
 export interface ImportarRetornoDto {
   arquivo_path?: string;
   arquivo_conteudo?: string;
+  arquivo_conteudo_base64?: string;
   arquivo_nome?: string;
 }
 
@@ -62,9 +63,17 @@ export interface RetornoHistorico {
   quantidadeBaixados: number;
   quantidadeEmCarteira: number;
   quantidadeRejeitados: number;
+  quantidadeAtualizados: number;
+  quantidadeNaoEncontrados: number;
+  quantidadeErros: number;
   arquivoProcessado: string | null;
   observacoes: string | null;
   createdAt: string;
+}
+
+export interface DownloadHistoricoResponse {
+  nomeArquivo: string;
+  conteudo: string;
 }
 
 export const cnabService = {
@@ -80,6 +89,14 @@ export const cnabService = {
    * Processa arquivo de retorno CNAB 240
    */
   importarRetorno: async (data: ImportarRetornoDto): Promise<ImportarRetornoResponse> => {
+    if (data.arquivo_conteudo_base64) {
+      const response = await api.post<ImportarRetornoResponse>('/cnab/retorno/importar', {
+        arquivo_conteudo_base64: data.arquivo_conteudo_base64,
+        arquivo_nome: data.arquivo_nome,
+      });
+      return response.data;
+    }
+
     // Se houver conteúdo do arquivo, enviar para o backend processar
     if (data.arquivo_conteudo) {
       const response = await api.post<ImportarRetornoResponse>('/cnab/retorno/importar', {
@@ -107,10 +124,26 @@ export const cnabService = {
   /**
    * Lista retornos CNAB (histórico)
    */
-  listarRetornos: async (limit: number = 10): Promise<RetornoHistorico[]> => {
+  listarRetornos: async (limit: number = 100): Promise<RetornoHistorico[]> => {
     const response = await api.get<RetornoHistorico[]>('/cnab/retornos', {
       params: { limit },
     });
+    return response.data;
+  },
+
+  /**
+   * Download de remessa no histórico
+   */
+  downloadRemessaHistorico: async (id: number): Promise<DownloadHistoricoResponse> => {
+    const response = await api.get<DownloadHistoricoResponse>(`/cnab/remessas/${id}/download`);
+    return response.data;
+  },
+
+  /**
+   * Download de retorno no histórico
+   */
+  downloadRetornoHistorico: async (id: number): Promise<DownloadHistoricoResponse> => {
+    const response = await api.get<DownloadHistoricoResponse>(`/cnab/retornos/${id}/download`);
     return response.data;
   },
 };
