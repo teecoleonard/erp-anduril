@@ -51,11 +51,11 @@ export class BoletoAtualizador {
         // Buscar informações completas do boleto incluindo contrato_id
         const boletoCompleto = db
           .prepare(`
-            SELECT id, contrato_id, status 
+            SELECT id, contrato_id, status, valor_pago, observacoes
             FROM boletos 
             WHERE REPLACE(REPLACE(nosso_numero, '-', ''), ' ', '') = ?
           `)
-          .get(nossoNumeroBusca) as { id: number; contrato_id: number; status: string } | undefined;
+          .get(nossoNumeroBusca) as { id: number; contrato_id: number; status: string; valor_pago?: number | null; observacoes?: string | null } | undefined;
 
         if (!boletoCompleto) {
           console.log('[BOLETO ATUALIZADOR] Boleto não encontrado para nosso número:', nossoNumeroBusca);
@@ -81,8 +81,33 @@ export class BoletoAtualizador {
           
           // Usar valor líquido se disponível, senão valor pago, senão valor do título como fallback
           // NOTA: Usar ?? (nullish coalescing) ao invés de || para não tratar zero como falsy
-          const valorPago = detalhe.valorLiquido ?? detalhe.valorPago ?? detalhe.valorTitulo ?? null;
-          
+          const valorRetorno = detalhe.valorLiquido ?? detalhe.valorPago ?? detalhe.valorTitulo ?? null;
+
+          // Respeitar pagamento manual existente: se já houver um valor_pago manual (no banco) e for > 0,
+          // mantemos esse valor e apenas registramos o retorno CNAB nas observações.
+          const valorManualExistente = boletoCompleto.valor_pago ?? null;
+          const valorParaSalvar = (valorManualExistente !== null && valorManualExistente !== undefined && valorManualExistente > 0)
+            ? valorManualExistente
+            : valorRetorno;
+
+          // Construir observações combinando observações existentes, observações geradas e nota sobre valor do retorno/manual
+          const observacoesGeradas = observacoes;
+          const partesObservacao: string[] = [];
+          if (boletoCompleto.observacoes && boletoCompleto.observacoes.trim() !== '') {
+            partesObservacao.push(boletoCompleto.observacoes.trim());
+          }
+          if (observacoesGeradas && observacoesGeradas.trim() !== '') {
+            partesObservacao.push(observacoesGeradas.trim());
+          }
+          if (valorRetorno !== null && valorRetorno !== undefined) {
+            partesObservacao.push(`Retorno CNAB: R$ ${Number(valorRetorno).toFixed(2)}`);
+          }
+          if (valorManualExistente !== null && valorManualExistente !== undefined && valorManualExistente > 0) {
+            partesObservacao.push(`Valor manual mantido: R$ ${Number(valorManualExistente).toFixed(2)}`);
+          }
+
+          const observacoesParaSalvar = partesObservacao.join(' | ');
+
           db.prepare(
             `UPDATE boletos 
              SET status = ?, 
@@ -94,8 +119,8 @@ export class BoletoAtualizador {
           ).run(
             'liquidado',
             detalhe.dataPagamento ?? null, // dataPagamento pode ser undefined se não houver Segmento U
-            valorPago,
-            observacoes,
+            valorParaSalvar,
+            observacoesParaSalvar,
             boletoCompleto.id,
           );
           

@@ -41,6 +41,7 @@ export interface Contrato {
   created_at: string;
   updated_at: string;
   dia_do_vencimento?: number; // Dia escolhido pelo cliente para vencimento dos boletos
+  data_inicio_pagamento?: string; // Data de início de pagamento (carência)
 }
 
 @Injectable()
@@ -206,9 +207,9 @@ export class ContratosService {
           `INSERT INTO contratos (
             cliente_id, terreno_id, numero_contrato, data_assinatura,
             saldo_financiado, valor_parcela, corretor, taxa, valor_entrada,
-            data_vencimento, primeira_parcela, saldo_devedor, indice_de_reajuste,
+            data_vencimento, data_inicio_pagamento, primeira_parcela, saldo_devedor, indice_de_reajuste,
             valor_total, quantidade_parcelas, contrato_especial, é_contrato_antigo, dia_do_vencimento, status
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           createContratoDto.cliente_id,
@@ -221,6 +222,7 @@ export class ContratosService {
           taxa,
           valorEntrada ?? null,
           dataVencimentoCalculada, // ✅ Usa data inteligente (manual ou automática)
+          createContratoDto.data_inicio_pagamento ?? null,
           primeiraParcela,
           createContratoDto.pago_a_vista ? 0 : saldoFinanciado, // ✨ Para pago à vista: saldo_devedor = 0
           createContratoDto.indice_de_reajuste ?? null, // Índice de reajuste inicial sempre é null (ele a ser aplicado depois de 1 ano)
@@ -264,6 +266,7 @@ export class ContratosService {
           c.id, c.cliente_id, c.terreno_id, c.numero_contrato, c.data_assinatura,
           c.valor_total, c.valor_entrada, c.saldo_financiado, c.valor_parcela,
           c.corretor, c.taxa, c.data_vencimento,
+          c.data_inicio_pagamento,
           c.primeira_parcela, c.saldo_devedor, c.quantidade_parcelas, c.status,
           c.indice_de_reajuste, c.data_do_ultimo_reajuste, c.contrato_especial, c.é_contrato_antigo,
           c.dia_do_vencimento,          

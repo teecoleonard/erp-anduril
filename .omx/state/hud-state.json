@@ -1,6 +1,6 @@
 {
-  "last_turn_at": "2026-04-23T10:43:40.440Z",
-  "turn_count": 93,
-  "last_agent_output": "Conferi o seu arquivo pelas posições CNAB 240 e o resultado é:\n\n- `Header de lote` (posições **184-1",
-  "last_progress_at": "2026-04-23T10:43:40.440Z"
+  "last_turn_at": "2026-04-28T13:26:56.475Z",
+  "turn_count": 105,
+  "last_agent_output": "Ajustei no [sicoob-gerador.ts](E:/coisas/SI/projets/erp/backend/src/cnab/remessa/geradores/sicoob-ge",
+  "last_progress_at": "2026-04-28T13:26:56.475Z"
 }

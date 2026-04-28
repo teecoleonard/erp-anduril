@@ -172,10 +172,7 @@ export const Boletos = () => {
   };
 
   const handleOpenLiquidarModal = (boleto: Boleto) => {
-    if (boleto.status === 'liquidado' || boleto.status === 'baixado') {
-      notificationService.error('Boleto já pago', 'Este boleto já foi liquidado ou baixado.');
-      return;
-    }
+    // Permitir edição do valor pago manualmente mesmo que o boleto já esteja marcado como liquidado/baixado.
     if (boleto.status === 'cancelado') {
       notificationService.error('Boleto cancelado', 'Não é possível liquidar um boleto cancelado.');
       return;
@@ -183,6 +180,8 @@ export const Boletos = () => {
     const dataInicial = new Date().toISOString().split('T')[0];
     setBoletoParaLiquidar(boleto);
     setDataPagamento(dataInicial);
+    // Preencher com valor pago existente (se houver) para permitir edição
+    setValorPago(boleto.valor_pago ?? null);
     setObservacoes('');
     setIsLiquidarModalOpen(true);
   };
@@ -217,12 +216,11 @@ export const Boletos = () => {
       console.log('[HANDLER] valorMaximo type:', typeof valorMaximo, 'value:', valorMaximo);
       
       if (valorPago > valorMaximo) {
-        notificationService.error(
-          'Valor pago muito alto',
-          `O valor máximo é R$ ${valorMaximo.toFixed(2)}. Você tentou pagar R$ ${valorPago.toFixed(2)}`
+        notificationService.warning(
+          'Valor pago maior que o valor da parcela',
+          `Você informou R$ ${valorPago.toFixed(2)} para um título de R$ ${valorMaximo.toFixed(2)}. O sistema aceitará o valor informado e registrará o pagamento.`
         );
-        setIsLiquidando(false);
-        return;
+        // permitir overpayment: não abortar a operação
       }
 
       // Converter reais para centavos para enviar ao backend
@@ -233,17 +231,22 @@ export const Boletos = () => {
       console.log(`[LIQUIDAR] Valor em centavos para backend: ${valorPagoEmCentavos}`);
       console.log(`[LIQUIDAR] Valor total do boleto: R$ ${boletoParaLiquidar.valor_parcela.toFixed(2)}`);
 
-      await boletosService.update(boletoParaLiquidar.id, {
+      const payload = {
         valor_pago: valorPagoEmCentavos,
         data_pagamento: dataPagamento || undefined,
         observacoes: observacoes || undefined,
-      });
+      };
+      console.log('[LIQUIDAR] Payload sendo enviado ao backend:', payload);
+
+      await boletosService.update(boletoParaLiquidar.id, payload);
 
       notificationService.success('Boleto liquidado com sucesso', 'O pagamento foi registrado');
       queryClient.invalidateQueries({ queryKey: ['boletos'] });
       handleCloseLiquidarModal();
     } catch (errorObj: any) {
-      const errorMessage = errorObj?.response?.data?.message || 'Erro ao liquidar boleto';
+      console.error('Erro na liquidação (obj):', errorObj);
+      console.error('Erro na liquidação (response.data):', errorObj?.response?.data);
+      const errorMessage = errorObj?.response?.data?.message || errorObj?.message || 'Erro ao liquidar boleto';
       notificationService.error('Erro ao liquidar boleto', errorMessage);
     } finally {
       setIsLiquidando(false);
@@ -409,22 +412,16 @@ export const Boletos = () => {
                   </td>
                   <td>
                     <div className="table-actions">
-                      {boleto.status !== 'liquidado' && boleto.status !== 'baixado' && boleto.status !== 'cancelado' && (
+                      {boleto.status !== 'cancelado' ? (
                         <button
                           className="btn-action btn-primary"
                           onClick={() => handleOpenLiquidarModal(boleto)}
-                          title="Liquidar boleto"
+                          title={boleto.valor_pago ? 'Editar valor pago' : 'Liquidar boleto'}
                           data-testid={`liquidar-boleto-${boleto.id}`}
                         >
-                          Liquidar
+                          {boleto.valor_pago !== null && boleto.valor_pago !== undefined ? 'Editar Valor Pago' : 'Liquidar'}
                         </button>
-                      )}
-                      {(boleto.status === 'liquidado' || boleto.status === 'baixado') && (
-                        <span className="text-muted">
-                          {boleto.status === 'liquidado' ? 'Liquidado (CNAB)' : 'Baixado (Manual)'}
-                        </span>
-                      )}
-                      {boleto.status === 'cancelado' && (
+                      ) : (
                         <span className="text-muted">Cancelado</span>
                       )}
                     </div>
@@ -508,7 +505,6 @@ export const Boletos = () => {
                   type="number"
                   step="0.01"
                   min="0.01"
-                  max={boletoParaLiquidar ? boletoParaLiquidar.valor_parcela : undefined}
                   value={valorPago !== null ? valorPago : ''}
                   onChange={(e) => {
                     // Parseia o input aceitando formato português ou americano

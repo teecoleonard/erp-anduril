@@ -58,6 +58,10 @@ export class CreateContratoDto {
   @IsDateString({}, { message: 'Data de assinatura deve ser uma data válida' })
   data_assinatura?: string; // Data de assinatura
 
+  @IsOptional()
+  @IsDateString({}, { message: 'Data de início de pagamento deve ser uma data válida' })
+  data_inicio_pagamento?: string; // Data de início de pagamento (carência)
+
   // ✨ NOVO: Flag para indicar se é um contrato antigo (importação)
   @IsOptional()
   @IsBoolean({ message: 'é_contrato_antigo deve ser true ou false' })

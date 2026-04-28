@@ -1,9 +1,8 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { BaseGeradorRemessa, DadosEmpresa } from './base-gerador.interface';
+import type { BaseGeradorRemessa, BoletoRemessa, DadosEmpresa } from './base-gerador.interface';
 import { HeaderArquivo, HeaderLote, SegmentoP, SegmentoQ, SegmentoR, SegmentoS, TrailerLote, TrailerArquivo } from '../../models';
-import { Boleto } from '../../../boletos/boletos.service';
-import { CadastroContratual } from '../../../clientes/cadastro-contratual.service';
+import type { Boleto } from '../../../boletos/boletos.service';
 
 /**
  * Gerador de remessa CNAB 240 para Sicoob
@@ -118,6 +117,49 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
     } catch (error) {
       return '00000000';
     }
+  }
+
+  private adicionarDias(data: string | Date | null | undefined, dias: number): Date | null {
+    if (!data || (typeof data === 'string' && data.trim() === '')) {
+      return null;
+    }
+
+    try {
+      let date: Date;
+      if (typeof data === 'string') {
+        const match = data.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (match) {
+          const [, ano, mes, dia] = match;
+          date = new Date(parseInt(ano), parseInt(mes) - 1, parseInt(dia));
+        } else {
+          date = new Date(data);
+        }
+      } else {
+        date = new Date(data);
+      }
+
+      if (!date || isNaN(date.getTime())) {
+        return null;
+      }
+
+      date.setDate(date.getDate() + dias);
+      return date;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  /**
+   * Formata data para texto de mensagem no boleto (DD/MM/AAAA).
+   * Nao usar em campos posicionais de data do CNAB.
+   */
+  private formatarDataMensagem(data: string | Date | null | undefined): string {
+    const dataCnab = this.formatarData(data);
+    if (dataCnab === '00000000') {
+      return '';
+    }
+
+    return `${dataCnab.slice(0, 2)}/${dataCnab.slice(2, 4)}/${dataCnab.slice(4, 8)}`;
   }
 
   /**
@@ -258,6 +300,7 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
   }
 
   gerarSegmentoP(boleto: Boleto, numeroSequencial: number, dadosEmpresa: DadosEmpresa): SegmentoP {
+    const dataVencimentoMaisUmDia = this.adicionarDias(boleto.data_vencimento, 1);
     // IMPORTANTE: Nosso número deve já estar gerado (gerado no remessa.service.ts antes de chamar este método)
     if (!boleto.nosso_numero) {
       throw new BadRequestException(`Boleto ${boleto.id} não possui nosso número. O nosso número só é gerado quando o CNAB (remessa) é gerado.`);
@@ -321,9 +364,9 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
       especieTitulo: '02', // Pos 107-108: Numérico 2 dígitos - "02" = Duplicata Mercantil (não "01" que pode estar sendo interpretado como "N1")
       aceite: 'N', // Pos 109: N = Não aceito
       dataEmissao: this.formatarData(boleto.created_at || new Date()), // Pos 110-117: DDMMAAAA (usa created_at como data de emissão)
-      codigoJurosMora: '0', // Pos 118: '0' = Isento conforme validador Sicoob (aceita apenas '0', '1' ou '2')
-      dataJurosMora: '00000000', // Pos 119-126: Quando código é '0' (Isento), não deve informar data conforme validador Sicoob
-      valorJurosMora: this.formatarValor(0, 15), // Pos 127-141: 15 bytes conforme validador Sicoob (especificação indica 13 bytes de dados, mas validador exige 15 bytes nas posições)
+      codigoJurosMora: '1', // Pos 118: '0' = Isento conforme validador Sicoob (aceita apenas '0', '1' ou '2')
+      dataJurosMora: this.formatarData(dataVencimentoMaisUmDia), // Pos 119-126: Quando código é '0' (Isento), não deve informar data conforme validador Sicoob
+      valorJurosMora: this.formatarValor(boleto.valor_parcela * 0.03 / 100, 15), // Pos 127-141: 15 bytes conforme validador Sicoob (especificação indica 13 bytes de dados, mas validador exige 15 bytes nas posições)
       codigoDesconto1: '0', // Pos 142: 0 = Sem desconto
       dataDesconto1: '00000000', // Pos 143-150: DDMMAAAA ou 00000000 (não usar data atual se não houver desconto)
       valorDesconto1: this.formatarValor(0, 15), // Pos 151-165: 15 bytes conforme validador Sicoob (especificação indica 13 bytes de dados, mas validador exige 15 bytes nas posições)
@@ -341,7 +384,7 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
     };
   }
 
-  gerarSegmentoQ(boleto: Boleto & { cliente?: CadastroContratual }, numeroSequencial: number): SegmentoQ {
+  gerarSegmentoQ(boleto: BoletoRemessa, numeroSequencial: number): SegmentoQ {
     const cliente = boleto.cliente;
     if (!cliente) {
       throw new Error('Dados do cliente são obrigatórios para gerar segmento Q');
@@ -378,7 +421,8 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
     };
   }
 
-  gerarSegmentoR(boleto: Boleto, numeroSequencial: number): SegmentoR {
+  gerarSegmentoR(boleto: BoletoRemessa, numeroSequencial: number): SegmentoR {
+    const dataVencimentoMaisUmDia = this.adicionarDias(boleto.data_vencimento, 1);
     return {
       codigoBanco: this.codigoBanco,
       loteServico: '0001',
@@ -393,9 +437,9 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
       codigoDesconto3: '0', // 0 = Não Conceder desconto
       dataDesconto3: '00000000', // DDMMAAAA
       valorDesconto3: this.formatarValor(0, 15), // Pos 51-65: 15 bytes conforme validador Sicoob (especificação indica 13 bytes de dados, mas validador exige 15 bytes nas posições)
-      codigoMulta: '0', // Pos 66: 0 = Isento
-      dataMulta: '00000000', // Pos 67-74: DDMMAAAA - "00000000" quando isento (não usar data de vencimento)
-      valorMulta: this.formatarValor(0, 15), // Pos 75-89: 15 bytes NUMÉRICO conforme validador Sicoob (especificação indica 13 bytes de dados, mas validador exige 15 bytes nas posições)
+      codigoMulta: '2', // Pos 66: 0 = Isento
+      dataMulta: this.formatarData(dataVencimentoMaisUmDia), // Pos 67-74: DDMMAAAA - "00000000" quando isento (não usar data de vencimento)
+      valorMulta: this.formatarValor(2, 15), // Pos 75-89: 15 bytes NUMÉRICO conforme validador Sicoob (especificação indica 13 bytes de dados, mas validador exige 15 bytes nas posições)
       informacaoPagador: this.formatarCampo('', 10), // 10 bytes - Preencher com espaços
       mensagem3: this.formatarCampo('', 40), // 40 bytes - Mensagem 3
       mensagem4: this.formatarCampo('', 40), // 40 bytes - Mensagem 4
@@ -412,7 +456,15 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
     };
   }
 
-  gerarSegmentoS(boleto: Boleto, numeroSequencial: number): SegmentoS {
+  gerarSegmentoS(boleto: BoletoRemessa, numeroSequencial: number): SegmentoS {
+    const dataVencimentoMaisUmDia = this.formatarDataMensagem(this.adicionarDias(boleto.data_vencimento, 1));
+    const dadosTerreno = [
+      boleto.terreno?.quadra ? `QD ${boleto.terreno.quadra}` : '',
+      boleto.terreno?.lote ? `LT ${boleto.terreno.lote}` : '',
+      boleto.cliente?.endereco_completo || '',
+    ].filter(Boolean).join(' ');
+    const totalParcelas = boleto.contrato?.quantidade_parcelas || 12;
+
     return {
       codigoBanco: this.codigoBanco,
       loteServico: '0001',
@@ -422,11 +474,11 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
       filler1: this.formatarCampo('', 1),
       codigoMovimentoRemessa: '01', // 01 = Entrada de título
       tipoImpressao: '3', // 3 = Corpo de Instruções da Ficha de Compensação
-      mensagem5: this.formatarCampo('', 40), // 40 bytes - Mensagem 5
-      mensagem6: this.formatarCampo('', 40), // 40 bytes - Mensagem 6
-      mensagem7: this.formatarCampo('', 40), // 40 bytes - Mensagem 7
-      mensagem8: this.formatarCampo('', 40), // 40 bytes - Mensagem 8
-      mensagem9: this.formatarCampo('', 40), // 40 bytes - Mensagem 9
+      mensagem5: this.formatarCampo('A partir ' + dataVencimentoMaisUmDia + ' Juros 0,03%/dia.', 40), // 40 bytes - Mensagem 5
+      mensagem6: this.formatarCampo('A partir ' + dataVencimentoMaisUmDia + ' Multa 2%', 40), // 40 bytes - Mensagem 6
+      mensagem7: this.formatarCampo('Não conceder desconto.', 40), // 40 bytes - Mensagem 7
+      mensagem8: this.formatarCampo(dadosTerreno, 40), // 40 bytes - Mensagem 8
+      mensagem9: this.formatarCampo('PARCELA ' + boleto.parcela + ' DE ' + totalParcelas, 40), // 40 bytes - Mensagem 9
       filler2: this.formatarCampo('', 22), // 22 bytes - CNAB
     };
   }

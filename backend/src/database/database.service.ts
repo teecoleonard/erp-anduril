@@ -1185,6 +1185,8 @@ export class DatabaseService implements OnModuleInit {
 
       // MigraÃƒÂ§ÃƒÂ£o: Adicionar coluna dia_do_vencimento na tabela contratos
       this.adicionarColunaDiaVencimento();
+      // Migração: adicionar coluna data_inicio_pagamento (carência) na tabela contratos
+      this.adicionarColunaSeNaoExistir('contratos', 'data_inicio_pagamento', 'DATE');
     } catch (error) {
       console.error('Erro ao aplicar migraÃƒÂ§ÃƒÂµes:', error);
     }

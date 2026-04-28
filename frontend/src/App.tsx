@@ -12,6 +12,7 @@ import { GerarBoletos } from './pages/GerarBoletos/GerarBoletos';
 import { CNAB } from './pages/CNAB/CNAB';
 import { Empresa } from './pages/Empresa/Empresa';
 import { Admin } from './pages/Admin/Admin';
+import { ModoDev } from './pages/ModoDev/ModoDev';
 import { exportacaoEventsService } from './services/exportacao-events.service';
 
 function App() {
@@ -107,6 +108,7 @@ useEffect(() => {
           <Route path="/boletos/gerar" element={<GerarBoletos />} />
           <Route path="/cnab" element={<CNAB />} />
           <Route path="/empresa" element={<Empresa />} />
+          <Route path="/modo-dev" element={<ModoDev />} />
           <Route path="/admin" element={<Admin />} />
         </Routes>
       </Layout>

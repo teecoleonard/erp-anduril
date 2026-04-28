@@ -219,9 +219,13 @@ export const GerarBoletos = () => {
             ? (contrato.primeira_parcela ?? contrato.valor_parcela ?? 0)
             : (contrato.valor_parcela || 0);
           
+          // Base para cálculo: usar data_inicio_pagamento se fornecida, senão data_assinatura
+          const baseDate = contrato.data_inicio_pagamento && contrato.data_inicio_pagamento.trim()
+            ? contrato.data_inicio_pagamento
+            : contrato.data_assinatura;
           // Calcular a data de vencimento usando a função que evita timezone
-          const dataVencDate = calcularDataVencimentoDate(contrato.data_assinatura, parcela, contrato.dia_do_vencimento);
-          const dataVencCalculada = calcularDataVencimento(contrato.data_assinatura, parcela, contrato.dia_do_vencimento);
+          const dataVencDate = calcularDataVencimentoDate(baseDate, parcela, contrato.dia_do_vencimento);
+          const dataVencCalculada = calcularDataVencimento(baseDate, parcela, contrato.dia_do_vencimento);
           
           // Aplicar filtro de datas
           let incluir = true;
@@ -309,7 +313,11 @@ export const GerarBoletos = () => {
             // Se existe boleto (gerado ou não), NÃO mostrar na lista de seleção
             if (!boletoExistente) {
               // Calcular data de vencimento para parcela não criada (usando dia_do_vencimento do contrato)
-              const dataVenc = calcularDataVencimento(contrato.data_assinatura, parcela, contrato.dia_do_vencimento);
+              // Base para cálculo: usar data_inicio_pagamento se fornecida, senão data_assinatura
+              const baseDate2 = contrato.data_inicio_pagamento && contrato.data_inicio_pagamento.trim()
+                ? contrato.data_inicio_pagamento
+                : contrato.data_assinatura;
+              const dataVenc = calcularDataVencimento(baseDate2, parcela, contrato.dia_do_vencimento);
               const mes = dataVenc.split('-')[1] ? parseInt(dataVenc.split('-')[1], 10) : 1;
               const ano = dataVenc.split('-')[0] ? parseInt(dataVenc.split('-')[0], 10) : 2026;
               const chave = `${mes}-${ano}`;
@@ -433,7 +441,10 @@ export const GerarBoletos = () => {
             const quantidadeParcelas = contrato.quantidade_parcelas || 0;
 
             for (let parcela = 1; parcela <= quantidadeParcelas; parcela++) {
-              const dataVenc = calcularDataVencimentoDate(contrato.data_assinatura, parcela, contrato.dia_do_vencimento);
+              const baseDate3 = contrato.data_inicio_pagamento && contrato.data_inicio_pagamento.trim()
+                ? contrato.data_inicio_pagamento
+                : contrato.data_assinatura;
+              const dataVenc = calcularDataVencimentoDate(baseDate3, parcela, contrato.dia_do_vencimento);
               const mes = dataVenc.getMonth() + 1;
               const ano = dataVenc.getFullYear();
               const chave = `${mes}-${ano}`;

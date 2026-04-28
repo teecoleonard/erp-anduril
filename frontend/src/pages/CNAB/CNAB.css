@@ -14,7 +14,7 @@
 /* Cards de Ações */
 .cnab-sections {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, 1fr);
   gap: 12px;
   margin-bottom: 16px;
 }
@@ -494,3 +494,4 @@
   color: #7f8c8d;
   font-weight: normal;
 }
+

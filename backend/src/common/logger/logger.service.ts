@@ -4,9 +4,24 @@ import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
 
+export type LogSource = 'combined' | 'error';
+
+export interface LogEntry {
+  timestamp: string | null;
+  level: string;
+  message: string;
+  context?: string;
+  trace?: string;
+  stack?: string;
+  raw: string;
+  origin?: 'file' | 'stdout';
+  source?: string;
+}
+
 @Injectable()
 export class LoggerService implements NestLoggerService {
   private logger: winston.Logger;
+  private readonly logsDir: string;
 
   constructor() {
     // Determinar diretório de logs
@@ -22,6 +37,7 @@ export class LoggerService implements NestLoggerService {
       // Em desenvolvimento, usar a pasta do projeto
       logsDir = path.join(process.cwd(), 'logs');
     }
+    this.logsDir = logsDir;
 
     // Criar diretório de logs se não existir
     try {
@@ -129,6 +145,66 @@ export class LoggerService implements NestLoggerService {
    */
   verbose(message: string, context?: string) {
     this.logger.verbose(message, { context });
+  }
+
+  getLogsDir(): string {
+    return this.logsDir;
+  }
+
+  readRecentLogs(limit: number = 200, source: LogSource = 'combined'): LogEntry[] {
+    const safeLimit = Math.min(Math.max(Number(limit) || 200, 1), 1000);
+    const fileName = source === 'error' ? 'error.log' : 'combined.log';
+    const filePath = path.join(this.logsDir, fileName);
+
+    if (!fs.existsSync(filePath)) {
+      return [];
+    }
+
+    try {
+      const content = fs.readFileSync(filePath, 'utf8');
+      const lines = content.split(/\r?\n/).filter((line) => line.trim().length > 0);
+      const selectedLines = lines.slice(-safeLimit);
+
+      return selectedLines.map((line) => this.parseLogLine(line));
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      return [
+        {
+          timestamp: new Date().toISOString(),
+          level: 'error',
+          message: `Falha ao ler arquivo de logs (${fileName}): ${errorMessage}`,
+          context: 'LoggerService',
+          raw: `Falha ao ler arquivo de logs (${fileName}): ${errorMessage}`,
+          origin: 'file',
+          source: fileName,
+        },
+      ];
+    }
+  }
+
+  private parseLogLine(rawLine: string): LogEntry {
+    try {
+      const parsed = JSON.parse(rawLine) as Record<string, unknown>;
+
+      return {
+        timestamp: typeof parsed.timestamp === 'string' ? parsed.timestamp : null,
+        level: typeof parsed.level === 'string' ? parsed.level : 'info',
+        message: typeof parsed.message === 'string' ? parsed.message : rawLine,
+        context: typeof parsed.context === 'string' ? parsed.context : undefined,
+        trace: typeof parsed.trace === 'string' ? parsed.trace : undefined,
+        stack: typeof parsed.stack === 'string' ? parsed.stack : undefined,
+        raw: rawLine,
+        origin: 'file',
+      };
+    } catch {
+      return {
+        timestamp: null,
+        level: 'info',
+        message: rawLine,
+        raw: rawLine,
+        origin: 'file',
+      };
+    }
   }
 }
 

@@ -3,6 +3,7 @@ import { useNotification } from '../../hooks/useNotification';
 import { configService } from '../../services/config.service';
 import { electronDialogService } from '../../services/electron-dialog.service';
 import { notificationService } from '../../services/notification.service';
+import { useDevMode } from '../../hooks/useDevMode';
 import api from '../../services/api';
 import './Admin.css';
 
@@ -15,6 +16,7 @@ interface BackupItem {
 
 export const Admin: React.FC = () => {
   const { success, error: showError, warning } = useNotification();
+  const { isDevModeEnabled, setDevModeEnabled } = useDevMode();
   const [backups, setBackups] = useState<BackupItem[]>([]);
   const [ultimoBackup, setUltimoBackup] = useState<BackupItem | null>(null);
   const [loading, setLoading] = useState(false);
@@ -196,10 +198,37 @@ export const Admin: React.FC = () => {
     }
   };
 
+  const handleToggleDevMode = () => {
+    const novoValor = !isDevModeEnabled;
+    setDevModeEnabled(novoValor);
+
+    notificationService.info(
+      'Modo desenvolvimento',
+      novoValor
+        ? 'Ativado. O menu "Modo Dev" está disponível na barra superior.'
+        : 'Desativado. O menu "Modo Dev" foi ocultado.',
+    );
+  };
+
   return (
     <div className="admin-container">
       <div className="admin-header">
         <h1>Gerenciamento de Backups e Exportação Automática</h1>
+      </div>
+
+      <div className="admin-devmode-section">
+        <div>
+          <h2>Modo desenvolvimento</h2>
+          <p>Habilita o menu "Modo Dev" para visualizar logs reais do backend.</p>
+        </div>
+        <button
+          type="button"
+          className={`btn btn-secondary admin-devmode-toggle ${isDevModeEnabled ? 'active' : ''}`}
+          onClick={handleToggleDevMode}
+          data-testid="admin-toggle-dev-mode-btn"
+        >
+          {isDevModeEnabled ? 'Ligado' : 'Desligado'}
+        </button>
       </div>
 
       {/* Grid com as duas seções principais */}

@@ -14,6 +14,7 @@ export const contratoSchema = z.object({
   ),
   corretor: z.string().optional(),
   data_assinatura: z.string().optional(),
+  data_inicio_pagamento: z.string().optional(),
   // ✅ REMOVIDO: data_vencimento - agora calculada automaticamente pelo backend
   indice_de_reajuste: z.number().min(0, 'Índice de reajuste deve ser maior ou igual a zero').optional(),
   data_do_ultimo_reajuste: z.string().optional(),

@@ -1,5 +1,19 @@
-import { Boleto } from '../../../boletos/boletos.service';
+import type { Boleto } from '../../../boletos/boletos.service';
+import type { CadastroContratual } from '../../../clientes/cadastro-contratual.service';
+import type { Contrato } from '../../../contratos/contratos.service';
 import { HeaderArquivo, HeaderLote, SegmentoP, SegmentoQ, SegmentoR, SegmentoS, TrailerLote, TrailerArquivo } from '../../models';
+
+export interface DadosTerrenoRemessa {
+  id: number;
+  lote?: string;
+  quadra?: string;
+}
+
+export type BoletoRemessa = Boleto & {
+  cliente?: CadastroContratual;
+  contrato?: Pick<Contrato, 'id' | 'terreno_id' | 'quantidade_parcelas'>;
+  terreno?: DadosTerrenoRemessa;
+};
 
 /**
  * Interface base para geradores de remessa CNAB
@@ -55,7 +69,7 @@ export interface BaseGeradorRemessa {
    * @param numeroSequencial Número sequencial do registro no lote
    * @returns Segmento Q formatado
    */
-  gerarSegmentoQ(boleto: Boleto, numeroSequencial: number): SegmentoQ;
+  gerarSegmentoQ(boleto: BoletoRemessa, numeroSequencial: number): SegmentoQ;
 
   /**
    * Gera segmento R (descontos e multas) CNAB 240
@@ -63,7 +77,7 @@ export interface BaseGeradorRemessa {
    * @param numeroSequencial Número sequencial do registro no lote
    * @returns Segmento R formatado
    */
-  gerarSegmentoR(boleto: Boleto, numeroSequencial: number): SegmentoR;
+  gerarSegmentoR(boleto: BoletoRemessa, numeroSequencial: number): SegmentoR;
 
   /**
    * Gera segmento S (mensagens) CNAB 240
@@ -71,7 +85,7 @@ export interface BaseGeradorRemessa {
    * @param numeroSequencial Número sequencial do registro no lote
    * @returns Segmento S formatado
    */
-  gerarSegmentoS(boleto: Boleto, numeroSequencial: number): SegmentoS;
+  gerarSegmentoS(boleto: BoletoRemessa, numeroSequencial: number): SegmentoS;
 
   /**
    * Gera trailer do lote CNAB 240

@@ -1,12 +1,11 @@
 import { Injectable, BadRequestException, NotFoundException, Inject, forwardRef } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
-import { BoletosService, Boleto } from '../../boletos/boletos.service';
-import { CadastroContratualService, CadastroContratual } from '../../clientes/cadastro-contratual.service';
+import { BoletosService } from '../../boletos/boletos.service';
+import { CadastroContratualService } from '../../clientes/cadastro-contratual.service';
 import { ConfigService } from '@nestjs/config';
-import { BaseGeradorRemessa, DadosEmpresa } from './geradores/base-gerador.interface';
+import type { BaseGeradorRemessa, BoletoRemessa, DadosEmpresa } from './geradores/base-gerador.interface';
 import { SicoobGeradorRemessa } from './geradores/sicoob-gerador';
 import { RemessaValidator } from './validators/remessa.validator';
-import { validarCPF, validarCNPJ } from '../../common/validators/cpf-cnpj.validator';
 import { BancoProviderFactory } from '../../boletos/providers/banco-provider.factory';
 import { BancoProvider } from '../../boletos/providers/banco-provider.interface';
 import { EmpresaService } from '../../empresa/empresa.service';
@@ -125,7 +124,7 @@ export class RemessaService {
       await this.boletosService.atualizarBoletosVencidos();
       
       // Muito mais eficiente que buscar um por um em um loop
-      const boletos: (Boleto & { cliente?: CadastroContratual })[] = 
+      const boletos: BoletoRemessa[] =
         await this.boletosService.findByIds(boletoIdsUnicos);
 
       // NOVO: Aplicar filtro de data de vencimento se fornecido
@@ -226,6 +225,25 @@ export class RemessaService {
       for (let i = 0; i < boletosFiltered.length; i++) {
         const boleto = boletosFiltered[i];
         const cliente = await this.cadastroContratualService.findOne(boleto.cliente_id);
+        const dadosContratoTerreno = db
+          .prepare(
+            `SELECT
+               c.id as contrato_id,
+               c.terreno_id,
+               c.quantidade_parcelas,
+               t.lote,
+               t.quadra
+             FROM contratos c
+             LEFT JOIN terrenos t ON t.id = c.terreno_id
+             WHERE c.id = ?`,
+          )
+          .get(boleto.contrato_id) as {
+            contrato_id: number;
+            terreno_id: number;
+            quantidade_parcelas: number;
+            lote?: string | null;
+            quadra?: string | null;
+          } | undefined;
         
         // Gerar nosso número se não existir (só deve ser gerado quando CNAB for gerado)
         if (!boleto.nosso_numero) {
@@ -260,7 +278,24 @@ export class RemessaService {
           boleto.linha_digitavel = linhaDigitavel;
         }
         
-        boletosFiltered[i] = { ...boleto, cliente };
+        boletosFiltered[i] = {
+          ...boleto,
+          cliente,
+          contrato: dadosContratoTerreno
+            ? {
+                id: dadosContratoTerreno.contrato_id,
+                terreno_id: dadosContratoTerreno.terreno_id,
+                quantidade_parcelas: dadosContratoTerreno.quantidade_parcelas,
+              }
+            : undefined,
+          terreno: dadosContratoTerreno
+            ? {
+                id: dadosContratoTerreno.terreno_id,
+                lote: dadosContratoTerreno.lote || undefined,
+                quadra: dadosContratoTerreno.quadra || undefined,
+              }
+            : undefined,
+        };
       }
 
       // Validar campos gerados DEPOIS da geração

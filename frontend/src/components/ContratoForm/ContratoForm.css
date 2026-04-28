@@ -75,3 +75,28 @@
   }
 }
 
+/* Botão que se parece com um input (usado em campos auxiliares dentro de FormField) */
+.input-like-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 6px 12px;
+  font-family: 'Roboto', sans-serif;
+  font-size: 11px;
+  color: #2c3e50;
+  background-color: #ffffff;
+  border: 1px solid #dee2e6;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.input-like-button:hover {
+  border-color: #bcd0df;
+}
+
+.input-like-button:focus {
+  outline: none;
+  border-color: #3498db;
+  box-shadow: 0 0 0 2px rgba(52, 152, 219, 0.08);
+}
+

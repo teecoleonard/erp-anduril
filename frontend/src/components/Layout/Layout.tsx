@@ -2,6 +2,7 @@ import { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { FaCog } from 'react-icons/fa';
 import logoPlaceholder from '../../assets/logo.svg';
+import { useDevMode } from '../../hooks/useDevMode';
 import './Layout.css';
 
 interface LayoutProps {
@@ -10,6 +11,7 @@ interface LayoutProps {
 
 export const Layout = ({ children }: LayoutProps) => {
   const location = useLocation();
+  const { isDevModeEnabled } = useDevMode();
 
   const isActive = (path: string) => location.pathname === path;
 
@@ -85,6 +87,17 @@ export const Layout = ({ children }: LayoutProps) => {
                 Empresa
               </Link>
             </li>
+            {isDevModeEnabled && (
+              <li>
+                <Link
+                  to="/modo-dev"
+                  className={isActive('/modo-dev') ? 'active' : ''}
+                  data-testid="nav-modo-dev"
+                >
+                  Modo Dev
+                </Link>
+              </li>
+            )}
           </ul>
           <div className="layout-nav-admin">
             <Link

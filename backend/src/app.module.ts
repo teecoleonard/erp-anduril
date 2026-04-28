@@ -13,6 +13,7 @@ import { EmpresaModule } from './empresa/empresa.module';
 import { ConfigModule } from './config/config.module';
 import { HealthModule } from './health/health.module';
 import { TestUtilsModule } from './common/test-utils/test-utils.module';
+import { DevToolsModule } from './dev-tools/dev-tools.module';
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { TestUtilsModule } from './common/test-utils/test-utils.module';
     EmpresaModule,
     HealthModule,
     TestUtilsModule,
+    DevToolsModule,
   ],
 })
 export class AppModule {}

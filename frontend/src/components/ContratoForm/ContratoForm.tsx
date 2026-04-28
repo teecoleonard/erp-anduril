@@ -42,6 +42,7 @@ export const ContratoForm = ({
         taxa: contrato.taxa ?? undefined,
         corretor: contrato.corretor || '',
         data_assinatura: contrato.data_assinatura || '',
+        data_inicio_pagamento: (contrato as any).data_inicio_pagamento || undefined,
         indice_de_reajuste: contrato.indice_de_reajuste ?? undefined,
         data_do_ultimo_reajuste: contrato.data_do_ultimo_reajuste || '',
         primeira_parcela: contrato.primeira_parcela ?? undefined,
@@ -315,6 +316,33 @@ export const ContratoForm = ({
         <FormField label="Data de Assinatura" error={errors.data_assinatura?.message}>
           <input type="date" {...register('data_assinatura')} disabled={!!contrato} />
         </FormField>
+
+          <FormField label="Carência - Início dos Pagamentos" error={errors.data_inicio_pagamento?.message}>
+            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+              <input
+                type="date"
+                {...register('data_inicio_pagamento')}
+                disabled={!!contrato}
+                data-testid="contrato-data-inicio-pagamento"
+              />
+              <button
+                type="button"
+                className="input-like-button"
+                onClick={() => {
+                  // Se não estiver preenchido, preencher com a data de assinatura
+                  const current = (watch('data_inicio_pagamento') as string) || '';
+                  if (!current && watch('data_assinatura')) {
+                    setValue('data_inicio_pagamento', watch('data_assinatura'));
+                  } else {
+                    // limpar
+                    setValue('data_inicio_pagamento', undefined);
+                  }
+                }}
+              >
+                {watch('data_inicio_pagamento') ? 'Remover Carência' : 'Usar Carência (pré-definir início)'}
+              </button>
+            </div>
+          </FormField>
 
         <FormField 
           label="Dia do Vencimento" 
