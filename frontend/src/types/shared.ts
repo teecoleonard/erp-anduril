@@ -19,6 +19,8 @@ export interface Contrato {
   corretor?: string;
   taxa?: number;
   valor_entrada?: number;
+  mes_inicio_pagamento?: number;
+  ano_inicio_pagamento?: number;
   data_vencimento?: string; // YYYY-MM-DD
   primeira_parcela?: number;
   saldo_devedor: number;

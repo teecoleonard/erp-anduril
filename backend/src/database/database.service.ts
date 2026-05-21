@@ -17,7 +17,7 @@ export class DatabaseService implements OnModuleInit {
   ) {}
 
   onModuleInit() {
-    // DB_PATH via env (Docker) Ã¢â€ â€™ AppData (Windows prod) Ã¢â€ â€™ cwd (dev)
+    // DB_PATH via env (Docker) → AppData (Windows prod) → cwd (dev)
     if (process.env.DB_PATH) {
       this.dbPath = process.env.DB_PATH;
     } else if (process.env.NODE_ENV === 'production') {
@@ -26,7 +26,7 @@ export class DatabaseService implements OnModuleInit {
       this.dbPath = path.join(process.cwd(), 'database.sqlite');
     }
 
-    // Garante que diretÃƒÂ³rio existe
+    // Garante que o diretório exista
     const dbDir = path.dirname(this.dbPath);
     if (!fs.existsSync(dbDir)) {
       fs.mkdirSync(dbDir, { recursive: true });
@@ -35,24 +35,24 @@ export class DatabaseService implements OnModuleInit {
     try {
       this.initialize();
     } catch (error) {
-      // O erro jÃƒÂ¡ ÃƒÂ© logado e lanÃƒÂ§ado no initialize
+      // O erro já é registrado e lançado no initialize
       throw error;
     }
   }
 
   /**
-   * Inicializa a conexÃƒÂ£o com o banco de dados e roda migraÃƒÂ§ÃƒÂµes.
-   * Pode ser chamado novamente apÃƒÂ³s restaurar um backup.
+   * Inicializa a conexão com o banco de dados e executa migrações.
+   * Pode ser chamado novamente após restaurar um backup.
    */
   public initialize() {
     try {
       this.db = new Database(this.dbPath);
       
-      // ValidaÃƒÂ§ÃƒÂ£o early: verificar dados da empresa do .env se presentes
+      // Validação inicial: verificar dados da empresa do .env, se presentes
       this.validarConfiguracaoEmpresa();
       
       this.initTables();
-      this.logger.log(`Ã°Å¸â€œÂ¦ Banco de dados inicializado em: ${this.dbPath}`, 'DatabaseService');
+      this.logger.log(`📦 Banco de dados inicializado em: ${this.dbPath}`, 'DatabaseService');
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       const errorStack = error instanceof Error ? error.stack : undefined;
@@ -66,14 +66,14 @@ export class DatabaseService implements OnModuleInit {
   }
 
   /**
-   * Fecha a conexÃƒÂ£o com o banco de dados.
-   * ÃƒÅ¡til para liberar o arquivo do banco para restauraÃƒÂ§ÃƒÂ£o de backup no Windows.
+   * Fecha a conexão com o banco de dados.
+   * Útil para liberar o arquivo do banco para restauração de backup no Windows.
    */
   public close() {
     try {
       if (this.db) {
         this.db.close();
-        this.logger.log('ConexÃƒÂ£o com o banco de dados encerrada.', 'DatabaseService');
+        this.logger.log('Conexão com o banco de dados encerrada.', 'DatabaseService');
       }
     } catch (error) {
       this.logger.error(`Erro ao encerrar banco de dados: ${error}`, undefined, 'DatabaseService');
@@ -81,29 +81,29 @@ export class DatabaseService implements OnModuleInit {
   }
 
   /**
-   * Reinicializa o banco de dados apÃƒÂ³s uma restauraÃƒÂ§ÃƒÂ£o de backup.
-   * Isso forÃƒÂ§a o Node a soltar o arquivo e rodar as migraÃƒÂ§ÃƒÂµes no novo arquivo restaurado.
+   * Reinicializa o banco de dados após uma restauração de backup.
+   * Isso força o Node a liberar o arquivo e executar as migrações no novo arquivo restaurado.
    */
   public reinicializarAposRestauracao() {
-    this.logger.log('Reinicializando banco de dados apÃƒÂ³s restauraÃƒÂ§ÃƒÂ£o...', 'DatabaseService');
+    this.logger.log('Reinicializando banco de dados após restauração...', 'DatabaseService');
     this.close();
     this.initialize();
-    this.logger.log('Banco de dados reinicializado via restauraÃƒÂ§ÃƒÂ£o.', 'DatabaseService');
+    this.logger.log('Banco de dados reinicializado via restauração.', 'DatabaseService');
   }
 
   /**
-   * NOTA: ValidaÃƒÂ§ÃƒÂ£o de dados da empresa removida
-   * Dados da empresa DEVEM ser preenchidos no formulÃƒÂ¡rio (frontend) e salvos no banco de dados
-   * NÃƒÂ£o hÃƒÂ¡ mais validaÃƒÂ§ÃƒÂ£o de dados da empresa do .env
+   * NOTA: Validação de dados da empresa removida
+   * Dados da empresa DEVEM ser preenchidos no formulário (frontend) e salvos no banco de dados
+   * Não há mais validação de dados da empresa do .env
    */
   private validarConfiguracaoEmpresa(): void {
-    // Dados da empresa nÃƒÂ£o devem estar no .env
-    // A validaÃƒÂ§ÃƒÂ£o ÃƒÂ© feita no EmpresaService quando os dados sÃƒÂ£o salvos no banco
+    // Dados da empresa não devem estar no .env
+    // A validação é feita no EmpresaService quando os dados são salvos no banco
   }
 
   /**
-   * Cria a tabela de controle de migraÃƒÂ§ÃƒÂµes versionadas.
-   * Esse controle garante que updates de produÃƒÂ§ÃƒÂ£o sejam idempotentes.
+   * Cria a tabela de controle de migrações versionadas.
+   * Esse controle garante que atualizações de produção sejam idempotentes.
    */
   private criarTabelaMigracoes(): void {
     this.db.exec(`
@@ -144,14 +144,14 @@ export class DatabaseService implements OnModuleInit {
 
     this.db.exec(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} ${tipo};`);
     this.logger.log(
-      `MigraÃƒÂ§ÃƒÂ£o: coluna ${coluna} adicionada em ${tabela}`,
+      `Migração: coluna ${coluna} adicionada em ${tabela}`,
       'DatabaseService',
     );
     return true;
   }
 
   /**
-   * MigraÃƒÂ§ÃƒÂ£o versionada para suporte de re-download CNAB em produÃƒÂ§ÃƒÂ£o.
+   * Migração versionada para suporte ao re-download CNAB em produção.
    * - remessas_cnab.conteudo_gerado
    * - retornos_cnab.conteudo_original
    * - retornos_cnab.conteudo_normalizado
@@ -159,7 +159,7 @@ export class DatabaseService implements OnModuleInit {
   private executarMigracaoCnabHistoricoConteudo(): void {
     const migrationId = '2026_04_17_cnab_historico_conteudo';
     const descricao =
-      'Adiciona colunas de snapshot/auditoria de conteÃºdo CNAB para remessas e retornos';
+      'Adiciona colunas de snapshot/auditoria de conteúdo CNAB para remessas e retornos';
 
     if (this.migracaoJaExecutada(migrationId)) {
       return;
@@ -186,19 +186,19 @@ export class DatabaseService implements OnModuleInit {
 
     transaction();
     this.logger.log(
-      `MigraÃ§Ã£o versionada aplicada: ${migrationId}`,
+      `Migração versionada aplicada: ${migrationId}`,
       'DatabaseService',
     );
   }
 
   /**
-   * MigraÃ§Ã£o versionada para remover unicidade global de numero_retorno.
-   * Em CNAB, este campo representa nÃºmero sequencial/remessa e pode se repetir.
+   * Migração versionada para remover a unicidade global de numero_retorno.
+   * Em CNAB, este campo representa número sequencial de remessa e pode se repetir.
    */
   private executarMigracaoRetornosNumeroNaoUnico(): void {
     const migrationId = '2026_04_22_retornos_numero_nao_unico';
     const descricao =
-      'Remove UNIQUE global de retornos_cnab.numero_retorno para permitir repeticoes legitimas de CNAB';
+      'Remove UNIQUE global de retornos_cnab.numero_retorno para permitir repetições legítimas de CNAB';
 
     if (this.migracaoJaExecutada(migrationId)) {
       return;
@@ -294,7 +294,7 @@ export class DatabaseService implements OnModuleInit {
 
     transaction();
     this.logger.log(
-      `MigraÃ§Ã£o versionada aplicada: ${migrationId}`,
+      `Migração versionada aplicada: ${migrationId}`,
       'DatabaseService',
     );
   }
@@ -421,7 +421,7 @@ export class DatabaseService implements OnModuleInit {
       );
     `);
 
-    // MigraÃƒÂ§ÃƒÂ£o: Adicionar colunas faltantes se nÃƒÂ£o existirem
+    // Migração: Adicionar colunas faltantes se não existirem
     try {
       const tableInfo = this.db.prepare("PRAGMA table_info(terrenos)").all() as any[];
       
@@ -442,7 +442,7 @@ export class DatabaseService implements OnModuleInit {
       const hasValorBruto = tableInfo.some((col) => col.name === 'valor_bruto');
       const hasValorNominal = tableInfo.some((col) => col.name === 'valor_nominal');
 
-      // Adicionar novas colunas se nÃƒÂ£o existirem
+      // Adicionar novas colunas se não existirem
       if (!hasLote) {
         this.db.exec(`ALTER TABLE terrenos ADD COLUMN lote TEXT;`);
       }
@@ -461,7 +461,7 @@ export class DatabaseService implements OnModuleInit {
       }
       if (!hasPreco) {
         this.db.exec(`ALTER TABLE terrenos ADD COLUMN preco REAL;`);
-        // Migrar dados: preco = valor_nominal (ou valor_bruto como fallback)
+        // Migrar dados: preco = valor_nominal (ou valor_bruto como valor alternativo)
         if (hasValorNominal || hasValorBruto) {
           this.db.exec(`
             UPDATE terrenos 
@@ -474,37 +474,37 @@ export class DatabaseService implements OnModuleInit {
         this.db.exec(`ALTER TABLE terrenos ADD COLUMN custo REAL;`);
       }
 
-      // MigraÃƒÂ§ÃƒÂ£o: Remover colunas antigas que nÃƒÂ£o pertencem ao terreno
-      // Como SQLite nÃƒÂ£o suporta DROP COLUMN diretamente, criamos uma nova tabela sem essas colunas
-      // hasValorBruto e hasValorNominal jÃƒÂ¡ foram declaradas acima
+      // Migração: Remover colunas antigas que não pertencem ao terreno
+      // Como SQLite não suporta DROP COLUMN diretamente, criamos uma nova tabela sem essas colunas
+      // hasValorBruto e hasValorNominal já foram declaradas acima
       const hasValorEntrada = tableInfo.some((col) => col.name === 'valor_entrada');
       const hasQuantidadeParcelas = tableInfo.some((col) => col.name === 'quantidade_parcelas');
       const hasCorrecao = tableInfo.some((col) => col.name === 'correcao');
 
-      // Log para debug
+      // Log para depuração
       if (hasValorBruto || hasValorNominal || hasValorEntrada || hasQuantidadeParcelas || hasCorrecao) {
         this.logger.log(
-          `MigraÃƒÂ§ÃƒÂ£o detectada: valor_bruto=${hasValorBruto}, valor_nominal=${hasValorNominal}, valor_entrada=${hasValorEntrada}, quantidade_parcelas=${hasQuantidadeParcelas}, correcao=${hasCorrecao}`,
+          `Migração detectada: valor_bruto=${hasValorBruto}, valor_nominal=${hasValorNominal}, valor_entrada=${hasValorEntrada}, quantidade_parcelas=${hasQuantidadeParcelas}, correcao=${hasCorrecao}`,
           'DatabaseService',
         );
       }
 
-      // Se existem colunas antigas que nÃƒÂ£o deveriam estar aqui, fazer migraÃƒÂ§ÃƒÂ£o
+      // Se existirem colunas antigas que não deveriam estar aqui, fazer migração
       if (hasValorBruto || hasValorNominal || hasValorEntrada || hasQuantidadeParcelas || hasCorrecao) {
         try {
-          // Verificar se jÃƒÂ¡ foi migrado (verificar se existe tabela temporÃƒÂ¡ria de migraÃƒÂ§ÃƒÂ£o)
+          // Verificar se já foi migrado (verificar se existe tabela temporária de migração)
           const migrationCheck = this.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='terrenos_migrated'").get();
           
           if (!migrationCheck) {
-            this.logger.log('MigraÃƒÂ§ÃƒÂ£o: Removendo colunas antigas da tabela terrenos...', 'DatabaseService');
+            this.logger.log('Migração: Removendo colunas antigas da tabela terrenos...', 'DatabaseService');
             
-            // Desabilitar foreign keys temporariamente
+            // Desabilitar chaves estrangeiras temporariamente
             this.db.exec(`PRAGMA foreign_keys = OFF;`);
             
-            // Limpar tabela temporÃƒÂ¡ria se existir de tentativa anterior
+            // Limpar tabela temporária se existir de tentativa anterior
             const tempTableCheck = this.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='terrenos_new'").get();
             if (tempTableCheck) {
-              this.logger.log('MigraÃƒÂ§ÃƒÂ£o: Removendo tabela temporÃƒÂ¡ria terrenos_new de tentativa anterior...', 'DatabaseService');
+              this.logger.log('Migração: Removendo tabela temporária terrenos_new de tentativa anterior...', 'DatabaseService');
               this.db.exec(`DROP TABLE IF EXISTS terrenos_new;`);
             }
             
@@ -542,54 +542,54 @@ export class DatabaseService implements OnModuleInit {
             this.db.exec(`DROP TABLE terrenos;`);
             this.db.exec(`ALTER TABLE terrenos_new RENAME TO terrenos;`);
 
-            // Recriar ÃƒÂ­ndices
+            // Recriar índices
             this.db.exec(`CREATE INDEX IF NOT EXISTS idx_terrenos_matricula ON terrenos(matricula);`);
             this.db.exec(`CREATE INDEX IF NOT EXISTS idx_terrenos_status ON terrenos(status);`);
 
-            // Reabilitar foreign keys
+            // Reabilitar chaves estrangeiras
             this.db.exec(`PRAGMA foreign_keys = ON;`);
 
-            // Marcar migraÃƒÂ§ÃƒÂ£o como concluÃƒÂ­da
+            // Marcar migração como concluída
             this.db.exec(`CREATE TABLE IF NOT EXISTS terrenos_migrated (id INTEGER PRIMARY KEY, migrated_at DATETIME DEFAULT CURRENT_TIMESTAMP);`);
             const insertCheck = this.db.prepare("SELECT id FROM terrenos_migrated WHERE id = 1").get();
             if (!insertCheck) {
               this.db.exec(`INSERT INTO terrenos_migrated (id) VALUES (1);`);
             }
 
-            this.logger.log('MigraÃƒÂ§ÃƒÂ£o: Colunas antigas removidas da tabela terrenos com sucesso', 'DatabaseService');
+            this.logger.log('Migração: Colunas antigas removidas da tabela terrenos com sucesso', 'DatabaseService');
           } else {
-            this.logger.log('MigraÃƒÂ§ÃƒÂ£o: Tabela terrenos jÃƒÂ¡ foi migrada anteriormente', 'DatabaseService');
+            this.logger.log('Migração: Tabela terrenos já foi migrada anteriormente', 'DatabaseService');
           }
         } catch (error) {
-          // Reabilitar foreign keys em caso de erro
+          // Reabilitar chaves estrangeiras em caso de erro
           try {
             this.db.exec(`PRAGMA foreign_keys = ON;`);
           } catch (e) {
             // Ignorar erro ao reabilitar
           }
           this.logger.error(
-            `Erro na migraÃƒÂ§ÃƒÂ£o de remoÃƒÂ§ÃƒÂ£o de colunas antigas: ${error instanceof Error ? error.message : String(error)}`,
+            `Erro na migração de remoção de colunas antigas: ${error instanceof Error ? error.message : String(error)}`,
             'DatabaseService',
           );
-          // NÃƒÂ£o falhar a inicializaÃƒÂ§ÃƒÂ£o se a migraÃƒÂ§ÃƒÂ£o der erro, mas logar o erro
+          // não falhar a inicialização se a migração der erro, mas registrar o erro
         }
       }
     } catch (error) {
-      // Ignorar erros de migraÃƒÂ§ÃƒÂ£o (colunas jÃƒÂ¡ existem)
-      this.logger.error(`Erro na migraÃƒÂ§ÃƒÂ£o de terrenos: ${error instanceof Error ? error.message : String(error)}`, 'DatabaseService');
+      // Ignorar erros de migração (colunas já existem)
+      this.logger.error(`Erro na migração de terrenos: ${error instanceof Error ? error.message : String(error)}`, 'DatabaseService');
     }
 
-    // MigraÃƒÂ§ÃƒÂ£o: Converter campos booleanos de cadastro_contratual se necessÃƒÂ¡rio
+    // Migração: Converter campos booleanos de cadastro_contratual se necessário
     try {
       const cadastroInfo = this.db.prepare("PRAGMA table_info(cadastro_contratual)").all() as any[];
       const hasUniao = cadastroInfo.find((col) => col.name === 'uniao_estavel');
       
-      // Se uniao_estavel ÃƒÂ© TEXT, fazer migraÃƒÂ§ÃƒÂ£o para INTEGER
+      // Se uniao_estavel for TEXT, fazer migração para INTEGER
       if (hasUniao && hasUniao.type === 'TEXT') {
-        this.logger.log('MigraÃƒÂ§ÃƒÂ£o: Convertendo campos booleanos de cadastro_contratual de TEXT para INTEGER...', 'DatabaseService');
+        this.logger.log('Migração: Convertendo campos booleanos de cadastro_contratual de TEXT para INTEGER...', 'DatabaseService');
         
         try {
-          // Desabilitar foreign keys temporariamente
+          // Desabilitar chaves estrangeiras temporariamente
           this.db.exec(`PRAGMA foreign_keys = OFF;`);
           
           // Criar tabela nova com tipos corretos
@@ -693,28 +693,28 @@ export class DatabaseService implements OnModuleInit {
           // Renomear tabela nova
           this.db.exec(`ALTER TABLE cadastro_contratual_new RENAME TO cadastro_contratual;`);
           
-          // Recriar ÃƒÂ­ndices
+          // Recriar índices
           this.db.exec(`CREATE INDEX IF NOT EXISTS idx_cadastro_cpf ON cadastro_contratual(cpf_cnpj);`);
           
-          // Reabilitar foreign keys
+          // Reabilitar chaves estrangeiras
           this.db.exec(`PRAGMA foreign_keys = ON;`);
           
-          this.logger.log('MigraÃƒÂ§ÃƒÂ£o: Campos booleanos de cadastro_contratual convertidos com sucesso', 'DatabaseService');
+          this.logger.log('Migração: Campos booleanos de cadastro_contratual convertidos com sucesso', 'DatabaseService');
         } catch (error) {
-          // Reabilitar foreign keys em caso de erro
+          // Reabilitar chaves estrangeiras em caso de erro
           try {
             this.db.exec(`PRAGMA foreign_keys = ON;`);
           } catch (e) {
             // Ignorar erro ao reabilitar
           }
           this.logger.error(
-            `Erro na migraÃƒÂ§ÃƒÂ£o de cadastro_contratual: ${error instanceof Error ? error.message : String(error)}`,
+            `Erro na migração de cadastro_contratual: ${error instanceof Error ? error.message : String(error)}`,
             'DatabaseService',
           );
         }
       }
     } catch (error) {
-      this.logger.error(`Erro ao verificar migraÃƒÂ§ÃƒÂ£o de cadastro_contratual: ${error instanceof Error ? error.message : String(error)}`, 'DatabaseService');
+      this.logger.error(`Erro ao verificar migração de cadastro_contratual: ${error instanceof Error ? error.message : String(error)}`, 'DatabaseService');
     }
 
     // ============================================
@@ -733,6 +733,8 @@ export class DatabaseService implements OnModuleInit {
         taxa REAL DEFAULT 0,
         valor_entrada REAL,
         data_vencimento DATE,
+        mes_inicio_pagamento INTEGER,
+        ano_inicio_pagamento INTEGER,
         primeira_parcela REAL,
         saldo_devedor REAL NOT NULL,
         valor_total REAL NOT NULL,
@@ -740,7 +742,7 @@ export class DatabaseService implements OnModuleInit {
         indice_de_reajuste REAL,
         data_do_ultimo_reajuste DATE,
         contrato_especial INTEGER DEFAULT 0,
-        ÃƒÂ©_contrato_antigo INTEGER DEFAULT 0,
+        e_contrato_antigo INTEGER DEFAULT 0,
         dia_do_vencimento INTEGER,
         status TEXT DEFAULT 'ativo' CHECK(status IN ('ativo', 'inativo', 'cancelado', 'finalizado', 'inadimplente', 'a_vencer', 'vencido')),
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -751,25 +753,25 @@ export class DatabaseService implements OnModuleInit {
     `);
 
     // ============================================
-    // MIGRAÃƒâ€¡ÃƒÆ’O: Renomear colunas de data no contrato
+    // MIGRAÇÃO: Renomear colunas de data no contrato
     // ============================================
-    // SQLite nÃƒÂ£o suporta ALTER COLUMN RENAME diretamente, entÃƒÂ£o usamos a tÃƒÂ©cnica de:
-    // 1. Criar tabela temporÃƒÂ¡ria com nova estrutura
+    // SQLite não suporta ALTER COLUMN RENAME diretamente, então usamos a técnica de:
+    // 1. Criar tabela temporária com nova estrutura
     // 2. Copiar dados
-    // 3. Dropar tabela antiga
-    // 4. Renomear temporÃƒÂ¡ria para original
+    // 3. Remover tabela antiga
+    // 4. Renomear temporária para original
     try {
       const contratoColumns = this.db.pragma('table_info(contratos)') as any[];
       const hasOldColumns = contratoColumns.some(col => col.name === 'data_minuta' || col.name === 'vencimento');
       
       if (hasOldColumns) {
-        this.logger.log('Iniciando migraÃƒÂ§ÃƒÂ£o de colunas de contrato (data_minuta Ã¢â€ â€™ data_assinatura, vencimento Ã¢â€ â€™ data_vencimento)', 'DatabaseService');
+        this.logger.log('Iniciando migração de colunas de contrato (data_minuta → data_assinatura, vencimento → data_vencimento)', 'DatabaseService');
         
         // Verificar quais colunas existem
         const hasDataMinuta = contratoColumns.some(col => col.name === 'data_minuta');
         const hasVencimento = contratoColumns.some(col => col.name === 'vencimento');
         
-        // Criar tabela temporÃƒÂ¡ria com a estrutura correta
+        // Criar tabela temporária com a estrutura correta
         this.db.exec(`
           CREATE TABLE IF NOT EXISTS contratos_new (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -790,7 +792,7 @@ export class DatabaseService implements OnModuleInit {
             indice_de_reajuste REAL,
             data_do_ultimo_reajuste DATE,
             contrato_especial INTEGER DEFAULT 0,
-            ÃƒÂ©_contrato_antigo INTEGER DEFAULT 0,
+            e_contrato_antigo INTEGER DEFAULT 0,
             dia_do_vencimento INTEGER,
             status TEXT DEFAULT 'ativo' CHECK(status IN ('ativo', 'inativo', 'cancelado', 'finalizado', 'inadimplente', 'a_vencer', 'vencido')),
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -819,26 +821,26 @@ export class DatabaseService implements OnModuleInit {
           FROM contratos;
         `);
         
-        // Dropar tabela antiga e ÃƒÂ­ndices associados
+        // Remover tabela antiga e índices associados
         this.db.exec(`
           DROP TABLE IF EXISTS contratos;
           ALTER TABLE contratos_new RENAME TO contratos;
         `);
         
-        // Recriar ÃƒÂ­ndices
+        // Recriar índices
         this.db.exec(`
           CREATE INDEX IF NOT EXISTS idx_contratos_cliente ON contratos(cliente_id);
           CREATE INDEX IF NOT EXISTS idx_contratos_terreno ON contratos(terreno_id);
         `);
         
-        this.logger.log('Ã¢Å“â€œ MigraÃƒÂ§ÃƒÂ£o de colunas de contrato concluÃƒÂ­da com sucesso', 'DatabaseService');
+        this.logger.log('✓ Migração de colunas de contrato concluída com sucesso', 'DatabaseService');
       }
     } catch (error) {
-      this.logger.warn('Erro ao executar migraÃƒÂ§ÃƒÂ£o de colunas de contrato (pode ser esperado se nÃƒÂ£o hÃƒÂ¡ dados antigos)', 'DatabaseService');
+      this.logger.warn('Erro ao executar migração de colunas de contrato (pode ser esperado se não houver dados antigos)', 'DatabaseService');
     }
 
     // ============================================
-    // MIGRAÃƒâ€¡ÃƒÆ’O: Remover coluna cliente_nome se existir (nÃƒÂ£o deve estar em contratos)
+    // MIGRAÇÃO: Remover coluna cliente_nome se existir (não deve estar em contratos)
     // ============================================
     try {
       const contratoColumns = this.db.pragma('table_info(contratos)') as any[];
@@ -847,7 +849,7 @@ export class DatabaseService implements OnModuleInit {
       if (hasClienteNome) {
         this.logger.log('Removendo coluna cliente_nome indevida da tabela contratos', 'DatabaseService');
         
-        // SQLite nÃƒÂ£o suporta DROP COLUMN diretamente, precisa criar nova tabela
+        // SQLite não suporta DROP COLUMN diretamente, precisa criar nova tabela
         this.db.exec(`PRAGMA foreign_keys = OFF;`);
         
         this.db.exec(`
@@ -870,7 +872,7 @@ export class DatabaseService implements OnModuleInit {
             indice_de_reajuste REAL,
             data_do_ultimo_reajuste DATE,
             contrato_especial INTEGER DEFAULT 0,
-            ÃƒÂ©_contrato_antigo INTEGER DEFAULT 0,
+            e_contrato_antigo INTEGER DEFAULT 0,
             dia_do_vencimento INTEGER,
             status TEXT DEFAULT 'ativo' CHECK(status IN ('ativo', 'inativo', 'cancelado', 'finalizado', 'inadimplente', 'a_vencer', 'vencido')),
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -893,14 +895,14 @@ export class DatabaseService implements OnModuleInit {
         this.db.exec(`ALTER TABLE contratos_new RENAME TO contratos;`);
         this.db.exec(`PRAGMA foreign_keys = ON;`);
         
-        this.logger.log('Ã¢Å“â€œ Coluna cliente_nome removida com sucesso', 'DatabaseService');
+        this.logger.log('✓ Coluna cliente_nome removida com sucesso', 'DatabaseService');
       }
     } catch (error) {
-      this.logger.warn('Erro ao remover coluna cliente_nome (pode ser esperado se nÃƒÂ£o existe)', 'DatabaseService');
+      this.logger.warn('Erro ao remover coluna cliente_nome (pode ser esperado se ela não existir)', 'DatabaseService');
     }
 
     // ============================================
-    // MIGRAÃƒâ€¡ÃƒÆ’O: Adicionar campos indice_de_reajuste e data_do_ultimo_reajuste
+    // MIGRAÇÃO: Adicionar campos indice_de_reajuste e data_do_ultimo_reajuste
     // ============================================
     try {
       const contratoColumns = this.db.pragma('table_info(contratos)') as any[];
@@ -908,18 +910,18 @@ export class DatabaseService implements OnModuleInit {
       const hasDataUltimoReajuste = contratoColumns.some(col => col.name === 'data_do_ultimo_reajuste');
       
       if (!hasIndiceReajuste) {
-        this.logger.log('Adicionando coluna indice_de_reajuste ÃƒÂ  tabela contratos', 'DatabaseService');
+        this.logger.log('Adicionando coluna indice_de_reajuste à tabela contratos', 'DatabaseService');
         this.db.exec(`ALTER TABLE contratos ADD COLUMN indice_de_reajuste REAL;`);
       }
       
       if (!hasDataUltimoReajuste) {
-        this.logger.log('Adicionando coluna data_do_ultimo_reajuste ÃƒÂ  tabela contratos', 'DatabaseService');
+        this.logger.log('Adicionando coluna data_do_ultimo_reajuste à tabela contratos', 'DatabaseService');
         this.db.exec(`ALTER TABLE contratos ADD COLUMN data_do_ultimo_reajuste DATE;`);
         // Preencher com data de assinatura para contratos existentes
         this.db.exec(`UPDATE contratos SET data_do_ultimo_reajuste = data_assinatura WHERE data_do_ultimo_reajuste IS NULL;`);
       }
     } catch (error) {
-      this.logger.warn('Erro ao executar migraÃƒÂ§ÃƒÂ£o de campos de reajuste (pode ser esperado se campos jÃƒÂ¡ existem)', 'DatabaseService');
+      this.logger.warn('Erro ao executar migração de campos de reajuste (pode ser esperado se os campos já existirem)', 'DatabaseService');
     }
 
     // ============================================
@@ -957,17 +959,17 @@ export class DatabaseService implements OnModuleInit {
       CREATE TABLE IF NOT EXISTS dados_empresa (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         tipo_inscricao TEXT NOT NULL CHECK(tipo_inscricao IN ('1', '2')), -- '1' = CPF, '2' = CNPJ
-        numero_inscricao TEXT NOT NULL, -- CPF/CNPJ sem formataÃƒÂ§ÃƒÂ£o
-        codigo_transmissao TEXT, -- CÃƒÂ³digo de transmissÃƒÂ£o do banco
-        nome_empresa TEXT NOT NULL, -- Nome da empresa (mÃƒÂ¡x 30 caracteres para CNAB)
-        agencia TEXT, -- AgÃƒÂªncia
-        digito_agencia TEXT, -- DÃƒÂ­gito da agÃƒÂªncia
+        numero_inscricao TEXT NOT NULL, -- CPF/CNPJ sem formatação
+        codigo_transmissao TEXT, -- Código de transmissão do banco
+        nome_empresa TEXT NOT NULL, -- Nome da empresa (máx 30 caracteres para CNAB)
+        agencia TEXT, -- Agência
+        digito_agencia TEXT, -- Dígito da agência
         conta_corrente TEXT, -- Conta corrente
-        digito_conta TEXT, -- DÃƒÂ­gito da conta
+        digito_conta TEXT, -- Dígito da conta
         carteira TEXT, -- Carteira
-        codigo_cooperativa TEXT, -- CÃƒÂ³digo da cooperativa (4 dÃƒÂ­gitos) para Sicoob
-        codigo_cliente TEXT, -- CÃƒÂ³digo do cliente/beneficiÃƒÂ¡rio (10 dÃƒÂ­gitos) para Sicoob
-        modalidade TEXT, -- Modalidade (2 dÃƒÂ­gitos) para Sicoob
+        codigo_cooperativa TEXT, -- Código da cooperativa (4 dígitos) para Sicoob
+        codigo_cliente TEXT, -- Código do cliente/beneficiário (10 dígitos) para Sicoob
+        modalidade TEXT, -- Modalidade (2 dígitos) para Sicoob
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
       );
@@ -1041,7 +1043,7 @@ export class DatabaseService implements OnModuleInit {
       );
     `);
 
-    // Adicionar colunas se nÃƒÂ£o existirem (para databases existentes)
+    // Adicionar colunas se não existirem (para bancos de dados existentes)
     const colunas = [
       { nome: 'quantidade_confirmados', tipo: 'INTEGER DEFAULT 0' },
       { nome: 'quantidade_apos_baixa', tipo: 'INTEGER DEFAULT 0' },
@@ -1061,14 +1063,14 @@ export class DatabaseService implements OnModuleInit {
         `);
         console.log(`[DATABASE] Coluna ${coluna.nome} adicionada a retornos_cnab`);
       } catch (e: any) {
-        // Coluna jÃƒÂ¡ existe, ignorar erro
+        // Coluna já existe, ignorar erro
         if (e.message?.includes('duplicate column name')) {
-          console.log(`[DATABASE] Coluna ${coluna.nome} jÃƒÂ¡ existe em retornos_cnab`);
+          console.log(`[DATABASE] Coluna ${coluna.nome} já existe em retornos_cnab`);
         }
       }
     }
 
-    // Backfill para bases legadas: quando não existia persistência explícita de "atualizados",
+    // Preenchimento retroativo para bases legadas: quando não existia persistência explícita de "atualizados",
     // estimar pelo somatório das categorias de status já registradas.
     this.db.exec(`
       UPDATE retornos_cnab
@@ -1106,37 +1108,37 @@ export class DatabaseService implements OnModuleInit {
     `);
 
     // ============================================
-    // ÃƒÂNDICES PARA PERFORMANCE
+    // ÍNDICES PARA PERFORMANCE
     // ============================================
     this.db.exec(`
-      -- ÃƒÂndices para cadastro_contratual
+      -- Índices para cadastro_contratual
       CREATE INDEX IF NOT EXISTS idx_cadastro_contratual_cpf_cnpj ON cadastro_contratual(cpf_cnpj);
       CREATE INDEX IF NOT EXISTS idx_cadastro_contratual_nome ON cadastro_contratual(nome_completo);
       CREATE INDEX IF NOT EXISTS idx_cadastro_contratual_estado_civil ON cadastro_contratual(estado_civil);
       
-      -- ÃƒÂndices para cadastro_simplificado
+      -- Índices para cadastro_simplificado
       CREATE INDEX IF NOT EXISTS idx_cadastro_simplificado_cadastro_id ON cadastro_simplificado(cadastro_contratual_id);
       CREATE INDEX IF NOT EXISTS idx_cadastro_simplificado_cpf_cnpj ON cadastro_simplificado(cpf_cnpj);
       
-      -- ÃƒÂndices para terrenos
+      -- Índices para terrenos
       CREATE INDEX IF NOT EXISTS idx_terrenos_matricula ON terrenos(matricula);
       CREATE INDEX IF NOT EXISTS idx_terrenos_status ON terrenos(status);
       
-      -- ÃƒÂndices para contratos
+      -- Índices para contratos
       CREATE INDEX IF NOT EXISTS idx_contratos_cliente ON contratos(cliente_id);
       CREATE INDEX IF NOT EXISTS idx_contratos_terreno ON contratos(terreno_id);
       CREATE INDEX IF NOT EXISTS idx_contratos_numero ON contratos(numero_contrato);
       CREATE INDEX IF NOT EXISTS idx_contratos_data ON contratos(data_assinatura);
       CREATE INDEX IF NOT EXISTS idx_contratos_status ON contratos(status);
       
-      -- ÃƒÂndices para boletos
+      -- Índices para boletos
       CREATE INDEX IF NOT EXISTS idx_boletos_contrato ON boletos(contrato_id);
       CREATE INDEX IF NOT EXISTS idx_boletos_cliente ON boletos(cliente_id);
       CREATE INDEX IF NOT EXISTS idx_boletos_cadastro_simplificado ON boletos(cadastro_simplificado_id);
       CREATE INDEX IF NOT EXISTS idx_boletos_status ON boletos(status);
       CREATE INDEX IF NOT EXISTS idx_boletos_vencimento ON boletos(data_vencimento);
       
-      -- ÃƒÂndices para remessas e retornos
+      -- Índices para remessas e retornos
       CREATE INDEX IF NOT EXISTS idx_remessas_numero ON remessas_cnab(numero_remessa);
       CREATE INDEX IF NOT EXISTS idx_remessas_data ON remessas_cnab(data_geracao);
       CREATE INDEX IF NOT EXISTS idx_retornos_numero ON retornos_cnab(numero_retorno);
@@ -1146,13 +1148,13 @@ export class DatabaseService implements OnModuleInit {
     `);
 
     // ============================================
-    // MIGRAÃƒâ€¡Ãƒâ€¢ES - Adicionar campos novos se nÃƒÂ£o existirem
+    // MIGRAÇÕES - Adicionar campos novos se não existirem
     // ============================================
     this.aplicarMigracoes();
   }
 
   /**
-   * Aplica migraÃƒÂ§ÃƒÂµes de banco de dados
+   * Aplica migrações de banco de dados
    */
   private aplicarMigracoes() {
     try {
@@ -1166,35 +1168,38 @@ export class DatabaseService implements OnModuleInit {
         this.db.exec(`ALTER TABLE boletos ADD COLUMN valor_pago REAL;`);
       }
 
-      // Compatibilidade histÃƒÂ³rica: algumas bases antigas nÃƒÂ£o tÃƒÂªm observacoes
+      // Compatibilidade histórica: algumas bases antigas não têm observacoes
       this.adicionarColunaSeNaoExistir('remessas_cnab', 'observacoes', 'TEXT');
 
-      // MigraÃƒÂ§ÃƒÂµes versionadas para updates em produÃƒÂ§ÃƒÂ£o
+      // Migrações versionadas para atualizações em produção
       this.executarMigracoesVersionadas();
 
-      // MigraÃƒÂ§ÃƒÂ£o: Adicionar 'inadimplente' ao CHECK constraint da tabela contratos
-      // SQLite nÃƒÂ£o permite alterar CHECK constraints diretamente, entÃƒÂ£o recriamos a tabela
+      // Migração: Adicionar 'inadimplente' à restrição CHECK da tabela contratos
+      // SQLite não permite alterar restrições CHECK diretamente, então recriamos a tabela
       this.migrarStatusContratos();
 
-      // MigraÃƒÂ§ÃƒÂ£o: Adicionar 'baixado' ao CHECK constraint da tabela boletos
-      // SQLite nÃƒÂ£o permite alterar CHECK constraints diretamente, entÃƒÂ£o recriamos a tabela
+      // Migração: Adicionar 'baixado' à restrição CHECK da tabela boletos
+      // SQLite não permite alterar restrições CHECK diretamente, então recriamos a tabela
       this.migrarStatusBoletos();
 
-      // MigraÃƒÂ§ÃƒÂ£o: Adicionar campos Sicoob (cooperativa, cÃƒÂ³digo cliente, modalidade)
+      // Migração: Adicionar campos Sicoob (cooperativa, código cliente, modalidade)
       this.migrarCamposSicoob();
 
-      // MigraÃƒÂ§ÃƒÂ£o: Adicionar coluna dia_do_vencimento na tabela contratos
+      // Migração: Adicionar coluna dia_do_vencimento na tabela contratos
       this.adicionarColunaDiaVencimento();
       // Migração: adicionar coluna data_inicio_pagamento (carência) na tabela contratos
       this.adicionarColunaSeNaoExistir('contratos', 'data_inicio_pagamento', 'DATE');
+      this.adicionarColunaSeNaoExistir('contratos', 'mes_inicio_pagamento', 'INTEGER');
+      this.adicionarColunaSeNaoExistir('contratos', 'ano_inicio_pagamento', 'INTEGER');
+      this.migrarInicioPagamentoMesAno();
     } catch (error) {
-      console.error('Erro ao aplicar migraÃƒÂ§ÃƒÂµes:', error);
+      console.error('Erro ao aplicar migrações:', error);
     }
   }
 
   /**
-   * Migra a tabela contratos para incluir 'inadimplente' no CHECK constraint
-   * SQLite nÃƒÂ£o permite alterar CHECK constraints, entÃƒÂ£o recriamos a tabela
+   * Migra a tabela contratos para incluir 'inadimplente' na restrição CHECK
+   * SQLite não permite alterar restrições CHECK diretamente, então recriamos a tabela
    */
   private migrarStatusContratos() {
     try {
@@ -1204,24 +1209,24 @@ export class DatabaseService implements OnModuleInit {
         .get() as { name: string } | undefined;
 
       if (!tabelaExiste) {
-        return; // Tabela nÃƒÂ£o existe ainda, serÃƒÂ¡ criada com o schema correto
+        return; // Tabela ainda não existe; será criada com o esquema correto
       }
 
-      // Verificar o schema atual da tabela para ver se precisa migrar
+      // Verificar o esquema atual da tabela para ver se precisa migrar
       const schemaAtual = this.db
         .prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='contratos'")
         .get() as { sql: string } | undefined;
 
       if (!schemaAtual || schemaAtual.sql.includes("'inadimplente'")) {
-        return; // JÃƒÂ¡ tem 'inadimplente' no CHECK constraint ou nÃƒÂ£o foi possÃƒÂ­vel verificar
+        return; // já contém 'inadimplente' na restrição CHECK ou não foi possível verificar
       }
 
-      this.logger.log('Migrando tabela contratos para incluir status "inadimplente" no CHECK constraint', 'DatabaseService');
+      this.logger.log('Migrando tabela contratos para incluir status "inadimplente" na restrição CHECK', 'DatabaseService');
 
-      // Usar transaÃƒÂ§ÃƒÂ£o para garantir atomicidade da migraÃƒÂ§ÃƒÂ£o
-      // Se qualquer operaÃƒÂ§ÃƒÂ£o falhar, todas serÃƒÂ£o revertidas automaticamente
+      // Usar transação para garantir a atomicidade da migração
+      // Se qualquer operação falhar, todas serão revertidas automaticamente
       const transaction = this.db.transaction(() => {
-        // Criar tabela temporÃƒÂ¡ria com o novo schema (incluindo 'inadimplente')
+        // Criar tabela temporária com o novo esquema (incluindo 'inadimplente')
         this.db.exec(`
           CREATE TABLE contratos_new (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1253,13 +1258,13 @@ export class DatabaseService implements OnModuleInit {
           INSERT INTO contratos_new SELECT * FROM contratos;
         `);
 
-        // Dropar a tabela antiga (os ÃƒÂ­ndices serÃƒÂ£o removidos automaticamente)
+        // Remover a tabela antiga (os índices serão removidos automaticamente)
         this.db.exec(`DROP TABLE contratos;`);
 
         // Renomear a tabela nova para o nome original
         this.db.exec(`ALTER TABLE contratos_new RENAME TO contratos;`);
 
-        // Recriar os ÃƒÂ­ndices que foram removidos ao dropar a tabela antiga
+        // Recriar os índices que foram removidos ao remover a tabela antiga
         this.db.exec(`
           CREATE INDEX IF NOT EXISTS idx_contratos_cliente ON contratos(cliente_id);
           CREATE INDEX IF NOT EXISTS idx_contratos_terreno ON contratos(terreno_id);
@@ -1269,24 +1274,24 @@ export class DatabaseService implements OnModuleInit {
         `);
       });
 
-      // Executar transaÃƒÂ§ÃƒÂ£o (se qualquer operaÃƒÂ§ÃƒÂ£o falhar, todas serÃƒÂ£o revertidas automaticamente)
+      // Executar transação (se qualquer operação falhar, todas serão revertidas automaticamente)
       try {
         transaction();
-        this.logger.log('MigraÃƒÂ§ÃƒÂ£o da tabela contratos concluÃƒÂ­da com sucesso', 'DatabaseService');
+        this.logger.log('Migração da tabela contratos concluída com sucesso', 'DatabaseService');
       } catch (transactionError) {
-        // O rollback ÃƒÂ© automÃƒÂ¡tico quando uma exceÃƒÂ§ÃƒÂ£o ÃƒÂ© lanÃƒÂ§ada dentro da transaÃƒÂ§ÃƒÂ£o
-        throw transactionError; // Re-lanÃƒÂ§ar o erro para ser capturado pelo catch externo
+        // O rollback é automático quando uma exceção é lançada dentro da transação
+        throw transactionError; // Relançar o erro para ser capturado pelo catch externo
       }
     } catch (error) {
       this.logger.error(`Erro ao migrar tabela contratos: ${error}`, 'DatabaseService');
-      // A transaÃƒÂ§ÃƒÂ£o jÃƒÂ¡ foi revertida, entÃƒÂ£o a tabela original estÃƒÂ¡ intacta
-      // NÃƒÂ£o ÃƒÂ© necessÃƒÂ¡rio fazer cleanup adicional
+      // A transação já foi revertida, então a tabela original está intacta
+      // não é necessário fazer limpeza adicional
     }
   }
 
   /**
-   * Migra a tabela boletos para incluir 'baixado' no CHECK constraint
-   * SQLite nÃƒÂ£o permite alterar CHECK constraints, entÃƒÂ£o recriamos a tabela
+   * Migra a tabela boletos para incluir 'baixado' na restrição CHECK
+   * SQLite não permite alterar restrições CHECK diretamente, então recriamos a tabela
    */
   private migrarStatusBoletos() {
     try {
@@ -1296,25 +1301,25 @@ export class DatabaseService implements OnModuleInit {
         .get() as { name: string } | undefined;
 
       if (!tabelaExiste) {
-        return; // Tabela nÃƒÂ£o existe ainda, serÃƒÂ¡ criada com o schema correto
+        return; // Tabela ainda não existe; será criada com o esquema correto
       }
 
-      // Verificar o schema atual da tabela para ver se precisa migrar
+      // Verificar o esquema atual da tabela para ver se precisa migrar
       const schemaAtual = this.db
         .prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='boletos'")
         .get() as { sql: string } | undefined;
 
-      // Se jÃƒÂ¡ tem 'aberto_parcialmente' na constraint, nÃƒÂ£o precisa migrar
+      // Se já contém 'aberto_parcialmente' na restrição, não precisa migrar
       if (schemaAtual && schemaAtual.sql.includes("'aberto_parcialmente'")) {
-        return; // JÃƒÂ¡ tem 'aberto_parcialmente' no CHECK constraint
+        return; // já contém 'aberto_parcialmente' na restrição CHECK
       }
 
-      this.logger.log('Migrando tabela boletos para incluir status "aberto_parcialmente" no CHECK constraint', 'DatabaseService');
+      this.logger.log('Migrando tabela boletos para incluir status "aberto_parcialmente" na restrição CHECK', 'DatabaseService');
 
-      // Usar transaÃƒÂ§ÃƒÂ£o para garantir atomicidade da migraÃƒÂ§ÃƒÂ£o
-      // Se qualquer operaÃƒÂ§ÃƒÂ£o falhar, todas serÃƒÂ£o revertidas automaticamente
+      // Usar transação para garantir a atomicidade da migração
+      // Se qualquer operação falhar, todas serão revertidas automaticamente
       const transaction = this.db.transaction(() => {
-        // Criar tabela temporÃƒÂ¡ria com o novo schema (incluindo 'baixado')
+        // Criar tabela temporária com o novo esquema (incluindo 'baixado')
         this.db.exec(`
           CREATE TABLE boletos_new (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1345,13 +1350,13 @@ export class DatabaseService implements OnModuleInit {
           INSERT INTO boletos_new SELECT * FROM boletos;
         `);
 
-        // Dropar a tabela antiga (os ÃƒÂ­ndices serÃƒÂ£o removidos automaticamente)
+        // Remover a tabela antiga (os índices serão removidos automaticamente)
         this.db.exec(`DROP TABLE boletos;`);
 
         // Renomear a tabela nova para o nome original
         this.db.exec(`ALTER TABLE boletos_new RENAME TO boletos;`);
 
-        // Recriar os ÃƒÂ­ndices que foram removidos ao dropar a tabela antiga
+        // Recriar os índices que foram removidos ao remover a tabela antiga
         this.db.exec(`
           CREATE INDEX IF NOT EXISTS idx_boletos_contrato ON boletos(contrato_id);
           CREATE INDEX IF NOT EXISTS idx_boletos_cliente ON boletos(cliente_id);
@@ -1361,18 +1366,18 @@ export class DatabaseService implements OnModuleInit {
         `);
       });
 
-      // Executar transaÃƒÂ§ÃƒÂ£o (se qualquer operaÃƒÂ§ÃƒÂ£o falhar, todas serÃƒÂ£o revertidas automaticamente)
+      // Executar transação (se qualquer operação falhar, todas serão revertidas automaticamente)
       try {
         transaction();
-        this.logger.log('MigraÃƒÂ§ÃƒÂ£o da tabela boletos concluÃƒÂ­da com sucesso', 'DatabaseService');
+        this.logger.log('Migração da tabela boletos concluída com sucesso', 'DatabaseService');
       } catch (transactionError) {
-        // O rollback ÃƒÂ© automÃƒÂ¡tico quando uma exceÃƒÂ§ÃƒÂ£o ÃƒÂ© lanÃƒÂ§ada dentro da transaÃƒÂ§ÃƒÂ£o
-        throw transactionError; // Re-lanÃƒÂ§ar o erro para ser capturado pelo catch externo
+        // O rollback é automático quando uma exceção é lançada dentro da transação
+        throw transactionError; // Relançar o erro para ser capturado pelo catch externo
       }
     } catch (error) {
       this.logger.error(`Erro ao migrar tabela boletos: ${error}`, 'DatabaseService');
-      // A transaÃƒÂ§ÃƒÂ£o jÃƒÂ¡ foi revertida, entÃƒÂ£o a tabela original estÃƒÂ¡ intacta
-      // NÃƒÂ£o ÃƒÂ© necessÃƒÂ¡rio fazer cleanup adicional
+      // A transação já foi revertida, então a tabela original está intacta
+      // não é necessário fazer limpeza adicional
     }
   }
 
@@ -1388,10 +1393,10 @@ export class DatabaseService implements OnModuleInit {
         .get() as { name: string } | undefined;
 
       if (!tabelaExiste) {
-        return; // Tabela nÃƒÂ£o existe ainda, serÃƒÂ¡ criada com os campos corretos
+        return; // Tabela ainda não existe; será criada com os campos corretos
       }
 
-      // Verificar quais colunas jÃƒÂ¡ existem
+      // Verificar quais colunas já existem
       const colunas = this.db
         .prepare("PRAGMA table_info(dados_empresa)")
         .all() as Array<{ name: string; type: string }>;
@@ -1400,35 +1405,35 @@ export class DatabaseService implements OnModuleInit {
       const temCodigoCliente = colunas.some(col => col.name === 'codigo_cliente');
       const temModalidade = colunas.some(col => col.name === 'modalidade');
 
-      // Adicionar colunas que nÃƒÂ£o existem
+      // Adicionar colunas que não existem
       if (!temCooperativa) {
         this.db.exec(`ALTER TABLE dados_empresa ADD COLUMN codigo_cooperativa TEXT;`);
-        this.logger.log('Coluna codigo_cooperativa adicionada ÃƒÂ  tabela dados_empresa', 'DatabaseService');
+        this.logger.log('Coluna codigo_cooperativa adicionada à tabela dados_empresa', 'DatabaseService');
       }
 
       if (!temCodigoCliente) {
         this.db.exec(`ALTER TABLE dados_empresa ADD COLUMN codigo_cliente TEXT;`);
-        this.logger.log('Coluna codigo_cliente adicionada ÃƒÂ  tabela dados_empresa', 'DatabaseService');
+        this.logger.log('Coluna codigo_cliente adicionada à tabela dados_empresa', 'DatabaseService');
       }
 
       if (!temModalidade) {
         this.db.exec(`ALTER TABLE dados_empresa ADD COLUMN modalidade TEXT;`);
-        this.logger.log('Coluna modalidade adicionada ÃƒÂ  tabela dados_empresa', 'DatabaseService');
+        this.logger.log('Coluna modalidade adicionada à tabela dados_empresa', 'DatabaseService');
       }
 
-      // Se todas as colunas jÃƒÂ¡ existem, nÃƒÂ£o precisa fazer nada
+      // Se todas as colunas já existem, não precisa fazer nada
       if (temCooperativa && temCodigoCliente && temModalidade) {
         return;
       }
 
-      this.logger.log('MigraÃƒÂ§ÃƒÂ£o dos campos Sicoob concluÃƒÂ­da com sucesso', 'DatabaseService');
+      this.logger.log('Migração dos campos Sicoob concluída com sucesso', 'DatabaseService');
     } catch (error) {
       this.logger.error(`Erro ao migrar campos Sicoob: ${error}`, 'DatabaseService');
     }
   }
 
   /**
-   * Adiciona coluna dia_do_vencimento na tabela contratos se nÃƒÂ£o existir
+   * Adiciona coluna dia_do_vencimento na tabela contratos se não existir
    */
   private adicionarColunaDiaVencimento(): void {
     try {
@@ -1438,10 +1443,10 @@ export class DatabaseService implements OnModuleInit {
         .get() as { name: string } | undefined;
 
       if (!tabelaExiste) {
-        return; // Tabela nÃƒÂ£o existe ainda, serÃƒÂ¡ criada com o campo correto
+        return; // Tabela ainda não existe; será criada com o campo correto
       }
 
-      // Verificar se coluna jÃƒÂ¡ existe
+      // Verificar se coluna já existe
       const colunas = this.db
         .prepare("PRAGMA table_info(contratos)")
         .all() as Array<{ name: string; type: string }>;
@@ -1456,6 +1461,46 @@ export class DatabaseService implements OnModuleInit {
     } catch (error) {
       this.logger.error(
         `Erro ao adicionar coluna dia_do_vencimento: ${error instanceof Error ? error.message : String(error)}`,
+        'DatabaseService',
+      );
+    }
+  }
+
+  private migrarInicioPagamentoMesAno(): void {
+    try {
+      const tabelaExiste = this.db
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='contratos'")
+        .get() as { name: string } | undefined;
+
+      if (!tabelaExiste) {
+        return;
+      }
+
+      const colunas = this.db
+        .prepare("PRAGMA table_info(contratos)")
+        .all() as Array<{ name: string }>;
+
+      const temDataInicio = colunas.some(col => col.name === 'data_inicio_pagamento');
+      const temMesInicio = colunas.some(col => col.name === 'mes_inicio_pagamento');
+      const temAnoInicio = colunas.some(col => col.name === 'ano_inicio_pagamento');
+
+      if (!temDataInicio || !temMesInicio || !temAnoInicio) {
+        return;
+      }
+
+      this.db.exec(`
+        UPDATE contratos
+        SET
+          mes_inicio_pagamento = CAST(strftime('%m', data_inicio_pagamento) AS INTEGER),
+          ano_inicio_pagamento = CAST(strftime('%Y', data_inicio_pagamento) AS INTEGER)
+        WHERE data_inicio_pagamento IS NOT NULL
+          AND TRIM(data_inicio_pagamento) != ''
+          AND mes_inicio_pagamento IS NULL
+          AND ano_inicio_pagamento IS NULL;
+      `);
+    } catch (error) {
+      this.logger.error(
+        `Erro ao migrar início de pagamento para mês/ano: ${error instanceof Error ? error.message : String(error)}`,
         'DatabaseService',
       );
     }

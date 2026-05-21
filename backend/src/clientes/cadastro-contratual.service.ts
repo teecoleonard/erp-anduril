@@ -308,22 +308,13 @@ export class CadastroContratualService {
   }
 
   private convertStringBooleansToBoolean(cadastro: any): CadastroContratual {
-    console.log('[DEBUG] Convertendo strings booleanas para boolean');
-    console.log('[DEBUG]   regime_diferente_de_comunhao_parcial (raw):', cadastro.regime_diferente_de_comunhao_parcial);
-    console.log('[DEBUG]   escritura_de_pacto_antenupcial (raw):', cadastro.escritura_de_pacto_antenupcial);
-    console.log('[DEBUG]   uniao_estavel (raw):', cadastro.uniao_estavel);
-    
     const converted = {
       ...cadastro,
       regime_diferente_de_comunhao_parcial: cadastro.regime_diferente_de_comunhao_parcial === 'sim',
       escritura_de_pacto_antenupcial: cadastro.escritura_de_pacto_antenupcial === 'sim',
       uniao_estavel: cadastro.uniao_estavel === 'sim',
     };
-    
-    console.log('[DEBUG]   regime_diferente_de_comunhao_parcial (convertido):', converted.regime_diferente_de_comunhao_parcial);
-    console.log('[DEBUG]   escritura_de_pacto_antenupcial (convertido):', converted.escritura_de_pacto_antenupcial);
-    console.log('[DEBUG]   uniao_estavel (convertido):', converted.uniao_estavel);
-    
+
     return converted;
   }
 

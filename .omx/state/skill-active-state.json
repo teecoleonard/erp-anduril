@@ -1,13 +1,29 @@
 {
   "version": 1,
   "active": true,
-  "skill": "cancel",
-  "keyword": "stop",
-  "phase": "reviewing",
-  "activated_at": "2026-04-07T20:34:43.768Z",
-  "updated_at": "2026-04-09T11:40:48.246Z",
+  "skill": "ultrawork",
+  "keyword": "parallel",
+  "phase": "planning",
+  "activated_at": "2026-04-28T18:04:12.360Z",
+  "updated_at": "2026-04-28T18:04:12.360Z",
   "source": "keyword-detector",
-  "input_lock": null,
-  "iteration": 58,
-  "last_turn_at": "2026-04-28T13:26:56.470Z"
+  "session_id": "",
+  "thread_id": "019dd542-69b4-7901-b8ed-32a251b5f6f3",
+  "turn_id": "019dd542-6e96-78e1-80d1-4fa7ed966f8e",
+  "active_skills": [
+    {
+      "skill": "ultrawork",
+      "phase": "planning",
+      "active": true,
+      "activated_at": "2026-04-28T18:04:12.360Z",
+      "updated_at": "2026-04-28T18:04:12.360Z",
+      "session_id": "",
+      "thread_id": "019dd542-69b4-7901-b8ed-32a251b5f6f3",
+      "turn_id": "019dd542-6e96-78e1-80d1-4fa7ed966f8e"
+    }
+  ],
+  "initialized_mode": "ultrawork",
+  "initialized_state_path": ".omx/state/ultrawork-state.json",
+  "iteration": 18,
+  "last_turn_at": "2026-05-04T15:39:53.753Z"
 }

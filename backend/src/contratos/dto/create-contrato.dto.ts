@@ -8,6 +8,7 @@ import {
   IsBoolean,
   ValidateIf,
   Min,
+  Max,
 } from 'class-validator';
 
 // Validar se o status do contrato é ativo, inativo, cancelado, finalizado, inadimplente, a_vencer ou vencido.
@@ -54,13 +55,19 @@ export class CreateContratoDto {
   @IsString()
   corretor?: string; // Nome do corretor
 
-  @IsOptional()
   @IsDateString({}, { message: 'Data de assinatura deve ser uma data válida' })
-  data_assinatura?: string; // Data de assinatura
+  data_assinatura!: string; // Data de assinatura
 
   @IsOptional()
-  @IsDateString({}, { message: 'Data de início de pagamento deve ser uma data válida' })
-  data_inicio_pagamento?: string; // Data de início de pagamento (carência)
+  @IsInt({ message: 'Mês de início de pagamento deve ser um número inteiro' })
+  @Min(1, { message: 'Mês de início de pagamento deve estar entre 1 e 12' })
+  @Max(12, { message: 'Mês de início de pagamento deve estar entre 1 e 12' })
+  mes_inicio_pagamento?: number; // Mês de início de pagamento (carência)
+
+  @IsOptional()
+  @IsInt({ message: 'Ano de início de pagamento deve ser um número inteiro' })
+  @Min(1900, { message: 'Ano de início de pagamento deve ser válido' })
+  ano_inicio_pagamento?: number; // Ano de início de pagamento (carência)
 
   // ✨ NOVO: Flag para indicar se é um contrato antigo (importação)
   @IsOptional()

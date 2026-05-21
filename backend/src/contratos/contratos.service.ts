@@ -1,17 +1,9 @@
-import {
-  Injectable,
-  NotFoundException,
-  ConflictException,
-  BadRequestException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { CadastroContratualService } from '../clientes/cadastro-contratual.service';
 import { TerrenosService } from '../terrenos/terrenos.service';
 import { StatusTerreno } from '../terrenos/dto/create-terreno.dto';
-import {
-  CreateContratoDto,
-  StatusContrato,
-} from './dto/create-contrato.dto';
+import { CreateContratoDto, StatusContrato } from './dto/create-contrato.dto';
 import { UpdateContratoDto } from './dto/update-contrato.dto';
 
 export interface Contrato {
@@ -41,7 +33,8 @@ export interface Contrato {
   created_at: string;
   updated_at: string;
   dia_do_vencimento?: number; // Dia escolhido pelo cliente para vencimento dos boletos
-  data_inicio_pagamento?: string; // Data de início de pagamento (carência)
+  mes_inicio_pagamento?: number; // Mês de início de pagamento (carência)
+  ano_inicio_pagamento?: number; // Ano de início de pagamento (carência)
 }
 
 @Injectable()
@@ -54,19 +47,36 @@ export class ContratosService {
 
   /**
    * ✨ NOVO: Calcula data_vencimento dinamicamente
-   * - Se tem data_do_ultimo_reajuste: data_reajuste + 1 ano
-   * - Senão: data_assinatura + 1 ano
-   * 
-   * Isso garante que contrato só vence se ficar >1 ano sem reajuste
+   * - Se tem data_do_ultimo_reajuste: mês do reajuste + dia_do_vencimento + 1 ano
+   * - Senão se tem carência: 12º mês contado a partir da carência
+   * - Senão: 12º mês contado a partir da assinatura
+   *
+   * O mês inicial conta como o primeiro mês do ciclo anual.
    */
   private calcularDataVencimentoDinamica(
     dataAssinatura: string,
     dataUltimoReajuste: string | null | undefined,
+    mesInicioPagamento?: number | null,
+    anoInicioPagamento?: number | null,
+    diaDoVencimento?: number | null,
   ): string {
-    const dataBase = dataUltimoReajuste ? new Date(dataUltimoReajuste) : new Date(dataAssinatura);
-    const dataVencimento = new Date(dataBase);
-    dataVencimento.setFullYear(dataVencimento.getFullYear() + 1);
-    return dataVencimento.toISOString().split('T')[0];
+    const [anoAssinatura, mesAssinatura, diaAssinatura] = dataAssinatura.split('-').map(Number);
+    const ultimoReajuste = dataUltimoReajuste || '';
+    const temUltimoReajuste = Boolean(ultimoReajuste);
+    const [anoBase, mesBase] = temUltimoReajuste
+      ? ultimoReajuste.split('-').map(Number)
+      : mesInicioPagamento && anoInicioPagamento
+        ? [anoInicioPagamento, mesInicioPagamento]
+        : [anoAssinatura, mesAssinatura];
+
+    const mesesParaVencimento = temUltimoReajuste ? 12 : 11;
+    const totalMeses = anoBase * 12 + (mesBase - 1) + mesesParaVencimento;
+    const anoVencimento = Math.floor(totalMeses / 12);
+    const mesVencimento = (totalMeses % 12) + 1;
+    const ultimoDiaDoMes = new Date(anoVencimento, mesVencimento, 0).getDate();
+    const diaVencimento = Math.min(diaDoVencimento || diaAssinatura, ultimoDiaDoMes);
+
+    return [String(anoVencimento).padStart(4, '0'), String(mesVencimento).padStart(2, '0'), String(diaVencimento).padStart(2, '0')].join('-');
   }
 
   async create(createContratoDto: CreateContratoDto): Promise<Contrato> {
@@ -79,14 +89,12 @@ export class ContratosService {
     await this.terrenosService.findOne(createContratoDto.terreno_id);
 
     // Validar unicidade do número de contrato
-    const contratoExistente = db
-      .prepare('SELECT id FROM contratos WHERE numero_contrato = ?')
-      .get(createContratoDto.numero_contrato) as { id: number } | undefined;
+    const contratoExistente = db.prepare('SELECT id FROM contratos WHERE numero_contrato = ?').get(createContratoDto.numero_contrato) as
+      | { id: number }
+      | undefined;
 
     if (contratoExistente) {
-      throw new ConflictException(
-        `Já existe um contrato com o número ${createContratoDto.numero_contrato}`,
-      );
+      throw new ConflictException(`Já existe um contrato com o número ${createContratoDto.numero_contrato}`);
     }
 
     // ✨ NOVO: Se é pago à vista, override de campos obrigatórios
@@ -106,44 +114,41 @@ export class ContratosService {
     }
 
     // Validar valor de entrada
-    if (
-      createContratoDto.valor_entrada !== undefined &&
-      createContratoDto.valor_entrada >= createContratoDto.valor_total
-    ) {
-      throw new BadRequestException(
-        'Valor de entrada não pode ser maior ou igual ao valor total',
-      );
+    if (createContratoDto.valor_entrada !== undefined && createContratoDto.valor_entrada >= createContratoDto.valor_total) {
+      throw new BadRequestException('Valor de entrada não pode ser maior ou igual ao valor total');
     }
 
     // ✅ Validar dia_do_vencimento (obrigatório - a menos que seja pago à vista)
-    if (!createContratoDto.pago_a_vista && (!createContratoDto.dia_do_vencimento || createContratoDto.dia_do_vencimento < 1 || createContratoDto.dia_do_vencimento > 31)) {
-      throw new BadRequestException(
-        'Dia do vencimento deve ser fornecido e estar entre 1 e 31',
-      );
+    if (
+      !createContratoDto.pago_a_vista &&
+      (!createContratoDto.dia_do_vencimento || createContratoDto.dia_do_vencimento < 1 || createContratoDto.dia_do_vencimento > 31)
+    ) {
+      throw new BadRequestException('Dia do vencimento deve ser fornecido e estar entre 1 e 31');
+    }
+
+    const temMesInicioPagamento = createContratoDto.mes_inicio_pagamento !== undefined && createContratoDto.mes_inicio_pagamento !== null;
+    const temAnoInicioPagamento = createContratoDto.ano_inicio_pagamento !== undefined && createContratoDto.ano_inicio_pagamento !== null;
+    if (temMesInicioPagamento !== temAnoInicioPagamento) {
+      throw new BadRequestException('Mês e ano de início de pagamento devem ser informados juntos');
     }
 
     // ✅ Validar quantidade_parcelas (obrigatório - a menos que seja pago à vista)
     if (!createContratoDto.pago_a_vista && (!createContratoDto.quantidade_parcelas || createContratoDto.quantidade_parcelas < 1)) {
-      throw new BadRequestException(
-        'Quantidade de parcelas deve ser maior que zero para contratos com parcelamento',
-      );
+      throw new BadRequestException('Quantidade de parcelas deve ser maior que zero para contratos com parcelamento');
     }
 
     // Calcular valores
     const valorEntrada = createContratoDto.valor_entrada || 0;
     const saldoFinanciado = createContratoDto.valor_total - valorEntrada;
-    
+
     // ✨ Para contrato pago à vista: não há parcelas, então valor_parcela = 0
     // Para contratos com parcelamento: calcular valor por parcela
-    const valorParcela = createContratoDto.pago_a_vista 
-      ? 0 
-      : Math.round((saldoFinanciado / (createContratoDto.quantidade_parcelas || 1)) * 100) / 100;
-    
+    const valorParcela = createContratoDto.pago_a_vista ? 0 : Math.round((saldoFinanciado / (createContratoDto.quantidade_parcelas || 1)) * 100) / 100;
+
     const primeiraParcela = createContratoDto.pago_a_vista ? 0 : (createContratoDto.primeira_parcela ?? valorParcela);
     const taxa = createContratoDto.taxa || 0;
     const diaDoVencimento = createContratoDto.dia_do_vencimento || 1;
-    // data_assinatura pode ser fornecida ou usa a data atual
-    const dataAssinatura = createContratoDto.data_assinatura || new Date().toISOString().split('T')[0];
+    const dataAssinatura = createContratoDto.data_assinatura;
 
     // ✨ NOVO: Lógica inteligente para data_vencimento (respeita contratos antigos)
     let dataVencimentoCalculada: string;
@@ -159,9 +164,15 @@ export class ContratosService {
       console.log(`📅 [CONTRATO ANTIGO] Data de vencimento manual (fixa): ${dataVencimentoCalculada}`);
     } else {
       // Contrato novo: usar função helper (dinâmica baseada em reajuste)
-      // Inicialmente: data_assinatura + 1 ano
-      // Após reajuste: data_do_ultimo_reajuste + 1 ano
-      dataVencimentoCalculada = this.calcularDataVencimentoDinamica(dataAssinatura, null);
+      // Inicialmente: ciclo de 12 meses contando a carência/assinatura como mês 1
+      // Após reajuste: base no reajuste + dia do vencimento + 1 ano
+      dataVencimentoCalculada = this.calcularDataVencimentoDinamica(
+        dataAssinatura,
+        null,
+        createContratoDto.mes_inicio_pagamento,
+        createContratoDto.ano_inicio_pagamento,
+        diaDoVencimento,
+      );
       console.log(`📅 [CONTRATO NOVO] Data de vencimento dinâmica: ${dataVencimentoCalculada}`);
     }
 
@@ -175,28 +186,18 @@ export class ContratosService {
            SET status = ?, updated_at = CURRENT_TIMESTAMP 
            WHERE id = ? AND status = ?`,
         )
-        .run(
-          StatusTerreno.VENDIDO,
-          createContratoDto.terreno_id,
-          StatusTerreno.DISPONIVEL,
-        );
+        .run(StatusTerreno.VENDIDO, createContratoDto.terreno_id, StatusTerreno.DISPONIVEL);
 
       // Se nenhuma linha foi afetada, o terreno não está disponível
       if (updateResult.changes === 0) {
         // Verificar o status atual para retornar mensagem de erro mais informativa
-        const terrenoAtual = db
-          .prepare('SELECT status FROM terrenos WHERE id = ?')
-          .get(createContratoDto.terreno_id) as { status: string } | undefined;
+        const terrenoAtual = db.prepare('SELECT status FROM terrenos WHERE id = ?').get(createContratoDto.terreno_id) as { status: string } | undefined;
 
         if (!terrenoAtual) {
-          throw new NotFoundException(
-            `Terreno com ID ${createContratoDto.terreno_id} não encontrado`,
-          );
+          throw new NotFoundException(`Terreno com ID ${createContratoDto.terreno_id} não encontrado`);
         }
 
-        throw new BadRequestException(
-          `Terreno não está disponível. Status atual: ${terrenoAtual.status}`,
-        );
+        throw new BadRequestException(`Terreno não está disponível. Status atual: ${terrenoAtual.status}`);
       }
 
       // Inserir contrato no banco
@@ -207,9 +208,9 @@ export class ContratosService {
           `INSERT INTO contratos (
             cliente_id, terreno_id, numero_contrato, data_assinatura,
             saldo_financiado, valor_parcela, corretor, taxa, valor_entrada,
-            data_vencimento, data_inicio_pagamento, primeira_parcela, saldo_devedor, indice_de_reajuste,
+            data_vencimento, mes_inicio_pagamento, ano_inicio_pagamento, primeira_parcela, saldo_devedor, indice_de_reajuste,
             valor_total, quantidade_parcelas, contrato_especial, é_contrato_antigo, dia_do_vencimento, status
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           createContratoDto.cliente_id,
@@ -222,7 +223,8 @@ export class ContratosService {
           taxa,
           valorEntrada ?? null,
           dataVencimentoCalculada, // ✅ Usa data inteligente (manual ou automática)
-          createContratoDto.data_inicio_pagamento ?? null,
+          createContratoDto.mes_inicio_pagamento ?? null,
+          createContratoDto.ano_inicio_pagamento ?? null,
           primeiraParcela,
           createContratoDto.pago_a_vista ? 0 : saldoFinanciado, // ✨ Para pago à vista: saldo_devedor = 0
           createContratoDto.indice_de_reajuste ?? null, // Índice de reajuste inicial sempre é null (ele a ser aplicado depois de 1 ano)
@@ -251,10 +253,10 @@ export class ContratosService {
 
   async findAll(): Promise<Contrato[]> {
     const db = this.databaseService.getDb();
-    
+
     // Atualizar status baseado em datas de vencimento
     await this.atualizarStatusPorDataVencimento();
-    
+
     // Atualizar status para inadimplente se houver boletos vencidos há mais de 7 dias
     // IMPORTANTE: Fazer ANTES de buscar a lista para garantir que os dados retornados estejam atualizados
     await this.atualizarStatusInadimplente();
@@ -266,7 +268,7 @@ export class ContratosService {
           c.id, c.cliente_id, c.terreno_id, c.numero_contrato, c.data_assinatura,
           c.valor_total, c.valor_entrada, c.saldo_financiado, c.valor_parcela,
           c.corretor, c.taxa, c.data_vencimento,
-          c.data_inicio_pagamento,
+          c.mes_inicio_pagamento, c.ano_inicio_pagamento,
           c.primeira_parcela, c.saldo_devedor, c.quantidade_parcelas, c.status,
           c.indice_de_reajuste, c.data_do_ultimo_reajuste, c.contrato_especial, c.é_contrato_antigo,
           c.dia_do_vencimento,          
@@ -280,13 +282,11 @@ export class ContratosService {
       .all() as Contrato[];
 
     // ✨ Adicionar contagem de parcelas liquidadas para cada contrato
-    const contatosComLiquidadas = contratos.map(contrato => {
+    const contatosComLiquidadas = contratos.map((contrato) => {
       const result = db
-        .prepare(
-          'SELECT COUNT(*) as count FROM boletos WHERE contrato_id = ? AND status IN (?, ?)',
-        )
+        .prepare('SELECT COUNT(*) as count FROM boletos WHERE contrato_id = ? AND status IN (?, ?)')
         .get(contrato.id, 'liquidado', 'baixado') as { count: number };
-      
+
       return {
         ...contrato,
         parcelas_liquidadas: result.count,
@@ -304,7 +304,7 @@ export class ContratosService {
    * - Status 'finalizado': quando data_vencimento passou E todos boletos estão liquidados
    * - Status 'vencido': quando data_vencimento passou E tem boletos pendentes
    * - Status 'a_vencer': quando faltam 30 dias ou menos até a data_vencimento
-   * 
+   *
    * ✨ NOVO: data_vencimento agora é calculada dinamicamente:
    * - Se data_do_ultimo_reajuste existe → data_reajuste + 1 ano
    * - Senão → data_assinatura + 1 ano
@@ -313,18 +313,22 @@ export class ContratosService {
     const db = this.databaseService.getDb();
     const hoje = new Date();
     const hojeStr = hoje.toISOString().split('T')[0]; // YYYY-MM-DD
-    
+
     // Calcular data limite (30 dias a partir de hoje)
     const data30diasFutura = new Date(hoje);
     data30diasFutura.setDate(data30diasFutura.getDate() + 30);
     const data30diasStr = data30diasFutura.toISOString().split('T')[0];
+    const dataLimiteInadimplencia = new Date(hoje);
+    dataLimiteInadimplencia.setDate(dataLimiteInadimplencia.getDate() - 7);
+    const dataLimiteInadimplenciaStr = dataLimiteInadimplencia.toISOString().split('T')[0];
 
     // ✨ NOVO: Buscar todos os contratos para calcular data_vencimento dinamicamente
     const contratos = db
       .prepare(
         `SELECT 
-          c.id, c.status, c.data_assinatura, c.data_do_ultimo_reajuste, c.é_contrato_antigo, c.contrato_especial, c.data_vencimento,
-          c.quantidade_parcelas
+          c.id, c.status, c.data_assinatura, c.mes_inicio_pagamento, c.ano_inicio_pagamento, c.data_do_ultimo_reajuste,
+          c.é_contrato_antigo, c.contrato_especial, c.data_vencimento,
+          c.quantidade_parcelas, c.dia_do_vencimento
         FROM contratos c
         WHERE c.status NOT IN (?, ?)`,
       )
@@ -332,11 +336,14 @@ export class ContratosService {
       id: number;
       status: string;
       data_assinatura: string;
+      mes_inicio_pagamento: number | null;
+      ano_inicio_pagamento: number | null;
       data_do_ultimo_reajuste: string | null;
       é_contrato_antigo: number;
       contrato_especial: number;
       data_vencimento: string;
       quantidade_parcelas: number;
+      dia_do_vencimento: number | null;
     }>;
 
     // Processar cada contrato e atualizar status
@@ -354,6 +361,9 @@ export class ContratosService {
         dataVencimentoEfetiva = this.calcularDataVencimentoDinamica(
           contrato.data_assinatura,
           contrato.data_do_ultimo_reajuste,
+          contrato.mes_inicio_pagamento,
+          contrato.ano_inicio_pagamento,
+          contrato.dia_do_vencimento,
         );
       }
 
@@ -374,11 +384,16 @@ export class ContratosService {
         .get(contrato.id) as { count: number };
 
       // Verificar se tem algum boleto criado
-      const temBoletoCriado = db
+      const temBoletoCriado = db.prepare(`SELECT COUNT(*) as count FROM boletos b WHERE b.contrato_id = ?`).get(contrato.id) as { count: number };
+
+      const temBoletosInadimplentesPendentes = db
         .prepare(
-          `SELECT COUNT(*) as count FROM boletos b WHERE b.contrato_id = ?`,
+          `SELECT COUNT(*) as count FROM boletos b
+           WHERE b.contrato_id = ?
+             AND b.status IN ('emitido', 'aberto', 'aberto_parcialmente', 'vencido', 'pendente')
+             AND b.data_vencimento < ?`,
         )
-        .get(contrato.id) as { count: number };
+        .get(contrato.id, dataLimiteInadimplenciaStr) as { count: number };
 
       // ✨ NOVO: Determinar novo status baseado em data_vencimento dinâmica
       let novoStatus: string | null = null;
@@ -402,11 +417,11 @@ export class ContratosService {
       }
 
       // 🚨 CRÍTICO: Precedência de INADIMPLENTE
-      // Se houver boletos vencidos (ou abertos parcialmente vencidos), o status INADIMPLENTE 
+      // Se houver boletos pendentes vencidos ha mais de 7 dias, o status INADIMPLENTE
       // deve prevalecer sobre ATIVO, A_VENCER ou VENCIDO se já estiver assim ou se detectado.
-      // A função atualizarStatusInadimplente() rodará logo após esta, mas aqui evitamos 
+      // A função atualizarStatusInadimplente() rodará logo após esta, mas aqui evitamos
       // "limpar" o status inadimplente se as pendências ainda existirem.
-      if (contrato.status === StatusContrato.INADIMPLENTE && temBoletosPendentes.count > 0) {
+      if (contrato.status === StatusContrato.INADIMPLENTE && temBoletosInadimplentesPendentes.count > 0) {
         novoStatus = StatusContrato.INADIMPLENTE;
       }
 
@@ -467,28 +482,25 @@ export class ContratosService {
       )
       .all(dataLimiteStr) as { id: number }[];
 
-
     // Atualizar status para inadimplente
     for (const contrato of contratosInadimplentes) {
-      db.prepare('UPDATE contratos SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(
-        StatusContrato.INADIMPLENTE,
-        contrato.id,
-      );
+      db.prepare('UPDATE contratos SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(StatusContrato.INADIMPLENTE, contrato.id);
     }
   }
 
   async findOne(id: number): Promise<Contrato> {
     const db = this.databaseService.getDb();
-    
+
     // Atualizar status baseado em datas de vencimento
     await this.atualizarStatusPorDataVencimento();
-    
+
     const contrato = db
       .prepare(
         `SELECT 
           c.id, c.cliente_id, c.terreno_id, c.numero_contrato, c.data_assinatura,
           c.valor_total, c.valor_entrada, c.saldo_financiado, c.valor_parcela,
           c.corretor, c.taxa, c.data_vencimento,
+          c.mes_inicio_pagamento, c.ano_inicio_pagamento,
           c.primeira_parcela, c.saldo_devedor, c.quantidade_parcelas, c.status,
           c.indice_de_reajuste, c.data_do_ultimo_reajuste, c.contrato_especial, c.é_contrato_antigo,
           c.created_at, c.updated_at,
@@ -506,12 +518,10 @@ export class ContratosService {
     }
 
     // ✨ Adicionar contagem de parcelas liquidadas
-    const result = db
-      .prepare(
-        'SELECT COUNT(*) as count FROM boletos WHERE contrato_id = ? AND status IN (?, ?)',
-      )
-      .get(id, 'liquidado', 'baixado') as { count: number };
-    
+    const result = db.prepare('SELECT COUNT(*) as count FROM boletos WHERE contrato_id = ? AND status IN (?, ?)').get(id, 'liquidado', 'baixado') as {
+      count: number;
+    };
+
     contrato.parcelas_liquidadas = result.count;
 
     // ✨ NOTA: data_vencimento já é atualizado no banco por atualizarStatusPorDataVencimento()
@@ -520,10 +530,7 @@ export class ContratosService {
     return contrato;
   }
 
-  async update(
-    id: number,
-    updateContratoDto: UpdateContratoDto,
-  ): Promise<Contrato> {
+  async update(id: number, updateContratoDto: UpdateContratoDto): Promise<Contrato> {
     const db = this.databaseService.getDb();
 
     // Buscar contrato atual para validar existência e verificar valores originais
@@ -543,11 +550,12 @@ export class ContratosService {
 
     // Validar que cliente_id e terreno_id não podem ser alterados após criação
     // Esses campos são imutáveis pois definem a identidade fundamental do contrato
-    for (const [campo, nomeCampo] of Object.entries(camposBloqueados)) { 
-      if ((updateContratoDto as Record<string, any>)[campo] !== undefined && (updateContratoDto as Record<string, any>)[campo] !== (contratoAtual as Record<string, any>)[campo]) {
-        throw new BadRequestException(
-          `O campo "${nomeCampo}" não pode ser alterado após a criação do contrato.`,
-        );
+    for (const [campo, nomeCampo] of Object.entries(camposBloqueados)) {
+      if (
+        (updateContratoDto as Record<string, any>)[campo] !== undefined &&
+        (updateContratoDto as Record<string, any>)[campo] !== (contratoAtual as Record<string, any>)[campo]
+      ) {
+        throw new BadRequestException(`O campo "${nomeCampo}" não pode ser alterado após a criação do contrato.`);
       }
     }
 
@@ -562,17 +570,17 @@ export class ContratosService {
 
     // NOTA: cliente_id e terreno_id são ignorados se fornecidos (já validados acima)
     // Isso garante que mesmo que sejam enviados com os mesmos valores, não causem problemas
-    
+
     if (updateContratoDto.taxa !== undefined) {
       fields.push('taxa = ?');
       values.push(updateContratoDto.taxa);
     }
-    
+
     if (updateContratoDto.corretor !== undefined) {
       fields.push('corretor = ?');
       values.push(updateContratoDto.corretor ?? null);
     }
-    
+
     if (updateContratoDto.data_vencimento !== undefined) {
       fields.push('data_vencimento = ?');
       values.push(updateContratoDto.data_vencimento ?? null);
@@ -586,11 +594,11 @@ export class ContratosService {
       fields.push('dia_do_vencimento = ?');
       values.push(updateContratoDto.dia_do_vencimento);
     }
-    
+
     if (updateContratoDto.status !== undefined) {
       fields.push('status = ?');
       values.push(updateContratoDto.status);
-      
+
       // Se o status está sendo mudado para CANCELADO, liberar o terreno
       if (updateContratoDto.status === StatusContrato.CANCELADO) {
         db.prepare(
@@ -619,11 +627,11 @@ export class ContratosService {
    */
   recalcularSaldoDevedor(contratoId: number): number {
     const db = this.databaseService.getDb();
-    
+
     // Buscar o contrato para obter valor_total e valor_entrada
-    const contrato = db
-      .prepare(`SELECT valor_total, valor_entrada FROM contratos WHERE id = ?`)
-      .get(contratoId) as { valor_total: number; valor_entrada: number } | undefined;
+    const contrato = db.prepare(`SELECT valor_total, valor_entrada FROM contratos WHERE id = ?`).get(contratoId) as
+      | { valor_total: number; valor_entrada: number }
+      | undefined;
 
     if (!contrato) {
       console.log(`[SALDO DEVEDOR] Contrato ${contratoId} não encontrado`);
@@ -642,14 +650,14 @@ export class ContratosService {
     const somaPago = resultado?.soma_pago ?? 0;
     const saldoFinanciado = contrato.valor_total - contrato.valor_entrada;
     const novoSaldoDevedor = saldoFinanciado - somaPago;
-    
+
     console.log(`[SALDO DEVEDOR] Recalculando para contrato ${contratoId}`);
     console.log(`[SALDO DEVEDOR] Valor total: R$ ${contrato.valor_total}`);
     console.log(`[SALDO DEVEDOR] Valor entrada: R$ ${contrato.valor_entrada}`);
     console.log(`[SALDO DEVEDOR] Saldo financiado: R$ ${saldoFinanciado}`);
     console.log(`[SALDO DEVEDOR] Soma pago: R$ ${somaPago}`);
     console.log(`[SALDO DEVEDOR] Novo saldo devedor: R$ ${novoSaldoDevedor}`);
-    
+
     return Math.round(novoSaldoDevedor * 100) / 100;
   }
 
@@ -659,22 +667,22 @@ export class ContratosService {
    */
   async sincronizarSaldoDevedor(contratoId: number): Promise<Contrato> {
     const db = this.databaseService.getDb();
-    
+
     // Validar existência do contrato
     await this.findOne(contratoId);
-    
+
     // Recalcular saldo devedor
     const novoSaldoDevedor = this.recalcularSaldoDevedor(contratoId);
-    
+
     // Atualizar no banco
     db.prepare(
       `UPDATE contratos 
        SET saldo_devedor = ?, updated_at = CURRENT_TIMESTAMP
        WHERE id = ?`,
     ).run(novoSaldoDevedor, contratoId);
-    
+
     console.log(`[SALDO DEVEDOR] ✅ Saldo devedor sincronizado para contrato ${contratoId}: R$ ${novoSaldoDevedor}`);
-    
+
     // Retornar contrato atualizado
     return await this.findOne(contratoId);
   }
@@ -709,9 +717,7 @@ export class ContratosService {
       console.log(`[DEBUG REAJUSTE] Último reajuste em: ${contrato.data_do_ultimo_reajuste}`);
       const ultimaData = new Date(contrato.data_do_ultimo_reajuste);
       const dataAtualReajuste = new Date(dataReajuste);
-      const diasDecorridos = Math.floor(
-        (dataAtualReajuste.getTime() - ultimaData.getTime()) / (1000 * 60 * 60 * 24),
-      );
+      const diasDecorridos = Math.floor((dataAtualReajuste.getTime() - ultimaData.getTime()) / (1000 * 60 * 60 * 24));
 
       console.log(`[DEBUG REAJUSTE] Dias decorridos desde último reajuste: ${diasDecorridos}`);
 
@@ -721,7 +727,7 @@ export class ContratosService {
         console.error(`[DEBUG REAJUSTE] ❌ Reajuste solicitado muito cedo! Próximo permitido em ${proximaDataReajuste.toISOString().split('T')[0]}`);
         throw new BadRequestException(
           `Reajuste já foi realizado em ${contrato.data_do_ultimo_reajuste}. ` +
-          `Próximo reajuste permitido apenas em ${proximaDataReajuste.toISOString().split('T')[0]}`,
+            `Próximo reajuste permitido apenas em ${proximaDataReajuste.toISOString().split('T')[0]}`,
         );
       }
     } else {
@@ -732,13 +738,13 @@ export class ContratosService {
     // Boletos já gerados mantêm seu valor original - são uma obrigação contraída
     // O reajuste é aplicado apenas ao valor_parcela base do contrato
     // Para boletos que ainda serão gerados no futuro
-    
+
     console.log(`[DEBUG REAJUSTE] Calculando novo valor_parcela base para boletos futuros...`);
-    
+
     // Calcular novo valor_parcela para boletos que ainda faltam gerar
     // novo_valor_parcela = valor_parcela_atual * (1 + índice/100)
     const novoValorParcela = Math.round(contrato.valor_parcela * (1 + indiceReajuste / 100) * 100) / 100;
-    
+
     console.log(`[DEBUG REAJUSTE] Novo valor_parcela (para boletos futuros):`);
     console.log(`  Valor anterior: R$ ${contrato.valor_parcela}`);
     console.log(`  Fórmula: ${contrato.valor_parcela} * (1 + ${indiceReajuste}/100)`);
@@ -749,7 +755,7 @@ export class ContratosService {
     // Boletos abertos (já criados) mantêm seu valor original
     // saldo_devedor = SUM(boletos.valor_parcela WHERE status='aberto')
     const novoSaldoDevedor = this.recalcularSaldoDevedor(id);
-    
+
     console.log(`[DEBUG REAJUSTE] Recalculando saldo_devedor (soma dos boletos existentes):`);
     console.log(`  Saldo anterior: R$ ${contrato.saldo_devedor}`);
 
@@ -759,8 +765,14 @@ export class ContratosService {
     if (contrato.é_contrato_antigo) {
       console.log(`[DEBUG REAJUSTE] 🔒 [CONTRATO ANTIGO] Data de vencimento está protegida: ${contrato.data_vencimento}`);
     } else {
-      // Contrato novo: recalcular data_vencimento = data_reajuste + 1 ano
-      novaDataVencimento = this.calcularDataVencimentoDinamica(contrato.data_assinatura, dataReajuste);
+      // Contrato novo: recalcular data_vencimento pelo mês do reajuste e dia do vencimento
+      novaDataVencimento = this.calcularDataVencimentoDinamica(
+        contrato.data_assinatura,
+        dataReajuste,
+        contrato.mes_inicio_pagamento,
+        contrato.ano_inicio_pagamento,
+        contrato.dia_do_vencimento,
+      );
       console.log(`[DEBUG REAJUSTE] 📅 [CONTRATO NOVO] Data de vencimento recalculada: ${contrato.data_vencimento} → ${novaDataVencimento}`);
     }
 
@@ -785,7 +797,7 @@ export class ContratosService {
     ).run(indiceReajuste, dataReajuste, novoValorParcela, novoSaldoDevedor, novaDataVencimento, novoStatus, id);
 
     console.log(`[DEBUG REAJUSTE] ✅ Contrato atualizado com sucesso!`);
-    
+
     const contratoAtualizado = await this.findOne(id);
     return contratoAtualizado;
   }
@@ -831,9 +843,8 @@ export class ContratosService {
     const mesProximo = proximoMês.getMonth();
     const anoProximo = proximoMês.getFullYear();
 
-    const estaDentroDoMesVencimento = 
-      (mesVencimento === mesAtual && anoVencimento === anoAtual) ||
-      (mesVencimento === mesProximo && anoVencimento === anoProximo);
+    const estaDentroDoMesVencimento =
+      (mesVencimento === mesAtual && anoVencimento === anoAtual) || (mesVencimento === mesProximo && anoVencimento === anoProximo);
 
     if (!estaDentroDoMesVencimento) {
       console.error(`[DEBUG AJUSTE MANUAL] ❌ Não está dentro do mês de vencimento!`);
@@ -841,9 +852,7 @@ export class ContratosService {
       console.error(`  Mês de vencimento: ${mesVencimento + 1}/${anoVencimento}`);
       console.error(`  Mês atual: ${mesAtual + 1}/${anoAtual}`);
       console.error(`  Próximo mês: ${mesProximo + 1}/${anoProximo}`);
-      throw new BadRequestException(
-        `Ajuste manual é permitido apenas durante o mês de vencimento (${dataVencimento.toLocaleDateString('pt-BR')})`
-      );
+      throw new BadRequestException(`Ajuste manual é permitido apenas durante o mês de vencimento (${dataVencimento.toLocaleDateString('pt-BR')})`);
     }
 
     const novaDataVencimento = ajusteManualDto.data_vencimento;
@@ -853,12 +862,14 @@ export class ContratosService {
 
     // Atualizar contrato com nova data_vencimento
     const db = this.databaseService.getDb();
-    const updateResult = db.prepare(
-      `UPDATE contratos 
+    const updateResult = db
+      .prepare(
+        `UPDATE contratos 
        SET data_vencimento = ?,
            updated_at = CURRENT_TIMESTAMP
        WHERE id = ?`,
-    ).run(novaDataVencimento, id);
+      )
+      .run(novaDataVencimento, id);
 
     console.log(`[DEBUG AJUSTE MANUAL] Resultado do UPDATE:`, {
       changes: updateResult.changes,
@@ -871,9 +882,9 @@ export class ContratosService {
     }
 
     // 🔍 DEBUG: Verificar IMEDIATAMENTE se o dado foi salvo no banco
-    const contratoVerificacao = db.prepare(
-      `SELECT id, data_vencimento, updated_at FROM contratos WHERE id = ?`
-    ).get(id) as { id: number; data_vencimento: string; updated_at: string } | undefined;
+    const contratoVerificacao = db.prepare(`SELECT id, data_vencimento, updated_at FROM contratos WHERE id = ?`).get(id) as
+      | { id: number; data_vencimento: string; updated_at: string }
+      | undefined;
 
     console.log(`[DEBUG AJUSTE MANUAL] ✅ Verificação de escrita (SELECT imediato):`);
     if (contratoVerificacao) {
@@ -906,15 +917,11 @@ export class ContratosService {
 
     // Verificar se há boletos liquidados (via retorno CNAB) ou baixados (liquidação manual)
     const boletosLiquidados = db
-      .prepare(
-        'SELECT COUNT(*) as count FROM boletos WHERE contrato_id = ? AND status IN (?, ?)',
-      )
+      .prepare('SELECT COUNT(*) as count FROM boletos WHERE contrato_id = ? AND status IN (?, ?)')
       .get(id, 'liquidado', 'baixado') as { count: number };
 
     if (boletosLiquidados.count > 0) {
-      throw new ConflictException(
-        'Não é possível excluir contrato com boletos liquidados ou baixados',
-      );
+      throw new ConflictException('Não é possível excluir contrato com boletos liquidados ou baixados');
     }
 
     // Liberar o terreno associado
@@ -1021,14 +1028,8 @@ export class ContratosService {
           )
         ORDER BY c.data_vencimento ASC`,
       )
-      .all(
-        StatusContrato.FINALIZADO,
-        StatusContrato.CANCELADO,
-        StatusContrato.INADIMPLENTE,
-        hojeStr,
-      ) as Contrato[];
+      .all(StatusContrato.FINALIZADO, StatusContrato.CANCELADO, StatusContrato.INADIMPLENTE, hojeStr) as Contrato[];
 
     return contratos;
   }
-
 }

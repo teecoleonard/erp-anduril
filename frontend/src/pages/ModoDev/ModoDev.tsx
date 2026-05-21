@@ -2,14 +2,32 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { LoadingSpinner } from '../../components/LoadingSpinner/LoadingSpinner';
 import { useDevMode } from '../../hooks/useDevMode';
-import { devToolsService, DevLogSource } from '../../services/dev-tools.service';
+import { devToolsService, DevLogEntry, DevLogSource } from '../../services/dev-tools.service';
 import './ModoDev.css';
 
 const LIMIT_OPTIONS = [100, 200, 500, 1000];
+const KNOWN_LEVELS = ['error', 'warn', 'info', 'debug', 'verbose'];
+
+const normalizeLevel = (level?: string | null) => {
+  const normalized = (level || 'info').toLowerCase();
+  return KNOWN_LEVELS.includes(normalized) ? normalized : 'info';
+};
+
+const getLogMessage = (entry: DevLogEntry) => {
+  if (typeof entry.message === 'string' && entry.message.length > 0) {
+    return entry.message;
+  }
+
+  if (typeof entry.raw === 'string' && entry.raw.length > 0) {
+    return entry.raw;
+  }
+
+  return JSON.stringify(entry, null, 2);
+};
 
 export const ModoDev = () => {
   const { isDevModeEnabled } = useDevMode();
-  const [source, setSource] = useState<DevLogSource>('all');
+  const [source, setSource] = useState<DevLogSource>('stdout');
   const [limit, setLimit] = useState<number>(200);
 
   const logsQuery = useQuery({
@@ -62,8 +80,8 @@ export const ModoDev = () => {
               value={source}
               onChange={(e) => setSource(e.target.value as DevLogSource)}
             >
-              <option value="all">Todos (arquivo + terminal)</option>
-              <option value="stdout">Terminal (stdout)</option>
+              <option value="stdout">Terminal (debug)</option>
+              <option value="all">Todos</option>
               <option value="combined">combined.log</option>
               <option value="error">error.log</option>
             </select>
@@ -118,21 +136,30 @@ export const ModoDev = () => {
         ) : logs.length === 0 ? (
           <div className="modo-dev-empty">Nenhum log encontrado para os filtros atuais.</div>
         ) : (
-          <div className="modo-dev-log-list">
-            {logs.map((entry, index) => (
-              <div key={`${entry.timestamp || 'no-ts'}-${index}`} className="modo-dev-log-item">
-                <div className="modo-dev-log-head">
-                  <span className={`modo-dev-level modo-dev-level-${entry.level || 'info'}`}>
-                    {(entry.level || 'info').toUpperCase()}
-                  </span>
-                  <span className="modo-dev-time">{entry.timestamp || 'sem timestamp'}</span>
-                  {entry.source && <span className="modo-dev-source">{entry.source}</span>}
-                  {entry.context && <span className="modo-dev-context">{entry.context}</span>}
+          <div className="modo-dev-log-list" aria-label="Logs do backend">
+            {logs.map((entry, index) => {
+              const level = normalizeLevel(entry.level);
+              const origin = entry.origin || 'file';
+              const message = getLogMessage(entry);
+
+              return (
+                <div
+                  key={`${entry.timestamp || 'no-ts'}-${entry.source || origin}-${index}`}
+                  className={`modo-dev-log-item modo-dev-log-origin-${origin}`}
+                >
+                  <div className="modo-dev-log-head">
+                    <span className={`modo-dev-level modo-dev-level-${level}`}>
+                      {level.toUpperCase()}
+                    </span>
+                    <span className="modo-dev-time">{entry.timestamp || 'sem timestamp'}</span>
+                    <span className="modo-dev-source">{entry.source || origin}</span>
+                    {entry.context && <span className="modo-dev-context">{entry.context}</span>}
+                  </div>
+                  <pre className="modo-dev-message">{message}</pre>
+                  {entry.trace && <pre className="modo-dev-trace">{entry.trace}</pre>}
                 </div>
-                <pre className="modo-dev-message">{entry.message}</pre>
-                {entry.trace && <pre className="modo-dev-trace">{entry.trace}</pre>}
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

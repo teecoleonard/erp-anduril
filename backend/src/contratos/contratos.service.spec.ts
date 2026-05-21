@@ -1,9 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import {
-  BadRequestException,
-  ConflictException,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import Database from 'better-sqlite3';
 import { ContratosService } from './contratos.service';
 import { DatabaseService } from '../database/database.service';
@@ -55,6 +51,9 @@ function createInMemoryDb(): Database.Database {
       indice_de_reajuste REAL,
       data_do_ultimo_reajuste TEXT,
       data_vencimento TEXT,
+      data_inicio_pagamento TEXT,
+      mes_inicio_pagamento INTEGER,
+      ano_inicio_pagamento INTEGER,
       dia_do_vencimento INTEGER DEFAULT 1,
       contrato_especial INTEGER DEFAULT 0,
       é_contrato_antigo INTEGER DEFAULT 0,
@@ -89,22 +88,13 @@ function createInMemoryDb(): Database.Database {
 
 function seedCliente(db: Database.Database, override: Partial<any> = {}) {
   const result = db
-    .prepare(
-      `INSERT INTO cadastro_contratual (nome_completo, cpf_cnpj) VALUES (?, ?)`,
-    )
-    .run(
-      override.nome_completo ?? 'João Teste',
-      override.cpf_cnpj ?? '11144477735',
-    );
+    .prepare(`INSERT INTO cadastro_contratual (nome_completo, cpf_cnpj) VALUES (?, ?)`)
+    .run(override.nome_completo ?? 'João Teste', override.cpf_cnpj ?? '11144477735');
   return result.lastInsertRowid as number;
 }
 
 function seedTerreno(db: Database.Database, status = 'disponivel') {
-  const result = db
-    .prepare(
-      `INSERT INTO terrenos (matricula, status, area, preco) VALUES (?, ?, ?, ?)`,
-    )
-    .run('MAT-001', status, 200, 50000);
+  const result = db.prepare(`INSERT INTO terrenos (matricula, status, area, preco) VALUES (?, ?, ?, ?)`).run('MAT-001', status, 200, 50000);
   return result.lastInsertRowid as number;
 }
 
@@ -148,9 +138,7 @@ describe('ContratosService', () => {
     // Mock minimal do CadastroContratualService (retorna cliente pelo id)
     mockClienteService = {
       findOne: jest.fn().mockImplementation(async (id: number) => {
-        const row = db
-          .prepare('SELECT * FROM cadastro_contratual WHERE id = ?')
-          .get(id) as any;
+        const row = db.prepare('SELECT * FROM cadastro_contratual WHERE id = ?').get(id) as any;
         if (!row) throw new NotFoundException(`Cliente ${id} não encontrado`);
         return row;
       }),
@@ -159,9 +147,7 @@ describe('ContratosService', () => {
     // Mock minimal do TerrenosService
     mockTerrenoService = {
       findOne: jest.fn().mockImplementation(async (id: number) => {
-        const row = db
-          .prepare('SELECT * FROM terrenos WHERE id = ?')
-          .get(id) as any;
+        const row = db.prepare('SELECT * FROM terrenos WHERE id = ?').get(id) as any;
         if (!row) throw new NotFoundException(`Terreno ${id} não encontrado`);
         return row;
       }),
@@ -190,7 +176,10 @@ describe('ContratosService', () => {
       const clienteId = seedCliente(db);
       const terrenoId = seedTerreno(db, 'disponivel');
 
-      const dto = buildCreateDto({ cliente_id: clienteId, terreno_id: terrenoId });
+      const dto = buildCreateDto({
+        cliente_id: clienteId,
+        terreno_id: terrenoId,
+      });
       const contrato = await service.create(dto);
 
       expect(contrato.id).toBeDefined();
@@ -199,9 +188,7 @@ describe('ContratosService', () => {
       expect(contrato.valor_parcela).toBeCloseTo(50000 / 12, 2);
 
       // Terreno deve ter sido marcado como VENDIDO
-      const terreno = db
-        .prepare('SELECT status FROM terrenos WHERE id = ?')
-        .get(terrenoId) as any;
+      const terreno = db.prepare('SELECT status FROM terrenos WHERE id = ?').get(terrenoId) as any;
       expect(terreno.status).toBe('vendido');
     });
 
@@ -209,7 +196,10 @@ describe('ContratosService', () => {
       const clienteId = seedCliente(db);
       const terrenoId = seedTerreno(db, 'vendido');
 
-      const dto = buildCreateDto({ cliente_id: clienteId, terreno_id: terrenoId });
+      const dto = buildCreateDto({
+        cliente_id: clienteId,
+        terreno_id: terrenoId,
+      });
       await expect(service.create(dto)).rejects.toThrow(BadRequestException);
     });
 
@@ -293,10 +283,13 @@ describe('ContratosService', () => {
       });
       const contrato = await service.create(dto);
 
-      // Esperado: data_assinatura + 1 ano
-      const expected = new Date(dataAssinatura);
-      expected.setFullYear(expected.getFullYear() + 1);
-      expect(contrato.data_vencimento).toBe(expected.toISOString().split('T')[0]);
+      const [anoAssinatura, mesAssinatura] = dataAssinatura.split('-').map(Number);
+      const mesBaseZero = mesAssinatura - 1;
+      const totalMeses = anoAssinatura * 12 + mesBaseZero + 11;
+      const anoVencimento = Math.floor(totalMeses / 12);
+      const mesVencimento = (totalMeses % 12) + 1;
+
+      expect(contrato.data_vencimento).toBe(`${anoVencimento}-${String(mesVencimento).padStart(2, '0')}-15`);
     });
 
     it('deve lançar BadRequestException se dia_do_vencimento inválido (não pago à vista)', async () => {
@@ -315,7 +308,7 @@ describe('ContratosService', () => {
   // ── calcularDataVencimentoDinamica (via create) ───────────────────────────
 
   describe('calcularDataVencimentoDinamica', () => {
-    it('sem reajuste: vencimento = data_assinatura + 1 ano', async () => {
+    it('sem reajuste: vencimento = 12º mês contado a partir da assinatura', async () => {
       const clienteId = seedCliente(db);
       const terrenoId = seedTerreno(db, 'disponivel');
 
@@ -328,9 +321,49 @@ describe('ContratosService', () => {
       });
       const contrato = await service.create(dto);
 
-      const expected = new Date(dataAssinatura);
-      expected.setFullYear(expected.getFullYear() + 1);
-      expect(contrato.data_vencimento).toBe(expected.toISOString().split('T')[0]);
+      const [anoAssinatura, mesAssinatura] = dataAssinatura.split('-').map(Number);
+      const mesBaseZero = mesAssinatura - 1;
+      const totalMeses = anoAssinatura * 12 + mesBaseZero + 11;
+      const anoVencimento = Math.floor(totalMeses / 12);
+      const mesVencimento = (totalMeses % 12) + 1;
+
+      expect(contrato.data_vencimento).toBe(`${anoVencimento}-${String(mesVencimento).padStart(2, '0')}-15`);
+    });
+
+    it('usa mês/ano de carência como mês 1 do ciclo de 12 meses', async () => {
+      const clienteId = seedCliente(db);
+      const terrenoId = seedTerreno(db, 'disponivel');
+
+      const dto = buildCreateDto({
+        cliente_id: clienteId,
+        terreno_id: terrenoId,
+        data_assinatura: '2026-01-10',
+        mes_inicio_pagamento: 4,
+        ano_inicio_pagamento: 2026,
+        dia_do_vencimento: 7,
+      });
+      const contrato = await service.create(dto);
+
+      expect(contrato.mes_inicio_pagamento).toBe(4);
+      expect(contrato.ano_inicio_pagamento).toBe(2026);
+      expect(contrato.data_vencimento).toBe('2027-03-07');
+    });
+
+    it('ajusta dia_do_vencimento para o último dia do mês quando necessário', async () => {
+      const clienteId = seedCliente(db);
+      const terrenoId = seedTerreno(db, 'disponivel');
+
+      const dto = buildCreateDto({
+        cliente_id: clienteId,
+        terreno_id: terrenoId,
+        data_assinatura: '2026-01-10',
+        mes_inicio_pagamento: 3,
+        ano_inicio_pagamento: 2026,
+        dia_do_vencimento: 31,
+      });
+      const contrato = await service.create(dto);
+
+      expect(contrato.data_vencimento).toBe('2027-02-28');
     });
   });
 
@@ -430,10 +463,8 @@ describe('ContratosService', () => {
         data_do_reajuste: dataReajuste,
       });
 
-      // Nova data_vencimento = data_reajuste + 1 ano
-      const expectedVenc = new Date(dataReajuste);
-      expectedVenc.setFullYear(expectedVenc.getFullYear() + 1);
-      expect(contratoAtualizado.data_vencimento).toBe(expectedVenc.toISOString().split('T')[0]);
+      // Nova data_vencimento = mês do reajuste + dia_do_vencimento + 1 ano
+      expect(contratoAtualizado.data_vencimento).toBe(`${Number(dataReajuste.split('-')[0]) + 1}-${dataReajuste.split('-')[1]}-15`);
     });
 
     it('NÃO deve alterar data_vencimento de contratos antigos', async () => {
@@ -463,7 +494,10 @@ describe('ContratosService', () => {
       const clienteId = seedCliente(db);
       const terrenoId = seedTerreno(db, 'disponivel');
 
-      const dto = buildCreateDto({ cliente_id: clienteId, terreno_id: terrenoId });
+      const dto = buildCreateDto({
+        cliente_id: clienteId,
+        terreno_id: terrenoId,
+      });
       const contrato = await service.create(dto);
 
       // Primeiro reajuste (hoje)
@@ -490,7 +524,10 @@ describe('ContratosService', () => {
       const clienteId = seedCliente(db);
       const terrenoId = seedTerreno(db, 'disponivel');
 
-      const dto = buildCreateDto({ cliente_id: clienteId, terreno_id: terrenoId });
+      const dto = buildCreateDto({
+        cliente_id: clienteId,
+        terreno_id: terrenoId,
+      });
       const contrato = await service.create(dto);
 
       // Primeiro reajuste há 365 dias
@@ -539,11 +576,16 @@ describe('ContratosService', () => {
       const clienteId = seedCliente(db);
       const terrenoId = seedTerreno(db, 'disponivel');
 
-      const dto = buildCreateDto({ cliente_id: clienteId, terreno_id: terrenoId });
+      const dto = buildCreateDto({
+        cliente_id: clienteId,
+        terreno_id: terrenoId,
+      });
       const contrato = await service.create(dto);
 
       await expect(
-        service.aplicarReajuste(contrato.id, { data_do_reajuste: '2025-01-15' }),
+        service.aplicarReajuste(contrato.id, {
+          data_do_reajuste: '2025-01-15',
+        }),
       ).rejects.toThrow(BadRequestException);
     });
   });
@@ -555,7 +597,10 @@ describe('ContratosService', () => {
       const clienteId = seedCliente(db);
       const terrenoId = seedTerreno(db, 'disponivel');
 
-      const dto = buildCreateDto({ cliente_id: clienteId, terreno_id: terrenoId });
+      const dto = buildCreateDto({
+        cliente_id: clienteId,
+        terreno_id: terrenoId,
+      });
       const contrato = await service.create(dto);
 
       // Inserir boleto vencido há 10 dias
@@ -570,9 +615,7 @@ describe('ContratosService', () => {
 
       await service.atualizarStatusInadimplente();
 
-      const contratoAtualizado = db
-        .prepare('SELECT status FROM contratos WHERE id = ?')
-        .get(contrato.id) as any;
+      const contratoAtualizado = db.prepare('SELECT status FROM contratos WHERE id = ?').get(contrato.id) as any;
       expect(contratoAtualizado.status).toBe(StatusContrato.INADIMPLENTE);
     });
 
@@ -580,7 +623,10 @@ describe('ContratosService', () => {
       const clienteId = seedCliente(db);
       const terrenoId = seedTerreno(db, 'disponivel');
 
-      const dto = buildCreateDto({ cliente_id: clienteId, terreno_id: terrenoId });
+      const dto = buildCreateDto({
+        cliente_id: clienteId,
+        terreno_id: terrenoId,
+      });
       const contrato = await service.create(dto);
 
       // Boleto vencido ontem
@@ -595,9 +641,7 @@ describe('ContratosService', () => {
 
       await service.atualizarStatusInadimplente();
 
-      const contratoAtualizado = db
-        .prepare('SELECT status FROM contratos WHERE id = ?')
-        .get(contrato.id) as any;
+      const contratoAtualizado = db.prepare('SELECT status FROM contratos WHERE id = ?').get(contrato.id) as any;
       expect(contratoAtualizado.status).toBe(StatusContrato.ATIVO);
     });
 
@@ -605,7 +649,10 @@ describe('ContratosService', () => {
       const clienteId = seedCliente(db);
       const terrenoId = seedTerreno(db, 'disponivel');
 
-      const dto = buildCreateDto({ cliente_id: clienteId, terreno_id: terrenoId });
+      const dto = buildCreateDto({
+        cliente_id: clienteId,
+        terreno_id: terrenoId,
+      });
       const contrato = await service.create(dto);
 
       const dataVencida = new Date();
@@ -619,9 +666,7 @@ describe('ContratosService', () => {
 
       await service.atualizarStatusInadimplente();
 
-      const contratoAtualizado = db
-        .prepare('SELECT status FROM contratos WHERE id = ?')
-        .get(contrato.id) as any;
+      const contratoAtualizado = db.prepare('SELECT status FROM contratos WHERE id = ?').get(contrato.id) as any;
       expect(contratoAtualizado.status).toBe(StatusContrato.INADIMPLENTE);
     });
   });
@@ -629,14 +674,7 @@ describe('ContratosService', () => {
   // ── atualizarStatusPorDataVencimento ─────────────────────────────────────
 
   describe('atualizarStatusPorDataVencimento', () => {
-    function insertContratoRaw(
-      clienteId: number,
-      terrenoId: number,
-      dataVencimento: string,
-      status = 'ativo',
-      isAntigo = 0,
-      quantidadeParcelas = 12,
-    ) {
+    function insertContratoRaw(clienteId: number, terrenoId: number, dataVencimento: string, status = 'ativo', isAntigo = 0, quantidadeParcelas = 12) {
       const result = db
         .prepare(
           `INSERT INTO contratos
@@ -645,15 +683,7 @@ describe('ContratosService', () => {
              data_vencimento, é_contrato_antigo, dia_do_vencimento)
            VALUES (?, ?, ?, '2023-01-01', 60000, 10000, 50000, 4166, ?, 50000, ?, ?, ?, 15)`,
         )
-        .run(
-          clienteId,
-          terrenoId,
-          `CONT-RAW-${Date.now()}-${Math.random()}`,
-          quantidadeParcelas,
-          status,
-          dataVencimento,
-          isAntigo,
-        );
+        .run(clienteId, terrenoId, `CONT-RAW-${Date.now()}-${Math.random()}`, quantidadeParcelas, status, dataVencimento, isAntigo);
       return result.lastInsertRowid as number;
     }
 
@@ -671,9 +701,7 @@ describe('ContratosService', () => {
 
       await service.atualizarStatusPorDataVencimento();
 
-      const contrato = db
-        .prepare('SELECT status FROM contratos WHERE id = ?')
-        .get(contratoId) as any;
+      const contrato = db.prepare('SELECT status FROM contratos WHERE id = ?').get(contratoId) as any;
       expect(contrato.status).toBe(StatusContrato.VENCIDO);
     });
 
@@ -691,9 +719,7 @@ describe('ContratosService', () => {
 
       await service.atualizarStatusPorDataVencimento();
 
-      const contrato = db
-        .prepare('SELECT status FROM contratos WHERE id = ?')
-        .get(contratoId) as any;
+      const contrato = db.prepare('SELECT status FROM contratos WHERE id = ?').get(contratoId) as any;
       expect(contrato.status).toBe(StatusContrato.FINALIZADO);
     });
 
@@ -712,10 +738,31 @@ describe('ContratosService', () => {
 
       await service.atualizarStatusPorDataVencimento();
 
-      const contrato = db
-        .prepare('SELECT status FROM contratos WHERE id = ?')
-        .get(contratoId) as any;
+      const contrato = db.prepare('SELECT status FROM contratos WHERE id = ?').get(contratoId) as any;
       expect(contrato.status).toBe(StatusContrato.A_VENCER);
+    });
+
+    it('deve limpar INADIMPLENTE quando nao ha boletos vencidos pendentes', async () => {
+      const clienteId = seedCliente(db);
+      const terrenoId = seedTerreno(db, 'disponivel');
+
+      const dto = buildCreateDto({
+        cliente_id: clienteId,
+        terreno_id: terrenoId,
+        data_assinatura: futureDate(1),
+      });
+      const contrato = await service.create(dto);
+
+      db.prepare(`UPDATE contratos SET status = 'inadimplente' WHERE id = ?`).run(contrato.id);
+      db.prepare(
+        `INSERT INTO boletos (contrato_id, cliente_id, numero_boleto, parcela, valor_parcela, data_vencimento, status)
+         VALUES (?, ?, 'BOL-FUTURO', 1, 5000, ?, 'aberto')`,
+      ).run(contrato.id, clienteId, futureDate(1));
+
+      await service.atualizarStatusPorDataVencimento();
+
+      const contratoAtualizado = db.prepare('SELECT status FROM contratos WHERE id = ?').get(contrato.id) as any;
+      expect(contratoAtualizado.status).toBe(StatusContrato.ATIVO);
     });
   });
 
@@ -726,33 +773,33 @@ describe('ContratosService', () => {
       const clienteId = seedCliente(db);
       const terrenoId = seedTerreno(db, 'disponivel');
 
-      const dto = buildCreateDto({ cliente_id: clienteId, terreno_id: terrenoId });
+      const dto = buildCreateDto({
+        cliente_id: clienteId,
+        terreno_id: terrenoId,
+      });
       const contrato = await service.create(dto);
 
-      await expect(
-        service.update(contrato.id, { numero_contrato: 'OUTRO-001' } as any),
-      ).rejects.toThrow(BadRequestException);
+      await expect(service.update(contrato.id, { numero_contrato: 'OUTRO-001' } as any)).rejects.toThrow(BadRequestException);
     });
 
     it('deve liberar terreno ao cancelar contrato', async () => {
       const clienteId = seedCliente(db);
       const terrenoId = seedTerreno(db, 'disponivel');
 
-      const dto = buildCreateDto({ cliente_id: clienteId, terreno_id: terrenoId });
+      const dto = buildCreateDto({
+        cliente_id: clienteId,
+        terreno_id: terrenoId,
+      });
       const contrato = await service.create(dto);
 
       // Confirmar que terreno ficou vendido
-      const terrenoAntes = db
-        .prepare('SELECT status FROM terrenos WHERE id = ?')
-        .get(terrenoId) as any;
+      const terrenoAntes = db.prepare('SELECT status FROM terrenos WHERE id = ?').get(terrenoId) as any;
       expect(terrenoAntes.status).toBe('vendido');
 
       // Cancelar contrato
       await service.update(contrato.id, { status: StatusContrato.CANCELADO });
 
-      const terrenoDepois = db
-        .prepare('SELECT status FROM terrenos WHERE id = ?')
-        .get(terrenoId) as any;
+      const terrenoDepois = db.prepare('SELECT status FROM terrenos WHERE id = ?').get(terrenoId) as any;
       expect(terrenoDepois.status).toBe('disponivel');
     });
 
@@ -760,7 +807,10 @@ describe('ContratosService', () => {
       const clienteId = seedCliente(db);
       const terrenoId = seedTerreno(db, 'disponivel');
 
-      const dto = buildCreateDto({ cliente_id: clienteId, terreno_id: terrenoId });
+      const dto = buildCreateDto({
+        cliente_id: clienteId,
+        terreno_id: terrenoId,
+      });
       const contrato = await service.create(dto);
 
       const atualizado = await service.update(contrato.id, {
@@ -773,16 +823,15 @@ describe('ContratosService', () => {
       const clienteId = seedCliente(db);
       const terrenoId = seedTerreno(db, 'disponivel');
 
-      const dto = buildCreateDto({ cliente_id: clienteId, terreno_id: terrenoId });
+      const dto = buildCreateDto({
+        cliente_id: clienteId,
+        terreno_id: terrenoId,
+      });
       const contrato = await service.create(dto);
 
-      await expect(
-        service.update(contrato.id, { dia_do_vencimento: 0 }),
-      ).rejects.toThrow(BadRequestException);
+      await expect(service.update(contrato.id, { dia_do_vencimento: 0 })).rejects.toThrow(BadRequestException);
 
-      await expect(
-        service.update(contrato.id, { dia_do_vencimento: 32 }),
-      ).rejects.toThrow(BadRequestException);
+      await expect(service.update(contrato.id, { dia_do_vencimento: 32 })).rejects.toThrow(BadRequestException);
     });
   });
 
@@ -824,7 +873,10 @@ describe('ContratosService', () => {
       const clienteId = seedCliente(db, { nome_completo: 'Maria Oliveira' });
       const terrenoId = seedTerreno(db, 'disponivel');
 
-      const dto = buildCreateDto({ cliente_id: clienteId, terreno_id: terrenoId });
+      const dto = buildCreateDto({
+        cliente_id: clienteId,
+        terreno_id: terrenoId,
+      });
       const contrato = await service.create(dto);
 
       const found = await service.findOne(contrato.id);

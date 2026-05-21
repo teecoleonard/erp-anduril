@@ -73,6 +73,8 @@ export interface Contrato {
   corretor?: string;
   taxa: number;
   valor_entrada?: number;
+  mes_inicio_pagamento?: number;
+  ano_inicio_pagamento?: number;
   data_vencimento?: string;
   primeira_parcela?: number;
   saldo_devedor: number;
@@ -164,6 +166,8 @@ export interface CreateContratoDto {
   vencimento?: string;
   primeira_parcela?: number;
   dia_do_vencimento?: number; // Dia do mês para vencimento de boletos
+  mes_inicio_pagamento?: number;
+  ano_inicio_pagamento?: number;
   
   status?: 'ativo' | 'inativo' | 'cancelado' | 'finalizado';
 }

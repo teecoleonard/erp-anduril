@@ -131,6 +131,9 @@ export const Contratos = () => {
 
   const handleReajuste = () => {
     if (reajusteId) {
+      const contratoReajuste = contratos.find((contrato) => contrato.id === reajusteId);
+      const dataDoReajuste = contratoReajuste?.data_vencimento || new Date().toISOString().split('T')[0];
+
       console.log(`\n🔄 [CONTRATOS PAGE] Iniciando aplicação de reajuste`);
       console.log(`[CONTRATOS PAGE] ID do contrato: ${reajusteId}`);
       console.log(`[CONTRATOS PAGE] Índice de reajuste: ${reajusteIndice}%`);
@@ -139,7 +142,7 @@ export const Contratos = () => {
         id: reajusteId, 
         data: { 
           indice_de_reajuste: reajusteIndice,
-          data_do_reajuste: new Date().toISOString().split('T')[0]
+          data_do_reajuste: dataDoReajuste
         } 
       }, {
         onSuccess: (data) => {

@@ -182,7 +182,7 @@ export const Boletos = () => {
     setDataPagamento(dataInicial);
     // Preencher com valor pago existente (se houver) para permitir edição
     setValorPago(boleto.valor_pago ?? null);
-    setObservacoes('');
+    setObservacoes(boleto.observacoes ?? '');
     setIsLiquidarModalOpen(true);
   };
 
@@ -230,11 +230,12 @@ export const Boletos = () => {
       console.log(`[LIQUIDAR] Valor digitado: R$ ${valorPago.toFixed(2)}`);
       console.log(`[LIQUIDAR] Valor em centavos para backend: ${valorPagoEmCentavos}`);
       console.log(`[LIQUIDAR] Valor total do boleto: R$ ${boletoParaLiquidar.valor_parcela.toFixed(2)}`);
+      console.log(`[LIQUIDAR] Observacoes: ${observacoes || '(vazio)'}`);
 
       const payload = {
         valor_pago: valorPagoEmCentavos,
         data_pagamento: dataPagamento || undefined,
-        observacoes: observacoes || undefined,
+        observacoes,
       };
       console.log('[LIQUIDAR] Payload sendo enviado ao backend:', payload);
 
@@ -549,6 +550,7 @@ export const Boletos = () => {
                   onChange={(e) => setObservacoes(e.target.value)}
                   placeholder=""
                   rows={4}
+                  data-testid="liquidacao-observacoes-textarea"
                 />
                 <small>Informações adicionais sobre a liquidação (ex: forma de pagamento, referência, etc.)</small>
               </label>

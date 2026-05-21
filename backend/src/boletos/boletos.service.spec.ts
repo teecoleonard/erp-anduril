@@ -40,6 +40,8 @@ function createInMemoryDb(): Database.Database {
       quantidade_parcelas INTEGER NOT NULL,
       saldo_devedor REAL NOT NULL,
       dia_do_vencimento INTEGER DEFAULT 10,
+      mes_inicio_pagamento INTEGER,
+      ano_inicio_pagamento INTEGER,
       status TEXT NOT NULL DEFAULT 'ativo',
       created_at TEXT DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP
@@ -101,6 +103,8 @@ function seedContrato(
     quantidade_parcelas: 12,
     saldo_devedor: 50000,
     dia_do_vencimento: 10,
+    mes_inicio_pagamento: undefined as number | undefined,
+    ano_inicio_pagamento: undefined as number | undefined,
     ...override,
   };
 
@@ -109,8 +113,8 @@ function seedContrato(
       .prepare(
         `INSERT INTO contratos (cliente_id, terreno_id, numero_contrato, data_assinatura,
           valor_total, valor_entrada, saldo_financiado, valor_parcela, primeira_parcela,
-          quantidade_parcelas, saldo_devedor, dia_do_vencimento)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          quantidade_parcelas, saldo_devedor, dia_do_vencimento, mes_inicio_pagamento, ano_inicio_pagamento)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         clienteId,
@@ -125,6 +129,8 @@ function seedContrato(
         defaults.quantidade_parcelas,
         defaults.saldo_devedor,
         defaults.dia_do_vencimento,
+        defaults.mes_inicio_pagamento ?? null,
+        defaults.ano_inicio_pagamento ?? null,
       ).lastInsertRowid as number
   );
 }
@@ -319,6 +325,30 @@ describe('BoletosService', () => {
       expect(mockContratosService.sincronizarSaldoDevedor).toHaveBeenCalledWith(contratoId);
     });
 
+    it('deve registrar observacoes no debug e salvar ao liquidar manualmente', async () => {
+      const consoleSpy = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+      try {
+        const clienteId = seedCliente(db);
+        const contratoId = seedContrato(db, clienteId);
+        const boletoId = seedBoleto(db, contratoId, clienteId, {
+          valor_parcela: 100.0,
+          status: 'aberto',
+          data_vencimento: '2099-01-01',
+        });
+
+        await service.update(boletoId, {
+          valor_pago: 10000,
+          observacoes: 'Pagamento por PIX',
+        });
+
+        const boleto = db.prepare('SELECT observacoes FROM boletos WHERE id = ?').get(boletoId) as any;
+        expect(boleto.observacoes).toBe('Pagamento por PIX');
+        expect(consoleSpy).toHaveBeenCalledWith(`[BOLETO ${boletoId}] Observacoes: Pagamento por PIX`);
+      } finally {
+        consoleSpy.mockRestore();
+      }
+    });
+
     it('deve lançar BadRequestException para valor_pago inválido (zero ou negativo)', async () => {
       const clienteId = seedCliente(db);
       const contratoId = seedContrato(db, clienteId);
@@ -401,6 +431,29 @@ describe('BoletosService', () => {
 
       // Parcela 1 = mês seguinte ao da assinatura = fev/2024, dia 20
       expect(boleto.data_vencimento).toBe('2024-02-20');
+    });
+
+    it('deve usar mês/ano de carência e dia_do_vencimento nas datas dos boletos', async () => {
+      const clienteId = seedCliente(db);
+      const contratoId = seedContrato(db, clienteId, {
+        quantidade_parcelas: 3,
+        dia_do_vencimento: 20,
+        data_assinatura: '2024-01-05',
+        mes_inicio_pagamento: 4,
+        ano_inicio_pagamento: 2024,
+      });
+
+      await service.gerarBoletosManualmente({
+        contrato_id: contratoId,
+        parcelas: [1, 2],
+      });
+
+      const boletos = db
+        .prepare('SELECT parcela, data_vencimento FROM boletos WHERE contrato_id = ? ORDER BY parcela ASC')
+        .all(contratoId) as any[];
+
+      expect(boletos[0].data_vencimento).toBe('2024-04-20');
+      expect(boletos[1].data_vencimento).toBe('2024-05-20');
     });
 
     it('NÃO deve duplicar boleto existente e não cancelado', async () => {

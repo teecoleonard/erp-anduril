@@ -16,15 +16,7 @@ interface ContratoFormProps {
   onHasChangesChange?: (hasChanges: boolean) => void; // Callback para notificar mudanças
 }
 
-export const ContratoForm = ({
-  contrato,
-  clientes,
-  terrenos,
-  onSubmit,
-  onCancel,
-  isLoading,
-  onHasChangesChange,
-}: ContratoFormProps) => {
+export const ContratoForm = ({ contrato, clientes, terrenos, onSubmit, onCancel, isLoading, onHasChangesChange }: ContratoFormProps) => {
   // Estado para controlar se é pago à vista
   const [isPagoAVista, setIsPagoAVista] = useState(false);
 
@@ -42,7 +34,8 @@ export const ContratoForm = ({
         taxa: contrato.taxa ?? undefined,
         corretor: contrato.corretor || '',
         data_assinatura: contrato.data_assinatura || '',
-        data_inicio_pagamento: (contrato as any).data_inicio_pagamento || undefined,
+        mes_inicio_pagamento: contrato.mes_inicio_pagamento ?? undefined,
+        ano_inicio_pagamento: contrato.ano_inicio_pagamento ?? undefined,
         indice_de_reajuste: contrato.indice_de_reajuste ?? undefined,
         data_do_ultimo_reajuste: contrato.data_do_ultimo_reajuste || '',
         primeira_parcela: contrato.primeira_parcela ?? undefined,
@@ -91,7 +84,10 @@ export const ContratoForm = ({
   const quantidadeParcelas = watch('quantidade_parcelas');
   const primeiraParcela = watch('primeira_parcela');
   const dataAssinatura = watch('data_assinatura');
+  const mesInicioPagamento = watch('mes_inicio_pagamento');
+  const anoInicioPagamento = watch('ano_inicio_pagamento');
   const dataUltimoReajuste = watch('data_do_ultimo_reajuste');
+  const diaDoVencimento = watch('dia_do_vencimento');
   const éContratoAntigo = watch('é_contrato_antigo');
 
   // Preencher valor_total automaticamente quando um terreno for selecionado
@@ -102,30 +98,45 @@ export const ContratoForm = ({
       const terrenoSelecionado = terrenos.find((t) => t.id === terrenoId);
       if (terrenoSelecionado && terrenoSelecionado.preco) {
         // Sempre preencher o valor_total com o preço do terreno quando selecionar um terreno
-        setValue('valor_total', terrenoSelecionado.preco, { shouldDirty: true });
+        setValue('valor_total', terrenoSelecionado.preco, {
+          shouldDirty: true,
+        });
       }
     }
     // Removidas as dependências dos valores observados para evitar loop infinito e permitir edição livre
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [terrenoId, terrenos, setValue, contrato]);
 
-  // ✅ NOVO: Calcular data_vencimento usando dia/mês da assinatura + próximo ano (sem timezone)
-  const calcularDataVencimento = (dataAssinatura: string, dataUltimoReajuste?: string | null): string | null => {
-    if (!dataAssinatura) return null;
-    
-    // Usar data de último reajuste se disponível, caso contrário usar data de assinatura
-    const dataStr = (dataUltimoReajuste && dataUltimoReajuste.trim()) ? dataUltimoReajuste : dataAssinatura;
-    
-    // Parse da string YYYY-MM-DD sem problemas de timezone
-    const [, mes, dia] = dataStr.split('-').map(Number);
-    
-    // Próximo ano (2027 em 2026)
-    const proximoAno = new Date().getFullYear() + 1;
-    
+  // ✅ NOVO: Calcular data_vencimento usando ciclo anual de 12 meses (sem timezone)
+  const calcularDataVencimento = (
+    dataAssinatura: string,
+    dataUltimoReajuste?: string | null,
+    mesInicioPagamento?: number | null,
+    anoInicioPagamento?: number | null,
+    diaDoVencimento?: number | null,
+  ): string | null => {
+    if (!dataAssinatura && (!mesInicioPagamento || !anoInicioPagamento)) return null;
+
+    const [anoAssinatura, mesAssinatura, diaAssinatura] = dataAssinatura.split('-').map(Number);
+    const ultimoReajuste = dataUltimoReajuste?.trim() || '';
+    const temUltimoReajuste = Boolean(ultimoReajuste);
+    const [anoBase, mes] = temUltimoReajuste
+      ? ultimoReajuste.split('-').map(Number)
+      : mesInicioPagamento && anoInicioPagamento
+        ? [anoInicioPagamento, mesInicioPagamento]
+        : [anoAssinatura, mesAssinatura];
+
+    const mesesParaVencimento = temUltimoReajuste ? 12 : 11;
+    const totalMeses = anoBase * 12 + (mes - 1) + mesesParaVencimento;
+    const proximoAno = Math.floor(totalMeses / 12);
+    const mesVencimento = (totalMeses % 12) + 1;
+    const ultimoDiaDoMes = new Date(proximoAno, mesVencimento, 0).getDate();
+    const dia = Math.min(diaDoVencimento || diaAssinatura, ultimoDiaDoMes);
+
     // Retornar no formato YYYY-MM-DD (sem usar objetos Date para evitar timezone)
-    const mesFormatado = String(mes).padStart(2, '0');
+    const mesFormatado = String(mesVencimento).padStart(2, '0');
     const diaFormatado = String(dia).padStart(2, '0');
-    
+
     return `${proximoAno}-${mesFormatado}-${diaFormatado}`;
   };
 
@@ -137,27 +148,25 @@ export const ContratoForm = ({
   };
 
   // ✅ NOVO: Data de vencimento calculada (para contratos novos)
-  const dataVencimentoCalculada = éContratoAntigo === false && dataAssinatura 
-    ? calcularDataVencimento(dataAssinatura, dataUltimoReajuste)
-    : null;
-  
+  const dataVencimentoCalculada =
+    éContratoAntigo === false && (dataAssinatura || (mesInicioPagamento && anoInicioPagamento))
+      ? calcularDataVencimento(dataAssinatura || '', dataUltimoReajuste, mesInicioPagamento, anoInicioPagamento, diaDoVencimento)
+      : null;
+
   // Calcular valores derivados em tempo real
-  const saldoFinanciado = 
-    valorTotal
-      ? Math.round((Number(valorTotal) - Number(valorEntrada || 0)) * 100) / 100
-      : null;
-  
-  const valorParcelaCalculado = 
-    saldoFinanciado !== null && quantidadeParcelas && quantidadeParcelas > 0
-      ? Math.round((saldoFinanciado / Number(quantidadeParcelas)) * 100) / 100
-      : null;
+  const saldoFinanciado = valorTotal ? Math.round((Number(valorTotal) - Number(valorEntrada || 0)) * 100) / 100 : null;
+
+  const valorParcelaCalculado =
+    saldoFinanciado !== null && quantidadeParcelas && quantidadeParcelas > 0 ? Math.round((saldoFinanciado / Number(quantidadeParcelas)) * 100) / 100 : null;
 
   // Atualizar primeira_parcela automaticamente com o valor calculado
   // O valor é atualizado sempre que o cálculo mudar, mas o usuário pode editar manualmente
   useEffect(() => {
     if (valorParcelaCalculado !== null && !isNaN(valorParcelaCalculado)) {
       // Sempre atualizar com o valor calculado (usuário pode editar depois)
-      setValue('primeira_parcela', valorParcelaCalculado, { shouldDirty: false });
+      setValue('primeira_parcela', valorParcelaCalculado, {
+        shouldDirty: false,
+      });
     }
   }, [valorParcelaCalculado, setValue]);
 
@@ -205,7 +214,8 @@ export const ContratoForm = ({
               .filter((t) => t.status === 'disponivel' || t.id === contrato?.terreno_id)
               .map((terreno) => (
                 <option key={terreno.id} value={terreno.id}>
-                  {terreno.matricula} {terreno.area ? `- ${terreno.area}m²` : ''} {terreno.lote ? `- Lote ${terreno.lote}` : ''} {terreno.quadra ? `- Quadra ${terreno.quadra}` : ''}
+                  {terreno.matricula} {terreno.area ? `- ${terreno.area}m²` : ''} {terreno.lote ? `- Lote ${terreno.lote}` : ''}{' '}
+                  {terreno.quadra ? `- Quadra ${terreno.quadra}` : ''}
                 </option>
               ))}
           </select>
@@ -252,12 +262,7 @@ export const ContratoForm = ({
       )}
 
       <div className="form-row">
-        <FormField 
-          label="Valor Total (R$)" 
-          error={errors.valor_total?.message} 
-          required
-          hint="Preencha sem ponto, apenas vírgula."
-        >
+        <FormField label="Valor Total (R$)" error={errors.valor_total?.message} required hint="Preencha sem ponto, apenas vírgula.">
           <input
             type="number"
             step="0.01"
@@ -268,18 +273,12 @@ export const ContratoForm = ({
           />
         </FormField>
 
-        <FormField 
-          label="Valor Entrada (R$)" 
+        <FormField
+          label="Valor Entrada (R$)"
           error={errors.valor_entrada?.message}
-          hint={isPagoAVista ? "Desabilitado para contratos pago à vista" : "Preencha sem ponto, apenas vírgula."}
+          hint={isPagoAVista ? 'Desabilitado para contratos pago à vista' : 'Preencha sem ponto, apenas vírgula.'}
         >
-          <input
-            type="number"
-            step="0.01"
-            min="0"
-            {...register('valor_entrada', { valueAsNumber: true })}
-            disabled={!!contrato || isPagoAVista}
-          />
+          <input type="number" step="0.01" min="0" {...register('valor_entrada', { valueAsNumber: true })} disabled={!!contrato || isPagoAVista} />
         </FormField>
       </div>
 
@@ -288,7 +287,7 @@ export const ContratoForm = ({
           label="Quantidade de Parcelas"
           error={errors.quantidade_parcelas?.message}
           required
-          hint={isPagoAVista ? "Desabilitado para contratos pago à vista" : undefined}
+          hint={isPagoAVista ? 'Desabilitado para contratos pago à vista' : undefined}
         >
           <input
             type="number"
@@ -304,9 +303,9 @@ export const ContratoForm = ({
             type="number"
             step="0.01"
             min="0"
-            {...register('taxa', { 
+            {...register('taxa', {
               valueAsNumber: true,
-              setValueAs: (v) => (v === '' || v === null || v === undefined ? undefined : Number(v))
+              setValueAs: (v) => (v === '' || v === null || v === undefined ? undefined : Number(v)),
             })}
           />
         </FormField>
@@ -317,37 +316,56 @@ export const ContratoForm = ({
           <input type="date" {...register('data_assinatura')} disabled={!!contrato} />
         </FormField>
 
-          <FormField label="Carência - Início dos Pagamentos" error={errors.data_inicio_pagamento?.message}>
-            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-              <input
-                type="date"
-                {...register('data_inicio_pagamento')}
-                disabled={!!contrato}
-                data-testid="contrato-data-inicio-pagamento"
-              />
-              <button
-                type="button"
-                className="input-like-button"
-                onClick={() => {
-                  // Se não estiver preenchido, preencher com a data de assinatura
-                  const current = (watch('data_inicio_pagamento') as string) || '';
-                  if (!current && watch('data_assinatura')) {
-                    setValue('data_inicio_pagamento', watch('data_assinatura'));
-                  } else {
-                    // limpar
-                    setValue('data_inicio_pagamento', undefined);
-                  }
-                }}
-              >
-                {watch('data_inicio_pagamento') ? 'Remover Carência' : 'Usar Carência (pré-definir início)'}
-              </button>
-            </div>
-          </FormField>
+        <FormField label="Carência - Início dos Pagamentos" error={errors.mes_inicio_pagamento?.message || errors.ano_inicio_pagamento?.message}>
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <input
+              type="month"
+              value={mesInicioPagamento && anoInicioPagamento ? `${anoInicioPagamento}-${String(mesInicioPagamento).padStart(2, '0')}` : ''}
+              onChange={(event) => {
+                if (!event.target.value) {
+                  setValue('mes_inicio_pagamento', undefined, {
+                    shouldDirty: true,
+                  });
+                  setValue('ano_inicio_pagamento', undefined, {
+                    shouldDirty: true,
+                  });
+                  return;
+                }
 
-        <FormField 
-          label="Dia do Vencimento" 
+                const [ano, mes] = event.target.value.split('-').map(Number);
+                setValue('mes_inicio_pagamento', mes, { shouldDirty: true });
+                setValue('ano_inicio_pagamento', ano, { shouldDirty: true });
+              }}
+              disabled={!!contrato}
+              data-testid="contrato-data-inicio-pagamento"
+            />
+            <button
+              type="button"
+              className="input-like-button"
+              onClick={() => {
+                if ((!watch('mes_inicio_pagamento') || !watch('ano_inicio_pagamento')) && watch('data_assinatura')) {
+                  const [ano, mes] = watch('data_assinatura').split('-').map(Number);
+                  setValue('mes_inicio_pagamento', mes, { shouldDirty: true });
+                  setValue('ano_inicio_pagamento', ano, { shouldDirty: true });
+                } else {
+                  setValue('mes_inicio_pagamento', undefined, {
+                    shouldDirty: true,
+                  });
+                  setValue('ano_inicio_pagamento', undefined, {
+                    shouldDirty: true,
+                  });
+                }
+              }}
+            >
+              {watch('mes_inicio_pagamento') && watch('ano_inicio_pagamento') ? 'Remover Carência' : 'Usar Carência (pré-definir início)'}
+            </button>
+          </div>
+        </FormField>
+
+        <FormField
+          label="Dia do Vencimento"
           error={errors.dia_do_vencimento?.message}
-          hint={isPagoAVista ? "Desabilitado para contratos pago à vista" : "Dia do mês (1-31) para vencimento anual do contrato"}
+          hint={isPagoAVista ? 'Desabilitado para contratos pago à vista' : 'Dia do mês (1-31) para vencimento anual do contrato'}
           required
         >
           <input
@@ -363,66 +381,69 @@ export const ContratoForm = ({
       </div>
 
       <div className="form-row">
-        <FormField 
-          label="Primeira Parcela (R$)" 
+        <FormField
+          label="Primeira Parcela (R$)"
           error={errors.primeira_parcela?.message}
-          hint={isPagoAVista 
-            ? "Desabilitado para contratos pago à vista"
-            : valorParcelaCalculado !== null 
-            ? "Valor calculado automaticamente. Você pode editar se necessário."
-            : "Preencha sem ponto, apenas vírgula."
+          hint={
+            isPagoAVista
+              ? 'Desabilitado para contratos pago à vista'
+              : valorParcelaCalculado !== null
+                ? 'Valor calculado automaticamente. Você pode editar se necessário.'
+                : 'Preencha sem ponto, apenas vírgula.'
           }
         >
-          <input
-            type="number"
-            step="0.01"
-            min="0"
-            {...register('primeira_parcela', { valueAsNumber: true })}
-            disabled={!!contrato || isPagoAVista}
-          />
+          <input type="number" step="0.01" min="0" {...register('primeira_parcela', { valueAsNumber: true })} disabled={!!contrato || isPagoAVista} />
         </FormField>
       </div>
 
       {/* ✅ NOVO: Seção para contratos antigos/importados */}
-      <div style={{ 
-          marginTop: '1rem', 
-          padding: '1rem', 
-          backgroundColor: '#f8f9fa', 
-          borderRadius: '6px', 
-          border: '1px solid #dee2e6' 
-        }}>
-        <label style={{ 
-            display: 'flex', 
-            alignItems: 'flex-start', 
-            gap: '10px', 
-            cursor: 'pointer', 
-            margin: 0 
-          }}>
+      <div
+        style={{
+          marginTop: '1rem',
+          padding: '1rem',
+          backgroundColor: '#f8f9fa',
+          borderRadius: '6px',
+          border: '1px solid #dee2e6',
+        }}
+      >
+        <label
+          style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: '10px',
+            cursor: 'pointer',
+            margin: 0,
+          }}
+        >
           <div>
-            <span style={{ 
-              fontSize: '0.85rem', 
-              color: '#212529', 
-              fontFamily: 'Roboto, sans-serif',
-              fontWeight: '1000'
-            }}>
+            <span
+              style={{
+                fontSize: '0.85rem',
+                color: '#212529',
+                fontFamily: 'Roboto, sans-serif',
+                fontWeight: '1000',
+              }}
+            >
               Contrato Antigo/Importado
             </span>
             <input
               type="checkbox"
               {...register('é_contrato_antigo')}
-              style={{ 
-                cursor: 'pointer', 
-                width: '18px', 
+              style={{
+                cursor: 'pointer',
+                width: '18px',
                 height: '18px',
-                marginLeft: '10px'
+                marginLeft: '10px',
               }}
             />
-            <p style={{ 
-              margin: '0.25rem 0 0 0', 
-              fontSize: '0.75rem', 
-              color: '#6c757d',
-              fontFamily: 'Roboto, sans-serif'
-            }}>
+            <p
+              style={{
+                margin: '0.25rem 0 0 0',
+                fontSize: '0.75rem',
+                color: '#6c757d',
+                fontFamily: 'Roboto, sans-serif',
+              }}
+            >
               Marcar se este é um contrato importado/existente
             </p>
           </div>
@@ -433,34 +454,43 @@ export const ContratoForm = ({
       {éContratoAntigo === true && (
         <>
           <div className="form-row single-column">
-            <FormField 
-              label="Data de Vencimento" 
-              error={errors.data_vencimento?.message}
-              required
-              hint="Data para vencimento deste contrato importado"
-            >
-              <input 
-                type="date" 
-                {...register('data_vencimento')} 
-              />
+            <FormField label="Data de Vencimento" error={errors.data_vencimento?.message} required hint="Data para vencimento deste contrato importado">
+              <input type="date" {...register('data_vencimento')} />
             </FormField>
           </div>
 
           {/* ✅ NOVO: Preview da data sugerida para contratos antigos */}
           {dataAssinatura && (
-            <div style={{ 
-              marginTop: '1rem', 
-              padding: '1rem', 
-              backgroundColor: '#f0f5ff', 
-              borderRadius: '6px', 
-              border: '1px solid #b8daff',
-              color: '#004085'
-            }}>
-              <p style={{ margin: '0 0 0.5rem 0', fontSize: '0.85rem', color: '#495057' }}>
-                Data sugerida: <strong>{formatarDataSemTimezone(calcularDataVencimento(dataAssinatura) || '')}</strong>
+            <div
+              style={{
+                marginTop: '1rem',
+                padding: '1rem',
+                backgroundColor: '#f0f5ff',
+                borderRadius: '6px',
+                border: '1px solid #b8daff',
+                color: '#004085',
+              }}
+            >
+              <p
+                style={{
+                  margin: '0 0 0.5rem 0',
+                  fontSize: '0.85rem',
+                  color: '#495057',
+                }}
+              >
+                Data sugerida:{' '}
+                <strong>
+                  {formatarDataSemTimezone(calcularDataVencimento(dataAssinatura, null, mesInicioPagamento, anoInicioPagamento, diaDoVencimento) || '')}
+                </strong>
               </p>
-              <p style={{ margin: '0.5rem 0 0 0', fontSize: '0.75rem', color: '#6c757d' }}>
-                Mesmo dia/mês da assinatura com o próximo ano
+              <p
+                style={{
+                  margin: '0.5rem 0 0 0',
+                  fontSize: '0.75rem',
+                  color: '#6c757d',
+                }}
+              >
+                O mês inicial conta como o primeiro mês do ciclo de 12 meses
               </p>
             </div>
           )}
@@ -469,62 +499,78 @@ export const ContratoForm = ({
 
       {/* ✅ NOVO: Preview da data_vencimento calculada (para contratos novos) */}
       {éContratoAntigo === false && dataVencimentoCalculada && (
-        <div style={{ 
-          marginTop: '1rem', 
-          padding: '1rem', 
-          backgroundColor: '#d4edda', 
-          borderRadius: '6px', 
-          border: '1px solid #c3e6cb',
-          color: '#155724'
-        }}>
+        <div
+          style={{
+            marginTop: '1rem',
+            padding: '1rem',
+            backgroundColor: '#d4edda',
+            borderRadius: '6px',
+            border: '1px solid #c3e6cb',
+            color: '#155724',
+          }}
+        >
           <p style={{ margin: 0, fontSize: '0.85rem', fontWeight: '500' }}>
             Data de Vencimento (Calculada): <strong>{formatarDataSemTimezone(dataVencimentoCalculada)}</strong>
           </p>
-          <p style={{ margin: '0.5rem 0 0 0', fontSize: '0.75rem', color: '#155724' }}>
+          <p
+            style={{
+              margin: '0.5rem 0 0 0',
+              fontSize: '0.75rem',
+              color: '#155724',
+            }}
+          >
             Será recalculada automaticamente a cada reajuste
           </p>
         </div>
       )}
 
-      <div style={{ 
-          marginTop: '1rem', 
-          padding: '1rem', 
-          backgroundColor: '#f8f9fa', 
-          borderRadius: '6px', 
-          border: '1px solid #dee2e6' 
-        }}>
-        <label style={{ 
-            display: 'flex', 
-            alignItems: 'flex-start', 
-            gap: '10px', 
-            cursor: 'pointer', 
-            margin: 0 
-          }}>
+      <div
+        style={{
+          marginTop: '1rem',
+          padding: '1rem',
+          backgroundColor: '#f8f9fa',
+          borderRadius: '6px',
+          border: '1px solid #dee2e6',
+        }}
+      >
+        <label
+          style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: '10px',
+            cursor: 'pointer',
+            margin: 0,
+          }}
+        >
           <div>
-            <span style={{ 
-              fontSize: '0.85rem', 
-              color: '#212529', 
-              fontFamily: 'Roboto, sans-serif',
-              fontWeight: '1000'
-            }}>
+            <span
+              style={{
+                fontSize: '0.85rem',
+                color: '#212529',
+                fontFamily: 'Roboto, sans-serif',
+                fontWeight: '1000',
+              }}
+            >
               Contrato Especial
             </span>
-              <input
+            <input
               type="checkbox"
               {...register('contrato_especial')}
-              style={{ 
-                cursor: 'pointer', 
-                width: '18px', 
+              style={{
+                cursor: 'pointer',
+                width: '18px',
                 height: '18px',
-                marginLeft: '10px'
+                marginLeft: '10px',
               }}
             />
-            <p style={{ 
-              margin: '0.25rem 0 0 0', 
-              fontSize: '0.75rem', 
-              color: '#6c757d',
-              fontFamily: 'Roboto, sans-serif'
-            }}>
+            <p
+              style={{
+                margin: '0.25rem 0 0 0',
+                fontSize: '0.75rem',
+                color: '#6c757d',
+                fontFamily: 'Roboto, sans-serif',
+              }}
+            >
               Marcar como contrato especial (sem reajuste)
             </p>
           </div>
@@ -588,11 +634,25 @@ export const ContratoForm = ({
             </div>
             <div className="calculation-row">
               <span>Primeira Parcela:</span>
-            <div style={{ display: 'flex', alignItems: 'center', marginLeft: 'auto'}}>
-              <strong>R$ {!isNaN(Number(primeiraParcela)) && primeiraParcela ? Number(primeiraParcela).toFixed(2) : valorParcelaCalculado?.toFixed(2)}</strong>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  marginLeft: 'auto',
+                }}
+              >
+                <strong>
+                  R$ {!isNaN(Number(primeiraParcela)) && primeiraParcela ? Number(primeiraParcela).toFixed(2) : valorParcelaCalculado?.toFixed(2)}
+                </strong>
                 {primeiraParcela && !isNaN(Number(primeiraParcela)) && Number(primeiraParcela) !== valorParcelaCalculado && (
-                <span style={{ fontSize: '0.85rem', color: '#6c757d', fontFamily: 'Roboto, sans-serif', whiteSpace: 'nowrap' }}>
-                </span>
+                  <span
+                    style={{
+                      fontSize: '0.85rem',
+                      color: '#6c757d',
+                      fontFamily: 'Roboto, sans-serif',
+                      whiteSpace: 'nowrap',
+                    }}
+                  ></span>
                 )}
               </div>
             </div>
@@ -625,4 +685,3 @@ export const ContratoForm = ({
     </form>
   );
 };
-

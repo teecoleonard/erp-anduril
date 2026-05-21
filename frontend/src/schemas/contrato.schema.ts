@@ -13,8 +13,15 @@ export const contratoSchema = z.object({
     z.number().min(0, 'Taxa deve ser maior ou igual a zero').optional()
   ),
   corretor: z.string().optional(),
-  data_assinatura: z.string().optional(),
-  data_inicio_pagamento: z.string().optional(),
+  data_assinatura: z.string().min(1, 'Data de assinatura é obrigatória'),
+  mes_inicio_pagamento: z.preprocess(
+    (val) => (val === '' || val === null || val === undefined || (typeof val === 'number' && isNaN(val)) ? undefined : val),
+    z.number().int().min(1, 'Mês deve estar entre 1 e 12').max(12, 'Mês deve estar entre 1 e 12').optional()
+  ),
+  ano_inicio_pagamento: z.preprocess(
+    (val) => (val === '' || val === null || val === undefined || (typeof val === 'number' && isNaN(val)) ? undefined : val),
+    z.number().int().min(1900, 'Ano de início de pagamento inválido').optional()
+  ),
   // ✅ REMOVIDO: data_vencimento - agora calculada automaticamente pelo backend
   indice_de_reajuste: z.number().min(0, 'Índice de reajuste deve ser maior ou igual a zero').optional(),
   data_do_ultimo_reajuste: z.string().optional(),
@@ -29,6 +36,14 @@ export const contratoSchema = z.object({
   // ✨ NOVO: Flag para contrato pago à vista (sem parcelamento, nasce finalizado)
   pago_a_vista: z.boolean().optional(),
   status: z.enum(['ativo', 'inativo', 'cancelado', 'finalizado', 'inadimplente', 'a_vencer', 'vencido']).optional(),
+}).refine((data) => {
+  if ((data.mes_inicio_pagamento === undefined) !== (data.ano_inicio_pagamento === undefined)) {
+    return false;
+  }
+  return true;
+}, {
+  message: 'Informe mês e ano da carência',
+  path: ['mes_inicio_pagamento'],
 }).refine((data) => {
   if (data.valor_entrada !== undefined && data.valor_entrada >= data.valor_total) {
     return false;

@@ -76,22 +76,14 @@ export class DevConsoleBufferService implements OnModuleInit {
     }
 
     try {
-      if (typeof args[0] === 'string') {
+      if (
+        typeof args[0] === 'string' &&
+        DevConsoleBufferService.hasUtilFormatPlaceholder(args[0])
+      ) {
         return util.format(args[0], ...args.slice(1));
       }
 
-      return args
-        .map((arg) =>
-          typeof arg === 'string'
-            ? arg
-            : util.inspect(arg, {
-                depth: 6,
-                colors: false,
-                breakLength: Infinity,
-                compact: true,
-              }),
-        )
-        .join(' ');
+      return args.map((arg) => DevConsoleBufferService.formatArg(arg)).join(' ');
     } catch {
       return args
         .map((arg) => {
@@ -103,6 +95,29 @@ export class DevConsoleBufferService implements OnModuleInit {
         })
         .join(' ');
     }
+  }
+
+  private static hasUtilFormatPlaceholder(message: string): boolean {
+    return /%[sdifoOj%]/.test(message);
+  }
+
+  private static formatArg(arg: unknown): string {
+    if (typeof arg === 'string') {
+      return arg;
+    }
+
+    if (arg instanceof Error) {
+      return arg.stack || arg.message;
+    }
+
+    return util.inspect(arg, {
+      depth: 8,
+      colors: false,
+      breakLength: 100,
+      compact: false,
+      maxArrayLength: 200,
+      maxStringLength: 10000,
+    });
   }
 
   private static mapLevel(method: ConsoleMethod): string {
@@ -120,4 +135,3 @@ export class DevConsoleBufferService implements OnModuleInit {
     }
   }
 }
-
