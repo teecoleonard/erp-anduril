@@ -461,7 +461,6 @@ export class SicoobGeradorRemessa implements BaseGeradorRemessa {
     const dadosTerreno = [
       boleto.terreno?.quadra ? `QD ${boleto.terreno.quadra}` : '',
       boleto.terreno?.lote ? `LT ${boleto.terreno.lote}` : '',
-      boleto.cliente?.endereco_completo || '',
     ].filter(Boolean).join(' ');
     const totalParcelas = boleto.contrato?.quantidade_parcelas || 12;
 
