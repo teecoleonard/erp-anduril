@@ -330,9 +330,10 @@ export class ContratosService {
           c.é_contrato_antigo, c.contrato_especial, c.data_vencimento,
           c.quantidade_parcelas, c.dia_do_vencimento
         FROM contratos c
-        WHERE c.status NOT IN (?, ?)`,
+        WHERE c.status NOT IN (?, ?, ?)`,
       )
-      .all(StatusContrato.FINALIZADO, StatusContrato.CANCELADO) as Array<{
+      // INATIVO é definido manualmente pelo usuário: as rotinas automáticas não podem sobrescrevê-lo
+      .all(StatusContrato.FINALIZADO, StatusContrato.CANCELADO, StatusContrato.INATIVO) as Array<{
       id: number;
       status: string;
       data_assinatura: string;
@@ -478,7 +479,8 @@ export class ContratosService {
           AND b.status IN ('emitido', 'pendente', 'aberto', 'aberto_parcialmente', 'vencido')
           AND c.status != 'inadimplente'
           AND c.status != 'cancelado'
-          AND c.status != 'finalizado'`,
+          AND c.status != 'finalizado'
+          AND c.status != 'inativo'`,
       )
       .all(dataLimiteStr) as { id: number }[];
 

@@ -803,6 +803,27 @@ describe('ContratosService', () => {
       expect(terrenoDepois.status).toBe('disponivel');
     });
 
+    it('deve manter status INATIVO após update e rotinas automáticas de status', async () => {
+      const clienteId = seedCliente(db);
+      const terrenoId = seedTerreno(db, 'disponivel');
+      const contrato = await service.create(buildCreateDto({ cliente_id: clienteId, terreno_id: terrenoId }));
+
+      // Boleto vencido há 10 dias: sem a proteção, viraria INADIMPLENTE
+      const dataVencida = new Date();
+      dataVencida.setDate(dataVencida.getDate() - 10);
+      db.prepare(
+        `INSERT INTO boletos (contrato_id, cliente_id, numero_boleto, parcela, valor_parcela, data_vencimento, status)
+         VALUES (?, ?, 'BOL-INATIVO', 1, 5000, ?, 'aberto')`,
+      ).run(contrato.id, clienteId, dataVencida.toISOString().split('T')[0]);
+
+      const retornado = await service.update(contrato.id, { status: StatusContrato.INATIVO });
+      expect(retornado.status).toBe(StatusContrato.INATIVO);
+
+      await service.findAll();
+      const noBanco = db.prepare('SELECT status FROM contratos WHERE id = ?').get(contrato.id) as any;
+      expect(noBanco.status).toBe(StatusContrato.INATIVO);
+    });
+
     it('deve atualizar dia_do_vencimento com valor válido', async () => {
       const clienteId = seedCliente(db);
       const terrenoId = seedTerreno(db, 'disponivel');
