@@ -623,44 +623,50 @@ export class ContratosService {
   }
 
   /**
-   * Recalcula o saldo_devedor de um contrato
-   * FÓRMULA: saldo_devedor = (valor_total - entrada) - SUM(valor_pago)
-   * Isso reflete o quanto ainda falta pagar do contrato
+   * Recalcula o saldo_devedor de um contrato: o que o cliente ainda tem a pagar.
+   * - Parcela quitada (liquidado/baixado): não entra (juros/multa pagos não abatem o saldo)
+   * - Boleto gerado e não quitado: valor do boleto menos o que já foi pago parcialmente
+   * - Parcela sem boleto (ou só com boleto cancelado): valor_parcela atual do contrato,
+   *   que já reflete os reajustes (parcela 1 usa primeira_parcela)
    */
   recalcularSaldoDevedor(contratoId: number): number {
     const db = this.databaseService.getDb();
 
-    // Buscar o contrato para obter valor_total e valor_entrada
-    const contrato = db.prepare(`SELECT valor_total, valor_entrada FROM contratos WHERE id = ?`).get(contratoId) as
-      | { valor_total: number; valor_entrada: number }
-      | undefined;
+    const contrato = db
+      .prepare(`SELECT quantidade_parcelas, valor_parcela, primeira_parcela FROM contratos WHERE id = ?`)
+      .get(contratoId) as { quantidade_parcelas: number; valor_parcela: number; primeira_parcela: number | null } | undefined;
 
     if (!contrato) {
-      console.log(`[SALDO DEVEDOR] Contrato ${contratoId} não encontrado`);
       return 0;
     }
 
-    // Somar todos os valores pagos (valor_pago dos boletos)
-    const resultado = db
+    const boletos = db
       .prepare(
-        `SELECT COALESCE(SUM(valor_pago), 0) as soma_pago 
-         FROM boletos 
-         WHERE contrato_id = ? AND valor_pago IS NOT NULL`,
+        `SELECT parcela, valor_parcela, valor_pago, status FROM boletos
+         WHERE contrato_id = ? AND status != 'cancelado'
+         ORDER BY id`,
       )
-      .get(contratoId) as { soma_pago: number } | undefined;
+      .all(contratoId) as { parcela: number; valor_parcela: number; valor_pago: number | null; status: string }[];
 
-    const somaPago = resultado?.soma_pago ?? 0;
-    const saldoFinanciado = contrato.valor_total - contrato.valor_entrada;
-    const novoSaldoDevedor = saldoFinanciado - somaPago;
+    // Uma entrada por parcela: quitada prevalece; senão o boleto mais recente
+    const porParcela = new Map<number, { valor: number; quitada: boolean }>();
+    for (const b of boletos) {
+      if (porParcela.get(b.parcela)?.quitada) continue;
+      const quitada = b.status === 'liquidado' || b.status === 'baixado';
+      porParcela.set(b.parcela, { valor: Math.max(b.valor_parcela - (b.valor_pago ?? 0), 0), quitada });
+    }
 
-    console.log(`[SALDO DEVEDOR] Recalculando para contrato ${contratoId}`);
-    console.log(`[SALDO DEVEDOR] Valor total: R$ ${contrato.valor_total}`);
-    console.log(`[SALDO DEVEDOR] Valor entrada: R$ ${contrato.valor_entrada}`);
-    console.log(`[SALDO DEVEDOR] Saldo financiado: R$ ${saldoFinanciado}`);
-    console.log(`[SALDO DEVEDOR] Soma pago: R$ ${somaPago}`);
-    console.log(`[SALDO DEVEDOR] Novo saldo devedor: R$ ${novoSaldoDevedor}`);
+    let saldo = 0;
+    for (let parcela = 1; parcela <= contrato.quantidade_parcelas; parcela++) {
+      const boleto = porParcela.get(parcela);
+      if (boleto) {
+        if (!boleto.quitada) saldo += boleto.valor;
+      } else {
+        saldo += parcela === 1 ? (contrato.primeira_parcela ?? contrato.valor_parcela) : contrato.valor_parcela;
+      }
+    }
 
-    return Math.round(novoSaldoDevedor * 100) / 100;
+    return Math.round(saldo * 100) / 100;
   }
 
   /**
@@ -753,11 +759,6 @@ export class ContratosService {
     console.log(`  Novo valor: R$ ${novoValorParcela}`);
     console.log(`  Diferença: R$ ${novoValorParcela - contrato.valor_parcela}`);
 
-    // saldo_devedor = (valor_total - entrada) - SUM(valor_pago)
-    const novoSaldoDevedor = this.recalcularSaldoDevedor(id);
-
-    console.log(`[DEBUG REAJUSTE] Recalculando saldo_devedor:`);
-    console.log(`  Saldo anterior: R$ ${contrato.saldo_devedor}`);
 
     // ✨ NOVO: Calcular nova data_vencimento para contratos novos
     // Para contratos antigos, mantém a data fixa
@@ -789,12 +790,14 @@ export class ContratosService {
        SET indice_de_reajuste = ?, 
            data_do_ultimo_reajuste = ?,
            valor_parcela = ?,
-           saldo_devedor = ?,
            data_vencimento = ?,
            status = ?,
            updated_at = CURRENT_TIMESTAMP
        WHERE id = ?`,
-    ).run(indiceReajuste, dataReajuste, novoValorParcela, novoSaldoDevedor, novaDataVencimento, novoStatus, id);
+    ).run(indiceReajuste, dataReajuste, novoValorParcela, novaDataVencimento, novoStatus, id);
+
+    // Saldo calculado só depois de gravar o novo valor_parcela, para refletir o reajuste
+    db.prepare(`UPDATE contratos SET saldo_devedor = ? WHERE id = ?`).run(this.recalcularSaldoDevedor(id), id);
 
     console.log(`[DEBUG REAJUSTE] ✅ Contrato atualizado com sucesso!`);
 

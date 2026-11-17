@@ -370,49 +370,66 @@ describe('ContratosService', () => {
   // ── recalcularSaldoDevedor ────────────────────────────────────────────────
 
   describe('recalcularSaldoDevedor', () => {
-    it('deve retornar saldo correto: (total - entrada) - soma_pago', async () => {
+    // 62000 - 2000 = 60000 em 12 parcelas de 5000
+    async function criarContrato() {
       const clienteId = seedCliente(db);
       const terrenoId = seedTerreno(db, 'disponivel');
+      const contrato = await service.create(
+        buildCreateDto({ cliente_id: clienteId, terreno_id: terrenoId, valor_total: 62000, valor_entrada: 2000, quantidade_parcelas: 12 }),
+      );
+      return { contrato, clienteId };
+    }
 
-      const dto = buildCreateDto({
-        cliente_id: clienteId,
-        terreno_id: terrenoId,
-        valor_total: 60000,
-        valor_entrada: 10000,
-      });
-      const contrato = await service.create(dto);
-
-      // Inserir boleto com pagamento parcial
+    function inserirBoleto(contratoId: number, clienteId: number, parcela: number, valor: number, status: string, valorPago: number | null = null) {
       db.prepare(
         `INSERT INTO boletos (contrato_id, cliente_id, numero_boleto, parcela, valor_parcela, data_vencimento, status, valor_pago)
-         VALUES (?, ?, 'BOL-001', 1, 5000, '2024-03-15', 'baixado', 5000)`,
-      ).run(contrato.id, clienteId);
+         VALUES (?, ?, ?, ?, ?, '2024-03-15', ?, ?)`,
+      ).run(contratoId, clienteId, `BOL-${contratoId}-${parcela}-${status}`, parcela, valor, status, valorPago);
+    }
 
-      const saldo = service.recalcularSaldoDevedor(contrato.id);
-
-      // saldo_financiado = 60000 - 10000 = 50000; soma_pago = 5000; saldo = 45000
-      expect(saldo).toBe(45000);
+    it('sem boletos: todas as parcelas pelo valor_parcela', async () => {
+      const { contrato } = await criarContrato();
+      expect(service.recalcularSaldoDevedor(contrato.id)).toBe(60000);
     });
 
-    it('deve retornar saldo_financiado inteiro se nenhum boleto foi pago', async () => {
-      const clienteId = seedCliente(db);
-      const terrenoId = seedTerreno(db, 'disponivel');
+    it('juros/multa pagos não abatem o saldo: parcela quitada sai inteira', async () => {
+      const { contrato, clienteId } = await criarContrato();
+      inserirBoleto(contrato.id, clienteId, 1, 5000, 'baixado', 5050);
+      expect(service.recalcularSaldoDevedor(contrato.id)).toBe(55000);
+    });
 
-      const dto = buildCreateDto({
-        cliente_id: clienteId,
-        terreno_id: terrenoId,
-        valor_total: 60000,
-        valor_entrada: 10000,
-      });
-      const contrato = await service.create(dto);
+    it('pagamento parcial abate apenas o valor pago da parcela', async () => {
+      const { contrato, clienteId } = await criarContrato();
+      inserirBoleto(contrato.id, clienteId, 1, 5000, 'aberto_parcialmente', 2000);
+      expect(service.recalcularSaldoDevedor(contrato.id)).toBe(58000);
+    });
 
-      const saldo = service.recalcularSaldoDevedor(contrato.id);
-      expect(saldo).toBe(50000);
+    it('considera o reajuste: boletos gerados pelo valor deles, restantes pelo valor_parcela atual', async () => {
+      const { contrato, clienteId } = await criarContrato();
+      inserirBoleto(contrato.id, clienteId, 1, 5000, 'liquidado', 5000);
+      inserirBoleto(contrato.id, clienteId, 2, 5000, 'baixado', 5000);
+      inserirBoleto(contrato.id, clienteId, 3, 5000, 'vencido');
+      db.prepare('UPDATE contratos SET valor_parcela = 5500 WHERE id = ?').run(contrato.id);
+      // parcela 3: 5000 + parcelas 4..12: 9 x 5500
+      expect(service.recalcularSaldoDevedor(contrato.id)).toBe(54500);
+    });
+
+    it('boleto cancelado não conta: a parcela volta a valer o valor_parcela atual', async () => {
+      const { contrato, clienteId } = await criarContrato();
+      inserirBoleto(contrato.id, clienteId, 1, 4000, 'cancelado');
+      expect(service.recalcularSaldoDevedor(contrato.id)).toBe(60000);
+    });
+
+    it('aplicarReajuste grava saldo com o novo valor_parcela', async () => {
+      const { contrato, clienteId } = await criarContrato();
+      inserirBoleto(contrato.id, clienteId, 1, 5000, 'baixado', 5000);
+      const atualizado = await service.aplicarReajuste(contrato.id, { indice_de_reajuste: 10, data_do_reajuste: '2025-01-15' });
+      // 11 parcelas restantes x 5500
+      expect(atualizado.saldo_devedor).toBe(60500);
     });
 
     it('deve retornar 0 se não encontrar o contrato', () => {
-      const saldo = service.recalcularSaldoDevedor(99999);
-      expect(saldo).toBe(0);
+      expect(service.recalcularSaldoDevedor(99999)).toBe(0);
     });
   });
 
@@ -879,7 +896,8 @@ describe('ContratosService', () => {
 
       const contratoAtualizado = await service.sincronizarSaldoDevedor(contrato.id);
 
-      expect(contratoAtualizado.saldo_devedor).toBe(45000);
+      // 11 parcelas restantes x 4166.67 (50000 / 12)
+      expect(contratoAtualizado.saldo_devedor).toBe(45833.37);
     });
   });
 
