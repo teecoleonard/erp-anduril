@@ -10,6 +10,8 @@ import { EmpresaService } from '../../empresa/empresa.service';
 import { BadRequestException } from '@nestjs/common';
 import Database from 'better-sqlite3';
 import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 
 // â”€â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
@@ -67,6 +69,16 @@ function createInMemoryDb(): Database.Database {
       codigo_cliente TEXT,
       modalidade TEXT
     );
+    CREATE TABLE terrenos (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      lote TEXT,
+      quadra TEXT
+    );
+    CREATE TABLE contratos (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      terreno_id INTEGER,
+      quantidade_parcelas INTEGER
+    );
   `);
   return db;
 }
@@ -119,7 +131,13 @@ describe('RemessaService', () => {
     findOne: jest.fn().mockResolvedValue({}),
   };
 
+  let tmpDir: string;
+  let cwdSpy: jest.SpyInstance;
+
   beforeEach(async () => {
+    // remessas são gravadas em process.cwd()/remessas: isolar numa pasta temporária
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'remessa-spec-'));
+    cwdSpy = jest.spyOn(process, 'cwd').mockReturnValue(tmpDir);
     db = createInMemoryDb();
     const mockDbService = { getDb: jest.fn().mockReturnValue(db) };
 
@@ -141,7 +159,9 @@ describe('RemessaService', () => {
 
   afterEach(() => {
     db.close();
+    cwdSpy.mockRestore();
     jest.clearAllMocks();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
   describe('gerarRemessa', () => {

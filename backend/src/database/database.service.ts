@@ -1046,6 +1046,8 @@ export class DatabaseService implements OnModuleInit {
     // Adicionar colunas se não existirem (para bancos de dados existentes)
     const colunas = [
       { nome: 'quantidade_confirmados', tipo: 'INTEGER DEFAULT 0' },
+      { nome: 'quantidade_aceitos', tipo: 'INTEGER DEFAULT 0' },
+      { nome: 'quantidade_rejeitados', tipo: 'INTEGER DEFAULT 0' },
       { nome: 'quantidade_apos_baixa', tipo: 'INTEGER DEFAULT 0' },
       { nome: 'quantidade_baixados', tipo: 'INTEGER DEFAULT 0' },
       { nome: 'quantidade_em_carteira', tipo: 'INTEGER DEFAULT 0' },
