@@ -1,6 +1,6 @@
 {
   "name": "erp-anduril",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Aplicativo desktop ERP Anduril - Sistema de gestão de clientes, contratos, terrenos e boletos bancários",
   "author": "ERP Anduril",
   "private": true,
