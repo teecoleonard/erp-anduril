@@ -2,6 +2,7 @@ import { Module, forwardRef } from '@nestjs/common';
 import { CnabController } from './cnab.controller';
 import { CnabService } from './cnab.service';
 import { BoletosModule } from '../boletos/boletos.module';
+import { ContratosModule } from '../contratos/contratos.module';
 import { CadastroContratualModule } from '../clientes/cadastro-contratual.module';
 import { EmpresaModule } from '../empresa/empresa.module';
 import { RemessaService } from './remessa/remessa.service';
@@ -22,7 +23,7 @@ import { BoletoAtualizador } from './retorno/atualizadores/boleto-atualizador';
  * e remoção do forwardRef se a arquitetura permitir.
  */
 @Module({
-  imports: [BoletosModule, CadastroContratualModule, forwardRef(() => EmpresaModule)],
+  imports: [BoletosModule, ContratosModule, CadastroContratualModule, forwardRef(() => EmpresaModule)],
   controllers: [CnabController],
   providers: [
     CnabService,

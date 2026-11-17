@@ -662,7 +662,7 @@ export class ContratosService {
   }
 
   /**
-   * Sincroniza o saldo_devedor de um contrato com a soma dos boletos abertos
+   * Sincroniza o saldo_devedor de um contrato usando recalcularSaldoDevedor (fonte única)
    * Retorna o contrato atualizado
    */
   async sincronizarSaldoDevedor(contratoId: number): Promise<Contrato> {
@@ -751,12 +751,10 @@ export class ContratosService {
     console.log(`  Novo valor: R$ ${novoValorParcela}`);
     console.log(`  Diferença: R$ ${novoValorParcela - contrato.valor_parcela}`);
 
-    // ✅ Recalcular saldo_devedor baseado na soma dos boletos abertos
-    // Boletos abertos (já criados) mantêm seu valor original
-    // saldo_devedor = SUM(boletos.valor_parcela WHERE status='aberto')
+    // saldo_devedor = (valor_total - entrada) - SUM(valor_pago)
     const novoSaldoDevedor = this.recalcularSaldoDevedor(id);
 
-    console.log(`[DEBUG REAJUSTE] Recalculando saldo_devedor (soma dos boletos existentes):`);
+    console.log(`[DEBUG REAJUSTE] Recalculando saldo_devedor:`);
     console.log(`  Saldo anterior: R$ ${contrato.saldo_devedor}`);
 
     // ✨ NOVO: Calcular nova data_vencimento para contratos novos

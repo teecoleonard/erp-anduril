@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, Inject } from '@nestjs/common';
 import { DatabaseService } from '../../../database/database.service';
 import { BoletosService } from '../../../boletos/boletos.service';
+import { ContratosService } from '../../../contratos/contratos.service';
 import { LoggerService } from '../../../common/logger/logger.service';
 import { DetalheProcessamento } from '../processadores/base-processador.interface';
 
@@ -12,6 +13,7 @@ export class BoletoAtualizador {
   constructor(
     private readonly databaseService: DatabaseService,
     private readonly boletosService: BoletosService,
+    private readonly contratosService: ContratosService,
     @Inject(LoggerService)
     private readonly logger: LoggerService,
   ) {}
@@ -125,7 +127,7 @@ export class BoletoAtualizador {
           );
           
           // ✅ NOVO: Sincronizar saldo_devedor do contrato após liquidar boleto
-          this.sincronizarSaldoDevedor(boletoCompleto.contrato_id);
+          await this.contratosService.sincronizarSaldoDevedor(boletoCompleto.contrato_id);
           
           atualizados++;
         } else if (detalhe.status === 'confirmado') {
@@ -206,35 +208,6 @@ export class BoletoAtualizador {
   /**
    * Gera observações detalhadas para liquidação
    */
-  /**
-   * Sincroniza o saldo_devedor do contrato baseado na soma dos boletos abertos
-   * Deve ser chamada sempre que um boleto é liquidado ou seu status muda
-   */
-  private sincronizarSaldoDevedor(contratoId: number): void {
-    const db = this.databaseService.getDb();
-    
-    // Somar todos os boletos com status 'aberto' (não liquidados, não cancelados)
-    const resultado = db
-      .prepare(
-        `SELECT COALESCE(SUM(valor_parcela), 0) as soma 
-         FROM boletos 
-         WHERE contrato_id = ? AND status = 'aberto'`,
-      )
-      .get(contratoId) as { soma: number } | undefined;
-
-    const somaBoletosAbertos = resultado?.soma ?? 0;
-    const novoSaldoDevedor = Math.round(somaBoletosAbertos * 100) / 100;
-    
-    // Atualizar o saldo_devedor do contrato
-    db.prepare(
-      `UPDATE contratos 
-       SET saldo_devedor = ?, updated_at = CURRENT_TIMESTAMP
-       WHERE id = ?`,
-    ).run(novoSaldoDevedor, contratoId);
-    
-    console.log(`[BOLETO ATUALIZADOR] ✅ Saldo devedor sincronizado para contrato ${contratoId}: R$ ${novoSaldoDevedor} (${somaBoletosAbertos})`);
-  }
-
   private gerarObservacoesLiquidacao(detalhe: DetalheProcessamento): string {
     const partes: string[] = [];
     
