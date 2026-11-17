@@ -37,7 +37,7 @@ O builder inclui automaticamente:
 - **Permite escolher diretório**: Sim
 - **Cria atalho na área de trabalho**: Sim
 - **Cria atalho no menu Iniciar**: Sim
-- **Arquiteturas suportadas**: x64 e ia32 (32-bit)
+- **Arquiteturas suportadas**: x64 (o Node embutido é x64; 32 bits não é suportado)
 
 ## Processo de Build
 
@@ -73,7 +73,6 @@ Isso irá:
 2. Gerar o instalador NSIS em `electron/release/`
 3. Criar arquivos:
    - `ERP Anduril-0.1.0-x64.exe` (64-bit)
-   - `ERP Anduril-0.1.0-ia32.exe` (32-bit)
 
 #### Mac
 
