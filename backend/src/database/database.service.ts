@@ -1,5 +1,6 @@
 import { Injectable, OnModuleInit, Inject, BadRequestException } from '@nestjs/common';
 import Database from 'better-sqlite3';
+import { calcularSaldoDevedor } from '../contratos/saldo-devedor';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
@@ -320,6 +321,34 @@ export class DatabaseService implements OnModuleInit {
     }
 
     return false;
+  }
+
+  /**
+   * Migração versionada (v0.1.2): recalcula o saldo_devedor de todos os contratos com a
+   * fórmula que considera o reajuste. Sem isso, contratos sem movimentação manteriam o
+   * saldo gravado pelas fórmulas antigas. Roda depois das migrações de estrutura.
+   */
+  private executarMigracaoRecalcularSaldoDevedor(): void {
+    const migrationId = '2026_11_30_recalcular_saldo_devedor_reajuste';
+    if (this.migracaoJaExecutada(migrationId)) {
+      return;
+    }
+
+    let atualizados = 0;
+    this.db.transaction(() => {
+      const contratos = this.db.prepare('SELECT id, saldo_devedor FROM contratos').all() as { id: number; saldo_devedor: number }[];
+      const update = this.db.prepare('UPDATE contratos SET saldo_devedor = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?');
+      for (const { id, saldo_devedor } of contratos) {
+        const novo = calcularSaldoDevedor(this.db, id);
+        if (Math.abs(novo - saldo_devedor) >= 0.005) {
+          update.run(novo, id);
+          atualizados++;
+        }
+      }
+      this.registrarMigracao(migrationId, 'Recalcula saldo_devedor considerando reajuste (parcelas restantes)');
+    })();
+
+    this.logger.log(`Migração versionada aplicada: ${migrationId} (${atualizados} contratos atualizados)`, 'DatabaseService');
   }
 
   private executarMigracoesVersionadas(): void {
@@ -1194,6 +1223,9 @@ export class DatabaseService implements OnModuleInit {
       this.adicionarColunaSeNaoExistir('contratos', 'mes_inicio_pagamento', 'INTEGER');
       this.adicionarColunaSeNaoExistir('contratos', 'ano_inicio_pagamento', 'INTEGER');
       this.migrarInicioPagamentoMesAno();
+
+      // Dados: depende da estrutura final de contratos/boletos, por isso por último
+      this.executarMigracaoRecalcularSaldoDevedor();
     } catch (error) {
       console.error('Erro ao aplicar migrações:', error);
     }
