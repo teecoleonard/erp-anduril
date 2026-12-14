@@ -220,4 +220,4 @@ Após importar, você pode:
 
 ---
 
-**Próximo Guia**: [Diagnostico de Problemas CNAB](./diagnostico-problemas.md)
+**Referência técnica**: [Especificação do arquivo de retorno Sicoob](../especificacoes/sicoob-retorno.md)

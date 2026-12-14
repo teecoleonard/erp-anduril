@@ -214,11 +214,10 @@ novo_saldo = SUM(boletos não-pagos)
 
 Para aprender mais, consulte:
 
-- 📖 [INDEX.md](INDEX.md) - Índice completo
-- 🏗️ [PRINCIPIOS_ARQUITETURA.md](PRINCIPIOS_ARQUITETURA.md) - Conceitos
-- 📈 [docs/contratos/reajustes/](docs/contratos/reajustes/) - Reajustes
-- 🔗 [docs/cnab/](docs/cnab/) - CNAB completo
-- 🚀 [MUDANCAS_RECENTES.md](MUDANCAS_RECENTES.md) - O que é novo
+- 📖 [Índice da documentação](README.md)
+- 🏗️ [Princípios de arquitetura](arquitetura/principios.md) - Conceitos
+- 📈 [Reajustes de contratos](contratos/reajustes/README.md)
+- 🔗 [Guias CNAB](cnab/guias/README.md) e [especificações Sicoob](cnab/especificacoes/sicoob-cnab240.md)
 
 ---
 

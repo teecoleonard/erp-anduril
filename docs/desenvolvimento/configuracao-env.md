@@ -180,6 +180,5 @@ Após configurar o `.env`, você pode verificar se está correto:
 
 ## 📚 Documentação Relacionada
 
-- `ESPECIFICACOES_SICOOB_IMPLEMENTADAS.md` - Especificações técnicas do CNAB Sicoob
-- `VERIFICACAO_ESPECIFICACOES.md` - Verificação de conformidade
-- `DOCUMENTACAO.md` - Documentação geral do projeto
+- [Especificações CNAB 240 Sicoob](../cnab/especificacoes/sicoob-cnab240.md) - Especificações técnicas do CNAB Sicoob
+- [Índice da documentação](../README.md) - Documentação geral do projeto

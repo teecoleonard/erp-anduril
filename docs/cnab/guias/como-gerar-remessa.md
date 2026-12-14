@@ -43,7 +43,7 @@ O sistema exibe os dados que serão usados:
 
 ⚠️ **Se algum dado estiver faltando:**
 - Clique em **"Configurar Dados da Empresa"**
-- Volte a [Empresa → Dados Bancários](../empresa/README.md)
+- Volte à tela **Empresa → Dados Bancários**
 - Preencha e volte
 
 > **[FOTO: Dados da Empresa exibidos para verificação]**

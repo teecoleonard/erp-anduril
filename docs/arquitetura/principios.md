@@ -346,10 +346,10 @@ ORDER BY data_do_ultimo_reajuste DESC;
 
 ### Dentro da Documentação
 
-- [Sistema de Reajustes](docs/contratos/reajustes/) - Implementação prática
-- [Arquitetura de Reajustes](docs/contratos/reajustes/arquitetura.md) - Diagramas técnicos
-- [MUDANCAS_RECENTES](docs/MUDANCAS_RECENTES.md) - Implementação específica
-- [CONSOLIDACAO_MUDANCAS](docs/CONSOLIDACAO_MUDANCAS.md) - Resumo de mudanças
+- [Sistema de Reajustes](../contratos/reajustes/README.md) - Implementação prática
+- [Arquitetura de Reajustes](../contratos/reajustes/arquitetura.md) - Diagramas técnicos
+- [Banco de dados](banco-de-dados.md) - Tabelas e relacionamentos
+- [Mudanças consolidadas (fev/2026)](../historico/geral/CONSOLIDACAO_MUDANCAS.md) - Registro histórico
 
 ### Conceitos Relacionados
 
