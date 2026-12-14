@@ -297,7 +297,7 @@ Toda a documentação fica em [`docs/`](docs/README.md). Pontos de entrada:
 
 ## 📝 Licença
 
-Projeto (privado) - Todos os direitos reservados
+Todos os direitos reservados
 
 ---
 
