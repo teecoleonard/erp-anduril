@@ -1,0 +1,35 @@
+# Normaliza todos os arquivos de texto para LF no repositório e no checkout,
+# independentemente do sistema operacional (evita diffs só de CRLF no Windows).
+* text=auto eol=lf
+
+# Scripts nativos do Windows precisam de CRLF
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Arquivos CNAB (remessa/retorno) e amostras: preservar byte a byte,
+# sem nenhuma conversão de quebra de linha
+*.REM -text
+*.rem -text
+*.RET -text
+*.ret -text
+backend/remessas/** -text
+backend/json/*.txt -text
+frontend/e2e/fixtures/** -text
+
+# Binários
+*.sqlite binary
+*.db binary
+*.backup binary
+*.ico binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.exe binary
+*.zip binary
+*.pdf binary
+*.xlsx binary

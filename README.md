@@ -1,312 +1,158 @@
 # ERP Anduril
 
-Sistema desktop local para gestão completa de clientes, contratos, terrenos e boletos bancários com integração CNAB 240.
+Aplicação desktop para gestão de loteamentos: clientes, terrenos, contratos, boletos e integração bancária CNAB 240 (Sicoob). Funciona 100% offline, com banco de dados local.
 
-## 📋 Índice
+![Electron](https://img.shields.io/badge/Electron-28-47848F?logo=electron&logoColor=white)
+![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
+![NestJS](https://img.shields.io/badge/NestJS-10-E0234E?logo=nestjs&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-better--sqlite3-003B57?logo=sqlite&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
 
-1. [Visão Geral](#visão-geral)
-2. [Características Principais](#características-principais)
-3. [Arquitetura](#arquitetura)
-4. [Tecnologias](#tecnologias)
-5. [Estrutura do Projeto](#estrutura-do-projeto)
-6. [Funcionalidades](#funcionalidades)
-7. [Documentação](#documentação)
+## Sumário
 
----
+- [Funcionalidades](#funcionalidades)
+- [Arquitetura](#arquitetura)
+- [Stack](#stack)
+- [Primeiros passos](#primeiros-passos)
+- [Testes e qualidade](#testes-e-qualidade)
+- [Build e distribuição](#build-e-distribuição)
+- [Docker](#docker)
+- [Estrutura do repositório](#estrutura-do-repositório)
+- [Documentação](#documentação)
+- [Licença](#licença)
 
-## 🎯 Visão Geral
+## Funcionalidades
 
-O **ERP Anduril** é uma aplicação desktop desenvolvida com Electron que oferece gestão completa de:
+| Módulo | O que faz |
+| --- | --- |
+| **Clientes** | Cadastro completo (dados pessoais, endereço, contato), busca e filtros |
+| **Terrenos** | Estoque com código, área, valor e custo; status disponível / reservado / vendido |
+| **Contratos** | Vinculação cliente ↔ terreno, cálculo de parcelas, contratos especiais com vencimento ajustável |
+| **Reajustes** | Reajuste das parcelas futuras com saldo devedor sempre sincronizado com os boletos |
+| **Boletos** | Geração por contrato, em lote, por mês/ano ou por intervalo de datas; liquidação manual |
+| **CNAB 240 (Sicoob)** | Geração de remessas e importação de retornos com atualização automática dos boletos |
+| **Empresa** | CNPJ, razão social e dados bancários usados nas remessas |
+| **Banco de dados** | Backup automático e manual, restauração e troca do local do arquivo |
+| **Exportação** | Relatórios em Excel |
+| **Dashboard** | Indicadores gerais de clientes, terrenos, contratos e boletos |
 
-- **Cadastro de Clientes e Contratos**: Gerenciamento completo de informações de clientes e seus contratos
-- **Estoque de Terrenos**: Controle de disponibilidade, valores e condições de pagamento
-- **Gestão de Boletos**: Criação manual de boletos (por contrato, múltiplos contratos, mês/ano ou intervalo de datas), acompanhamento, controle de status e liquidação manual
-- **Integração CNAB 240**: Geração de remessas bancárias (Sicoob) e processamento de retornos para atualização automática de status
-- **Dados da Empresa**: Cadastro e gerenciamento dos dados da empresa (CNPJ, nome, dados bancários) necessários para geração de remessas CNAB 240
-- **Gerenciamento de Banco de Dados**: Visualização de informações, acesso a backups e alteração de localização do banco
-- **Exportação**: Geração de relatórios em Excel para análise e compartilhamento
-
-### Características Principais
-
-- ✅ **100% Offline**: Funciona sem necessidade de conexão com internet
-- ✅ **Instalação Local**: Aplicativo desktop instalado no computador do usuário
-- ✅ **Persistência Robusta**: Banco de dados SQLite para garantia de consistência
-- ✅ **Backup Automático**: Sistema de backup automático após cada alteração crítica no banco de dados
-- ✅ **Gerenciamento de Banco**: Interface completa para visualizar informações, acessar backups e alterar localização do banco
-- ✅ **Exportação Flexível**: Geração de relatórios em Excel para análise e compartilhamento
-- ✅ **Integração Bancária**: Suporte completo ao padrão CNAB 240 (Sicoob)
-
----
-
-## 🏗️ Arquitetura
-
-### Visão Geral da Arquitetura
+## Arquitetura
 
 ```mermaid
-sequenceDiagram
-    participant User as User (Desktop)
-    participant Frontend as Frontend<br/>(React + TS)
-    participant Backend as Backend<br/>(NestJS)
-    participant DB as SQLite<br/>(database.sqlite)
-
-    User->>Frontend: Interage com Interface<br/>(Formulários, Botões)
-    activate Frontend
-    Frontend->>Frontend: Validações UI
-    
-    Frontend->>Backend: HTTP Request<br/>(POST/GET/PATCH/DELETE)
-    activate Backend
-    Backend->>Backend: Validações<br/>Regras de Negócio
-    
-    Backend->>DB: Query SQL<br/>(SELECT/INSERT/UPDATE/DELETE)
-    activate DB
-    DB-->>Backend: Resultado<br/>(Dados ou Confirmação)
-    deactivate DB
-    
-    alt Operação CNAB
-        Backend->>Backend: Gerar Remessa CNAB 240<br/>Processar Retorno
-    else Operação Excel
-        Backend->>Backend: Gerar Arquivo Excel<br/>Formatar Dados
-    end
-    
-    Backend-->>Frontend: HTTP Response<br/>(JSON)
-    deactivate Backend
-    
-    Frontend->>Frontend: Atualizar UI<br/>Mostrar Feedback
-    Frontend-->>User: Exibir Resultado<br/>Toast/Success Message
-    deactivate Frontend
+flowchart LR
+    U([Usuário]) --> E[Electron<br/>janela e ciclo de vida]
+    E --> F[Frontend<br/>React + Vite]
+    F -- HTTP / JSON<br/>localhost:3000 --> B[Backend<br/>NestJS]
+    B --> D[(SQLite<br/>database.sqlite)]
+    B --> X[[Arquivos CNAB<br/>e Excel]]
 ```
 
-### Separação de Responsabilidades
+Cada camada tem uma responsabilidade:
 
-#### 🖥️ Electron (Camada de Aplicação)
-- **Responsabilidade**: Empacotar aplicação, gerenciar janelas, iniciar backend e frontend
-- **Não faz**: Regras de negócio, acesso direto ao banco
+- **Electron** empacota a aplicação, inicia o backend local e gerencia janelas. Não contém regra de negócio.
+- **Frontend** cuida da interface e das validações visuais. Fala com o backend apenas por HTTP.
+- **Backend** concentra regras de negócio, validação (Zod + class-validator), geração e leitura de CNAB, exportação, logging (Winston) e backups agendados.
+- **SQLite** guarda os dados em um arquivo único, com transações ACID e backup automático antes de operações críticas.
 
-#### 🎨 React + TypeScript (Frontend)
-- **Responsabilidade**: Interface do usuário, validações visuais, experiência do usuário
-- **Não faz**: Acesso direto ao banco, geração de Excel, lógica de CNAB
-- **Comunicação**: Apenas via API HTTP com backend local
+Detalhes em [Princípios de arquitetura](docs/arquitetura/principios.md) e [Banco de dados](docs/arquitetura/banco-de-dados.md).
 
-#### ⚙️ NestJS (Backend Local)
-- **Responsabilidade**: 
-  - Regras de negócio
-  - Validações de dados (Zod)
-  - Geração e processamento de CNAB 240
-  - Exportação para Excel
-  - Acesso ao banco de dados
-  - Logging e tratamento de erros
-  - Sistema de backup automático
-- **Comunicação**: API REST em `localhost:3000` (invisível ao usuário)
+## Stack
 
-#### 🗄️ SQLite (Persistência)
-- **Responsabilidade**: Armazenamento principal de dados
-- **Características**: 
-  - Arquivo único (`database.sqlite`)
-  - Transações ACID
-  - Zero configuração
-  - **Backup automático**: Sistema de backup automático após cada alteração crítica
-  - **Gerenciamento via interface**: Visualização de informações, acesso a backups e alteração de localização
+| Camada | Tecnologias |
+| --- | --- |
+| Desktop | Electron 28, electron-builder |
+| Frontend | React 18, Vite 5, React Router, TanStack Query, React Hook Form, Zod, Axios |
+| Backend | NestJS 10, better-sqlite3, Zod, class-validator, Winston, @nestjs/schedule, xlsx |
+| Testes | Jest (backend), Playwright (E2E) |
+| Infra opcional | Docker Compose, Makefile |
 
----
+## Primeiros passos
 
-## 🛠️ Tecnologias
+### Pré-requisitos
 
-### Stack Principal
+- Node.js 18 ou superior e npm 9 ou superior
+- Ferramentas de compilação nativa para o `better-sqlite3` (no Windows, Visual Studio Build Tools)
 
-| Tecnologia | Versão | Propósito | Justificativa |
-|------------|--------|-----------|---------------|
-| **Electron** | ^28.x | Aplicação desktop | Empacota tudo em .exe, gerencia janelas |
-| **React** | ^18.x | Interface do usuário | Componentização, reatividade |
-| **TypeScript** | ^5.x | Tipagem estática | Segurança de tipos, melhor DX |
-| **NestJS** | ^10.x | Backend local | Arquitetura modular, robustez |
-| **SQLite** | better-sqlite3 | Banco de dados | ACID, zero config, arquivo único |
-| **xlsx** | ^0.18.x | Exportação Excel | Geração de planilhas |
+### Instalação
 
-### Bibliotecas de Apoio
-
-- **React Query (TanStack Query)**: Gerenciamento de estado do servidor, cache
-- **React Hook Form**: Formulários performáticos
-- **Zod**: Validação de schemas (TypeScript-first) - usado no backend e frontend
-- **Winston**: Logging estruturado
-- **date-fns**: Manipulação de datas
-- **class-validator**: Validações no backend
-- **@nestjs/schedule**: Agendamento de tarefas (backup diário automático)
-
----
-
-## 📁 Estrutura do Projeto
-
-```
-erp/
-├── backend/              # Backend NestJS
-│   ├── src/
-│   │   ├── app.module.ts
-│   │   ├── main.ts
-│   │   ├── backup/       # Sistema de backup
-│   │   ├── boletos/      # Gestão de boletos
-│   │   ├── cnab/         # CNAB 240 (remessa e retorno)
-│   │   ├── clientes/     # Cadastro contratual
-│   │   ├── contratos/    # Gestão de contratos
-│   │   ├── database/     # Serviço de banco de dados
-│   │   ├── empresa/      # Dados da empresa
-│   │   ├── exportacao/   # Exportação Excel
-│   │   ├── terrenos/     # Gestão de terrenos
-│   │   └── common/       # Utilitários compartilhados
-│   ├── database.sqlite   # Banco de dados (gerado automaticamente)
-│   └── backups/          # Backups automáticos
-│
-├── frontend/             # Frontend React
-│   ├── src/
-│   │   ├── pages/       # Páginas principais
-│   │   │   ├── Dashboard/
-│   │   │   ├── Clientes/
-│   │   │   ├── Contratos/
-│   │   │   ├── Terrenos/
-│   │   │   ├── Boletos/
-│   │   │   ├── CNAB/
-│   │   │   ├── Empresa/
-│   │   │   ├── BancoDados/
-│   │   │   └── Admin/
-│   │   ├── components/   # Componentes reutilizáveis
-│   │   ├── services/     # Serviços de API
-│   │   ├── hooks/        # Custom hooks
-│   │   └── utils/        # Utilitários
-│   └── dist/             # Build de produção
-│
-├── electron/             # Aplicação Electron
-│   ├── main.ts           # Processo principal
-│   ├── preload.ts        # Script de preload
-│   └── dist/             # Build de produção
-│
-└── scripts/              # Scripts auxiliares
+```bash
+git clone https://github.com/teecoleonard/erp-anduril.git
+cd erp-anduril
+npm run install:all
+cp backend/.env.example backend/.env
 ```
 
----
+As variáveis do `.env` estão descritas em [Configuração do ambiente](docs/desenvolvimento/configuracao-env.md).
 
-## ✨ Funcionalidades
+### Desenvolvimento
 
-### 1. Gestão de Clientes
-- Cadastro completo de clientes (dados pessoais, endereço, contato)
-- Busca e filtros
-- Edição e exclusão
+```bash
+npm run dev
+```
 
-### 2. Gestão de Terrenos
-- Cadastro de terrenos com código, descrição, área, valor
-- Controle de status (disponível, vendido, reservado)
-- Filtros e busca
+Sobe o backend (`http://localhost:3000`), o frontend (`http://localhost:5173`) e abre o Electron assim que os dois respondem.
 
-### 3. Gestão de Contratos
-- Criação de contratos vinculados a clientes e terrenos
-- Cálculo automático de parcelas
-- Acompanhamento de status
+| Script | Uso |
+| --- | --- |
+| `npm run dev` | Stack completa com Electron |
+| `npm run dev:test` | Apenas backend + frontend, no navegador |
+| `npm run dev:backend` / `dev:frontend` | Cada parte isoladamente |
 
-### 4. Gestão de Boletos
-- **Geração manual de boletos**:
-  - Por contrato específico
-  - Múltiplos contratos
-  - Por mês/ano
-  - Por intervalo de datas
-- Controle de status (aberto, liquidado, cancelado, vencido)
-- **Liquidação manual** com data de pagamento e observações
-- Filtros avançados
+## Testes e qualidade
 
-### 5. CNAB 240 (Sicoob)
-- **Geração de Remessas**: Criação de arquivos CNAB 240 para envio ao banco
-- **Processamento de Retornos**: Importação de arquivos de retorno para atualização automática de status dos boletos
-- Backup automático antes de operações críticas
+```bash
+npm test             # testes unitários do backend (Jest)
+npm run e2e          # sobe a stack de teste e roda o Playwright
+npm run e2e:ui       # Playwright em modo interativo
+npm run lint         # ESLint no backend e no frontend
+```
 
-### 6. Dados da Empresa
-- Cadastro de CNPJ, nome, dados bancários
-- Necessário para geração de remessas CNAB
+## Build e distribuição
 
-### 7. Gerenciamento de Banco de Dados
-- Visualização de informações do banco (tamanho, última modificação)
-- Listagem de backups disponíveis
-- Criação de backup manual
-- Restauração de backups
-- Alteração de localização do banco
+```bash
+npm run package:win      # instalador NSIS + versão portátil (x64)
+npm run package:linux
+npm run package:mac
+```
 
-### 8. Exportação
-- Exportação de relatórios em Excel
-- Relatório completo com todas as informações
+O pacote inclui o runtime do Node e os módulos nativos recompilados para o Electron. Os artefatos ficam em `electron/release/`. Passo a passo, checklist e solução de problemas: [Build e distribuição](docs/desenvolvimento/electron/build.md).
 
-### 9. Dashboard
-- Visão geral com estatísticas
-- Contadores de clientes, terrenos, contratos, boletos
+As versões são marcadas com tags `vX.Y.Z`.
 
----
+## Docker
 
-## 📚 Documentação
+Alternativa ao Electron para rodar backend e frontend em containers. Os comandos estão no `Makefile` (`make help` lista todos):
 
-Toda a documentação fica em [`docs/`](docs/README.md). Pontos de entrada:
+```bash
+make up        # produção: backend em :3000, frontend (Nginx) em :8088
+make dev       # desenvolvimento com hot-reload
+make test      # testes unitários dentro do container
+make db-backup # backup do banco para ./backups/
+```
 
-- **[Índice da documentação](docs/README.md)** — mapa de tudo o que existe
-- **[Princípios de arquitetura](docs/arquitetura/principios.md)** e **[banco de dados](docs/arquitetura/banco-de-dados.md)**
-- **[Referência rápida](docs/referencia-rapida.md)** — endpoints, queries e checklist
-- **[CNAB](docs/cnab/guias/README.md)** — guias de remessa/retorno e [especificações Sicoob](docs/cnab/especificacoes/sicoob-cnab240.md)
-- **[Reajustes de contratos](docs/contratos/reajustes/README.md)**
-- **[Desenvolvimento](docs/desenvolvimento/configuracao-env.md)** — `.env`, [build do Electron](docs/desenvolvimento/electron/build.md) e [debug](docs/desenvolvimento/electron/debug.md)
-- **[Histórico](docs/historico/README.md)** — análises e relatórios antigos, apenas para consulta
+## Estrutura do repositório
 
----
+```text
+├── backend/        API NestJS
+│   └── src/        backup, boletos, clientes, cnab, contratos, database,
+│                   empresa, exportacao, health, terrenos, common, config
+├── frontend/       Interface React (src/pages, components, services, hooks)
+│   └── e2e/        Testes Playwright
+├── electron/       Processo principal, preload e scripts de empacotamento
+├── scripts/        Utilitários (stack de E2E etc.)
+└── docs/           Documentação técnica e guias
+```
 
-## 🔒 Segurança e Qualidade
+## Documentação
 
-### Segurança Implementada
+A documentação completa está em [`docs/`](docs/README.md):
 
-- ✅ **Validação de Paths IPC**: Prevenção de path traversal e nomes reservados do Windows
-- ✅ **Validação de Payloads**: Schemas Zod para validação de dados de entrada
-- ✅ **Async IO**: Operações de arquivo não-bloqueantes para melhor UX
-- ✅ **Backup Automático**: Backup antes de operações críticas (CNAB, retorno)
+- [Índice da documentação](docs/README.md)
+- [Referência rápida](docs/referencia-rapida.md): endpoints, queries e checklist
+- [Guias CNAB](docs/cnab/guias/README.md) e [especificações Sicoob](docs/cnab/especificacoes/sicoob-cnab240.md)
+- [Reajustes de contratos](docs/contratos/reajustes/README.md)
+- [Debug do Electron](docs/desenvolvimento/electron/debug.md)
 
-### Qualidade de Código
-
-- ✅ **TypeScript**: Tipagem estática em todo o projeto
-- ✅ **Validação em Múltiplas Camadas**: Frontend (Zod), Backend (Zod + class-validator)
-- ✅ **Logging Estruturado**: Winston para logs detalhados
-- ✅ **Tratamento de Erros**: Filtros globais de exceção
-- ✅ **Preservação de Ordem**: Ordem de boletos preservada em remessas CNAB
-- ✅ **UX Consistente**: Notificações não-bloqueantes em toda aplicação
-
----
-
-## 📊 Status do Projeto
-
-### ✅ Funcionalidades Implementadas
-
-- [x] CRUD completo de clientes, contratos, terrenos
-- [x] Geração manual de boletos (múltiplas opções)
-- [x] Liquidação manual de boletos
-- [x] Geração de remessas CNAB 240 (Sicoob)
-- [x] Processamento de retornos CNAB 240
-- [x] Cadastro de dados da empresa
-- [x] Sistema de backup automático
-- [x] Gerenciamento de banco de dados
-- [x] Exportação para Excel
-- [x] Dashboard com estatísticas
-
-### 🔄 Melhorias Recentes (Fevereiro 2026)
-
-- ✅ Campo "Custo" em Terrenos e Contratos
-- ✅ Ajuste manual de data de vencimento para contratos especiais
-- ✅ Otimização de comunicação IPC para links externos
-- ✅ Correção de tipos booleanos em Cliente
-- ✅ Melhorias de estilos e interface
-
----
-
-## 📝 Licença
+## Licença
 
 Todos os direitos reservados
-
----
-
-## 👤 Autor
-
-Leonardo
-
----
-
-**Versão do Documento**: 2.0  
-**Última Atualização**: Fevereiro 7, 2026  
-**Status**: ✅ Projeto Ativo e em Desenvolvimento
