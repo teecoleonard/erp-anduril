@@ -719,21 +719,26 @@ export class ContratosService {
     console.log(`  Diferença: R$ ${novoValorParcela - contrato.valor_parcela}`);
 
 
-    // ✨ NOVO: Calcular nova data_vencimento para contratos novos
-    // Para contratos antigos, mantém a data fixa
+    // O reajuste abre um novo ciclo de 12 meses, inclusive para contratos antigos: a data
+    // informada no cadastro vale só até o primeiro reajuste. Sem isso, o contrato voltaria para
+    // "vencido" e o reajuste do ano seguinte seria recusado (a tela usa data_vencimento como data do reajuste)
     let novaDataVencimento = contrato.data_vencimento;
-    if (contrato.é_contrato_antigo) {
-      console.log(`[DEBUG REAJUSTE] 🔒 [CONTRATO ANTIGO] Data de vencimento está protegida: ${contrato.data_vencimento}`);
+    if (contrato.é_contrato_antigo && contrato.contrato_especial) {
+      // Especial: data alterada somente pelo ajuste manual
+      console.log(`[DEBUG REAJUSTE] 🔒 [CONTRATO ESPECIAL] Data de vencimento está protegida: ${contrato.data_vencimento}`);
     } else {
-      // Contrato novo: recalcular data_vencimento pelo mês do reajuste e dia do vencimento
-      novaDataVencimento = this.calcularDataVencimentoDinamica(
+      const dataVencimentoCalculada = this.calcularDataVencimentoDinamica(
         contrato.data_assinatura,
         dataReajuste,
         contrato.mes_inicio_pagamento,
         contrato.ano_inicio_pagamento,
         contrato.dia_do_vencimento,
       );
-      console.log(`[DEBUG REAJUSTE] 📅 [CONTRATO NOVO] Data de vencimento recalculada: ${contrato.data_vencimento} → ${novaDataVencimento}`);
+      // Contrato antigo: a data informada pelo usuário pode avançar, mas nunca recuar
+      if (!contrato.é_contrato_antigo || !contrato.data_vencimento || dataVencimentoCalculada > contrato.data_vencimento) {
+        novaDataVencimento = dataVencimentoCalculada;
+      }
+      console.log(`[DEBUG REAJUSTE] 📅 Data de vencimento recalculada: ${contrato.data_vencimento} → ${novaDataVencimento}`);
     }
 
     // ✨ NOVO: Resetar status para ATIVO ao aplicar reajuste

@@ -484,7 +484,61 @@ describe('ContratosService', () => {
       expect(contratoAtualizado.data_vencimento).toBe(`${Number(dataReajuste.split('-')[0]) + 1}-${dataReajuste.split('-')[1]}-15`);
     });
 
-    it('NÃO deve alterar data_vencimento de contratos antigos', async () => {
+    it('deve avançar data_vencimento de contrato antigo a cada reajuste anual', async () => {
+      const clienteId = seedCliente(db);
+      const terrenoId = seedTerreno(db, 'disponivel');
+
+      const anoAtual = new Date().getFullYear();
+      const contrato = await service.create(
+        buildCreateDto({
+          cliente_id: clienteId,
+          terreno_id: terrenoId,
+          é_contrato_antigo: true,
+          data_vencimento: `${anoAtual}-06-15`,
+        }),
+      );
+
+      // A tela envia a própria data_vencimento como data do reajuste
+      const primeiro = await service.aplicarReajuste(contrato.id, {
+        indice_de_reajuste: 5,
+        data_do_reajuste: contrato.data_vencimento,
+      });
+      expect(primeiro.data_vencimento).toBe(`${anoAtual + 1}-06-15`);
+
+      // A rotina de status preserva a nova data
+      await service.atualizarStatusPorDataVencimento();
+      const aposRotina = await service.findOne(contrato.id);
+      expect(aposRotina.data_vencimento).toBe(`${anoAtual + 1}-06-15`);
+      expect(aposRotina.status).not.toBe(StatusContrato.VENCIDO);
+
+      // O reajuste do ano seguinte não é bloqueado pela regra de 365 dias
+      const segundo = await service.aplicarReajuste(contrato.id, {
+        indice_de_reajuste: 5,
+        data_do_reajuste: aposRotina.data_vencimento,
+      });
+      expect(segundo.data_vencimento).toBe(`${anoAtual + 2}-06-15`);
+    });
+
+    it('NÃO deve alterar data_vencimento de contrato antigo especial', async () => {
+      const contrato = await service.create(
+        buildCreateDto({
+          cliente_id: seedCliente(db),
+          terreno_id: seedTerreno(db, 'disponivel'),
+          é_contrato_antigo: true,
+          contrato_especial: true,
+          data_vencimento: '2026-06-15',
+        }),
+      );
+
+      const atualizado = await service.aplicarReajuste(contrato.id, {
+        indice_de_reajuste: 5,
+        data_do_reajuste: '2026-06-15',
+      });
+
+      expect(atualizado.data_vencimento).toBe('2026-06-15');
+    });
+
+    it('NÃO deve recuar data_vencimento de contratos antigos', async () => {
       const clienteId = seedCliente(db);
       const terrenoId = seedTerreno(db, 'disponivel');
 
