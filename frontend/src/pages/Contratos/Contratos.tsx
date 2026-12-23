@@ -9,6 +9,7 @@ import { formatCurrency, formatDate } from '../../utils/formatters';
 import { prepareFormData } from '../../utils/data-cleaner';
 import { Modal } from '../../components/Modal/Modal';
 import { ContratoForm } from '../../components/ContratoForm/ContratoForm';
+import { ReajusteForm } from '../../components/ReajusteForm/ReajusteForm';
 import { SearchBar } from '../../components/SearchBar/SearchBar';
 import { Pagination } from '../../components/Pagination/Pagination';
 import { LoadingSpinner } from '../../components/LoadingSpinner/LoadingSpinner';
@@ -25,7 +26,6 @@ export const Contratos = () => {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [reajusteId, setReajusteId] = useState<number | null>(null);
-  const [reajusteIndice, setReajusteIndice] = useState<number>(0);
   const [ajusteManualId, setAjusteManualId] = useState<number | null>(null);
   const [ajusteManualData, setAjusteManualData] = useState<string>('');
   const [ajusteManualDataOriginal, setAjusteManualDataOriginal] = useState<string>('');
@@ -129,19 +129,20 @@ export const Contratos = () => {
     }
   };
 
-  const handleReajuste = () => {
+  const contratoReajuste = contratos.find((contrato) => contrato.id === reajusteId);
+
+  const handleReajuste = (indice: number) => {
     if (reajusteId) {
-      const contratoReajuste = contratos.find((contrato) => contrato.id === reajusteId);
       const dataDoReajuste = contratoReajuste?.data_vencimento || new Date().toISOString().split('T')[0];
 
       console.log(`\n🔄 [CONTRATOS PAGE] Iniciando aplicação de reajuste`);
       console.log(`[CONTRATOS PAGE] ID do contrato: ${reajusteId}`);
-      console.log(`[CONTRATOS PAGE] Índice de reajuste: ${reajusteIndice}%`);
+      console.log(`[CONTRATOS PAGE] Índice de reajuste: ${indice}%`);
       
       reajusteMutation.mutate({ 
         id: reajusteId, 
         data: { 
-          indice_de_reajuste: reajusteIndice,
+          indice_de_reajuste: indice,
           data_do_reajuste: dataDoReajuste
         } 
       }, {
@@ -155,7 +156,6 @@ export const Contratos = () => {
             data_do_ultimo_reajuste: data.data_do_ultimo_reajuste,
           });
           setReajusteId(null);
-          setReajusteIndice(0);
           notificationService.success('Reajuste aplicado com sucesso!');
         },
         onError: (error: any) => {
@@ -524,119 +524,15 @@ export const Contratos = () => {
         onRequestClose={() => setReajusteId(null)}
         hasChanges={false}
       >
-        <div style={{ padding: '1.5rem' }}>
-          <div style={{ marginBottom: '1.5rem' }}>
-            <label style={{ display: 'block', marginBottom: '0.7rem', fontWeight: 'bold' }}>
-              Índice de Reajuste (%)
-            </label>
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={reajusteIndice}
-              onChange={(e) => setReajusteIndice(Number(e.target.value))}
-              style={{
-                width: '100%',
-                padding: '0.5rem',
-                border: '1px solid #ddd',
-                borderRadius: '4px',
-                fontSize: '1rem'
-              }}
-              placeholder="Digite o índice de reajuste"
-            />
-          </div>
-
-          {/* Tabela comparativa */}
-          {reajusteId && reajusteIndice > 0 && contratos.find(c => c.id === reajusteId) && (
-            <div style={{ marginBottom: '0.5rem', overflow: 'x' }}>
-              <p style={{ marginBottom: '0.75rem', fontSize: '0.7rem', color: '#6c757d', fontWeight: 'bold' }}>
-                COMPARAÇÃO DE VALORES
-              </p>
-              <table className="reajuste-modal-comparison-table">
-                <thead>
-                  <tr>
-                    <th>Descrição</th>
-                    <th style={{ textAlign: 'right' }}>Valor Atual</th>
-                    <th style={{ textAlign: 'right' }}>Novo Valor</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {/* Linha: Valor Parcela */}
-                  {(() => {
-                    const contrato = contratos.find(c => c.id === reajusteId);
-                    if (!contrato) return null;
-                    
-                    const valorAtual = contrato.valor_parcela || 0;
-                    const novoValor = Math.round((valorAtual * (1 + reajusteIndice / 100)) * 100) / 100;
-                    
-                    return (
-                      <tr>
-                        <td>
-                          Valor Parcela (próximos boletos)
-                        </td>
-                        <td style={{ textAlign: 'right', fontWeight: 'bold', color: '#212529' }}>
-                          R$ {valorAtual.toFixed(2)}
-                        </td>
-                        <td style={{ textAlign: 'right', fontWeight: 'bold', color: '#28a745' }}>
-                          R$ {novoValor.toFixed(2)}
-                        </td>
-                      </tr>
-                    );
-                  })()}
-                  
-                  {/* Linha: Diferença */}
-                  {(() => {
-                    const contrato = contratos.find(c => c.id === reajusteId);
-                    if (!contrato) return null;
-                    
-                    const valorAtual = contrato.valor_parcela || 0;
-                    const novoValor = Math.round((valorAtual * (1 + reajusteIndice / 100)) * 100) / 100;
-                    const diferenca = novoValor - valorAtual;
-                    const percentualDiferenca = ((diferenca / valorAtual) * 100).toFixed(2);
-                    
-                    return (
-                      <tr style={{ backgroundColor: '#f8f9fa' }}>
-                        <td style={{ color: '#495057', fontWeight: 'bold' }}>
-                          Aumento por Parcela
-                        </td>
-                        <td style={{ textAlign: 'right', color: '#6c757d' }}>
-                          —
-                        </td>
-                        <td style={{ textAlign: 'right', fontWeight: 'bold', color: '#dc3545' }}>
-                          +R$ {diferenca.toFixed(2)} ({percentualDiferenca}%)
-                        </td>
-                      </tr>
-                    );
-                  })()}
-                </tbody>
-              </table>
-              
-              {/* Aviso informativo */}
-              <div className="reajuste-modal-info-box">
-                <p>
-                  <strong>Informação:</strong> Boletos já criados NÃO serão alterados. Este reajuste afeta apenas os próximos boletos a serem gerados.
-                </p>
-              </div>
-            </div>
-          )}
-
-          <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end' }}>
-            <button
-              className="btn-secondary"
-              onClick={() => setReajusteId(null)}
-              disabled={reajusteMutation.isPending}
-            >
-              Cancelar
-            </button>
-            <button
-              className="btn-reajustar"
-              onClick={handleReajuste}
-              disabled={reajusteMutation.isPending || reajusteIndice === 0}
-            >
-              {reajusteMutation.isPending ? 'Aplicando...' : 'Aplicar Reajuste'}
-            </button>
-          </div>
-        </div>
+        {contratoReajuste && (
+          <ReajusteForm
+            key={contratoReajuste.id}
+            contrato={contratoReajuste}
+            isLoading={reajusteMutation.isPending}
+            onSubmit={handleReajuste}
+            onCancel={() => setReajusteId(null)}
+          />
+        )}
       </Modal>
 
       {/* ✨ NOVO: Modal para ajuste manual */}

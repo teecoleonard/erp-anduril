@@ -530,39 +530,6 @@ strong {
 /* MODAL REAJUSTE - Estilos para modal de reajuste de contratos    */
 /* ═══════════════════════════════════════════════════════════════ */
 
-.reajuste-modal-comparison-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.7rem;
-  font-family: 'Roboto', sans-serif;
-}
-
-.reajuste-modal-comparison-table thead tr {
-  background-color: #e9ecef;
-  border-bottom: 2px solid #dee2e6;
-}
-
-.reajuste-modal-comparison-table th {
-  padding: 0.75rem;
-  text-align: left;
-  font-weight: bold;
-  color: #212529;
-  font-family: 'Roboto', sans-serif;
-}
-
-.reajuste-modal-comparison-table td {
-  padding: 0.75rem;
-  font-family: 'Roboto', sans-serif;
-}
-
-.reajuste-modal-comparison-table tbody tr {
-  border-bottom: 1px solid #dee2e6;
-}
-
-.reajuste-modal-comparison-table tbody tr:last-child {
-  background-color: #f8f9fa;
-}
-
 .reajuste-modal-info-box {
   margin-top: 1rem;
   padding: 0.75rem;
